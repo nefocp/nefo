@@ -19,11 +19,11 @@ import (
 )
 
 // Adminer is the database web UI. It runs behind an internal server of the
-// web server (Nginx, Apache or OpenLiteSpeed) that only listens on 127.0.0.1
-// and answers only requests carrying a secret token,
-// which the panel adds when it forwards /<entrance>/adminer/ after its own
-// sign-in. So Adminer is never reachable from the internet, nor by other
-// programs on the server.
+// web server (Nginx, Apache or OpenLiteSpeed) that is reachable from this
+// server only, where no website's user can listen instead (see dbtools.go),
+// and answers only requests carrying a secret token, which the panel adds
+// when it forwards /<entrance>/adminer/ after its own sign-in. So Adminer is
+// never reachable from the internet, nor by other programs on the server.
 const (
 	AdminerVersion = "6.3.1"
 	// The build with every driver: MySQL and MariaDB, and PostgreSQL when
@@ -32,7 +32,7 @@ const (
 	adminerURL      = "https://github.com/vrana/adminer/releases/download/v6.3.1/adminer-6.3.1.php"
 	adminerSHA256   = "a9aed04e4e68c4e46283804a69ee70cad4fbf23203b46470b760868b2fd9bd76"
 	adminerDir      = "/usr/share/panel-adminer"
-	adminerPortKey  = "adminer_port"
+	adminerPortKey  = "adminer_port" // its port under OpenLiteSpeed only (dbtools.go)
 	adminerTokenKey = "adminer_token"
 	// AdminerTokenHeader is the request header the internal server checks.
 	AdminerTokenHeader = "X-Panel-Adminer"
@@ -40,7 +40,7 @@ const (
 	AdminerHTTPSHeader = "X-Panel-Https"
 )
 
-func (m *Manager) adminerConf() string { return filepath.Join(m.web().sitesDir(), "_adminer.conf") }
+func (m *Manager) adminerConf() string { return m.dbToolConf(adminerTool) }
 
 // adminerUserIni holds Adminer's PHP limits for Apache and OpenLiteSpeed,
 // which cannot pass several PHP_VALUE lines the way Nginx does.
@@ -55,18 +55,11 @@ func (m *Manager) AdminerInstalled() bool {
 	return fileExists(filepath.Join(adminerDir, "index.php")) && fileExists(m.adminerConf())
 }
 
-// AdminerTarget returns the internal address Adminer listens on and the
-// token to send with each request, or empty strings if it is not installed.
+// AdminerTarget returns the internal address Adminer listens on, for
+// DialDBTool, and the token to send with each request, or empty strings if
+// it is not installed.
 func (m *Manager) AdminerTarget(ctx context.Context) (addr, token string) {
-	if !m.AdminerInstalled() {
-		return "", ""
-	}
-	p, _ := m.store.Setting(ctx, adminerPortKey)
-	t, _ := m.store.Setting(ctx, adminerTokenKey)
-	if p == "" || t == "" {
-		return "", ""
-	}
-	return "127.0.0.1:" + p, t
+	return m.dbToolTarget(ctx, adminerTool, m.AdminerInstalled())
 }
 
 // adminerPHP picks the PHP version that runs Adminer: the distribution's
@@ -84,18 +77,21 @@ func (m *Manager) adminerPHP(ctx context.Context) string {
 // adminerConfBytes renders the internal server for Adminer. It returns
 // nil when Adminer has not been set up.
 func (m *Manager) adminerConfBytes(ctx context.Context) ([]byte, error) {
-	port, _ := m.store.Setting(ctx, adminerPortKey)
 	token, _ := m.store.Setting(ctx, adminerTokenKey)
-	if port == "" || token == "" {
+	if token == "" {
 		return nil, nil
+	}
+	addr := m.dbToolAddr(ctx, adminerTool)
+	if addr == "" {
+		return nil, errors.New("Adminer has no internal address yet")
 	}
 	php := m.adminerPHP(ctx)
 	if php == "" {
 		return nil, errors.New("PHP is not installed")
 	}
-	conf := m.web().adminerConf(port, token, php)
+	conf := m.web().adminerConf(addr, token, php)
 	if conf == nil {
-		return nil, fmt.Errorf("refusing to render Adminer's server for port %q", port)
+		return nil, fmt.Errorf("refusing to render Adminer's server for %q", addr)
 	}
 	return conf, nil
 }
@@ -147,10 +143,8 @@ func (m *Manager) InstallAdminer(ctx context.Context, lg Logger) error {
 		return err
 	}
 
-	if p, _ := m.store.Setting(ctx, adminerPortKey); p == "" {
-		if err := m.store.SetSetting(ctx, adminerPortKey, strconv.Itoa(freePort())); err != nil {
-			return err
-		}
+	if err := m.prepareDBTool(ctx, adminerTool); err != nil {
+		return err
 	}
 	if t, _ := m.store.Setting(ctx, adminerTokenKey); t == "" {
 		if err := m.store.SetSetting(ctx, adminerTokenKey, hex.EncodeToString(secure.Bytes(24))); err != nil {
@@ -164,7 +158,11 @@ func (m *Manager) InstallAdminer(ctx context.Context, lg Logger) error {
 	if err := writeFile(m.adminerConf(), conf, 0o600); err != nil {
 		return err
 	}
-	if err := m.reloadWeb(ctx); err != nil {
+	err = m.reloadWeb(ctx)
+	if err == nil {
+		err = m.checkDBTool(ctx, adminerTool)
+	}
+	if err != nil {
 		removeIfExists(m.adminerConf())
 		m.reloadWeb(context.WithoutCancel(ctx))
 		return err
@@ -219,7 +217,10 @@ func (m *Manager) removeAdminer(ctx context.Context) error {
 	return nil
 }
 
-// freePort picks a random unused port on 127.0.0.1.
+// freePort picks a random unused port on 127.0.0.1 for an app website, or
+// returns 0 when 50 tries found none free (the callers then refuse it:
+// checkApp takes no port below 1024). The database tools no longer use it
+// (dbtools.go).
 func freePort() int {
 	for i := 0; i < 50; i++ {
 		p := 40000 + secure.Intn(20000)
@@ -228,7 +229,7 @@ func freePort() int {
 			return p
 		}
 	}
-	return 40000 + secure.Intn(20000)
+	return 0
 }
 
 func fetch(ctx context.Context, url string, max int64) ([]byte, error) {

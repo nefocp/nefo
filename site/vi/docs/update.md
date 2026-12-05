@@ -45,9 +45,11 @@ Nếu bản phát hành mới nhất cũ hơn phiên bản bạn đang chạy, c
 3. Panel tải chương trình mới cho CPU của bạn và đối chiếu checksum SHA-256 với danh sách.
 4. Panel chạy thử chương trình mới một lần để chắc chắn nó chạy được trên máy chủ này.
 5. Panel thay `/usr/local/bin/nefo` trong một bước duy nhất, nên không bao giờ có chương trình ghi dở.
-6. Panel khởi động lại dịch vụ `nefo`. Nếu đang có tác vụ chạy, như cài phần mềm, panel để tác vụ đó chạy xong trước, tối đa 75 giây.
+6. Panel khởi động lại dịch vụ `nefo`. Trong lúc đó systemd vẫn giữ các cổng của panel (xem [Bảo mật](./security#socket-activation)). Nếu đang có tác vụ chạy, như cài phần mềm, panel để tác vụ đó chạy xong trước, tối đa 75 giây.
 
 Khi phiên bản mới khởi động, nó nâng cấp database của panel lên định dạng mới. Nó cũng cập nhật các tệp cấu hình do panel quản lý (web server, pool PHP-FPM) theo mẫu mới. Nếu web server từ chối các tệp mới, panel đặt lại các tệp cũ.
+
+Bản cập nhật từ 0.25.0 trở về trước còn cho phpMyAdmin và Adminer [một cổng riêng](./databases#tools-port), mở cổng đó trên ufw cho những địa chỉ được vào panel, ghi các socket unit và chuyển panel sang chúng vài giây sau khi khởi động. Bạn không cần làm gì, trừ ở tường lửa mà panel không quản lý (firewalld, tường lửa cloud của nhà cung cấp): hãy mở cổng mới ở đó.
 
 ## Bản phát hành được kiểm tra thế nào {#how-releases-are-verified}
 
@@ -101,7 +103,7 @@ systemctl restart nefo
 Chỉ làm tiếp khi `sha256sum` in ra `OK`. Trên máy chủ ARM, dùng `nefo-linux-arm64`.
 
 ::: warning Quay về phiên bản cũ
-Nếu phiên bản mới đã thay đổi database của panel, phiên bản cũ sẽ không chịu khởi động và báo "database schema version … is newer than this panel supports". Khi đó chỉ phiên bản mới hơn chạy được với dữ liệu đó. Trước một lần cập nhật quan trọng, bạn có thể giữ một bản sao thư mục dữ liệu: `systemctl stop nefo`, rồi `cp -a /var/lib/nefo /root/nefo-data-copy`, rồi `systemctl start nefo`.
+Nếu phiên bản mới đã thay đổi database của panel, phiên bản cũ sẽ không chịu khởi động và báo "database schema version … is newer than this panel supports". Khi đó chỉ phiên bản mới hơn chạy được với dữ liệu đó. Trước một lần cập nhật quan trọng, bạn có thể giữ một bản sao thư mục dữ liệu: `systemctl stop nefo.socket nefo-tools.socket nefo`, rồi `cp -a /var/lib/nefo /root/nefo-data-copy`, rồi `systemctl start nefo.socket nefo-tools.socket nefo`.
 :::
 
 ## Cập nhật tự động {#automatic-updates}

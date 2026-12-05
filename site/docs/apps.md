@@ -107,6 +107,7 @@ A PHP app gets:
 - the application's files, downloaded and checked against the checksum in the catalog;
 - the app's rewrite rules, and higher PHP limits when the app needs them;
 - a cron job run as the website's user for Moodle (every minute) and WooCommerce (every five minutes).
+- for Moodle and Drupal, a few lines in their settings file (`config.php`, `public/sites/default/settings.php`) that take the other users' rights away from the files these apps make writable by everyone: Moodle's compiled container and the folders of Drupal's compiled templates. Websites installed with Nefo 0.25 or older get them when the panel starts after the update.
 
 If the install fails, Nefo empties the website again and deletes the new database. WordPress sites also appear in the [WordPress toolkit](./wordpress).
 

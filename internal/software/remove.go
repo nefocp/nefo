@@ -160,6 +160,7 @@ func (m *Manager) removeRedis(ctx context.Context, lg Logger) error {
 	if err := apt.Remove(ctx, m.run, lg, true, pkgs...); err != nil {
 		return err
 	}
+	forgetRedisFiles() // redissecure.go
 	for _, v := range versions {
 		lg.Logf("Restarting PHP %s without the Redis extension", v)
 		if out, err := m.run.Output(ctx, "systemctl", "restart", "php"+v+"-fpm"); err != nil {
@@ -307,8 +308,9 @@ func (m *Manager) removePython(ctx context.Context, lg Logger) error {
 // ---- Docker ----
 
 // dockerPackages are Docker's packages from the distribution (docker.io)
-// and from Docker's own repository (docker-ce).
-var dockerPackages = []string{"docker.io", "docker-compose-v2", "docker-buildx", "docker-compose", "docker-doc",
+// (with docker-cli on Debian 13) and from Docker's own repository
+// (docker-ce).
+var dockerPackages = []string{"docker.io", "docker-cli", "docker-compose-v2", "docker-buildx", "docker-compose", "docker-doc",
 	"docker-ce", "docker-ce-cli", "docker-ce-rootless-extras", "containerd.io",
 	"docker-buildx-plugin", "docker-compose-plugin", "docker-model-plugin"}
 
@@ -394,6 +396,10 @@ func (m *Manager) removeDocker(ctx context.Context, deleteData bool, lg Logger) 
 	// deletes /var/lib/docker.
 	if err := apt.Remove(ctx, m.run, lg, deleteData, pkgs...); err != nil {
 		return err
+	}
+	// Docker's repository, if the panel set it up for Compose (Debian 12).
+	if err := docker.RemoveComposeRepo(lg); err != nil {
+		lg.Logf("Docker's repository for Compose: %v", err)
 	}
 	if !deleteData {
 		// docker.io leaves that script behind for a later purge: without it,

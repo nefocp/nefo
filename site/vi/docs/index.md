@@ -50,7 +50,7 @@ Mỗi máy chủ có một tài khoản panel duy nhất là `admin`. Nefo khôn
 - Cài và gỡ từng thành phần (web server, các phiên bản PHP và ionCube Loader, MariaDB hoặc MySQL, PostgreSQL, Redis, Node.js, Python, Java, Docker…). Nefo từ chối gỡ một thành phần khi website, database hay container vẫn đang dùng nó. Xem [Phần mềm](./software).
 - Chạy container Docker và dự án Compose. Nefo kiểm tra tệp Compose để chặn các thiết lập không an toàn, như container đặc quyền (privileged) hay cổng mở ra Internet. Xem [Docker](./docker).
 - Quản lý tường lửa (ufw), fail2ban, cài đặt SSH, tường lửa ứng dụng web cho từng website và trình quét mã độc. Xem [Bảo mật](./security).
-- Chạy kiểm tra bảo mật: 22 mục kiểm tra nhanh trên máy chủ, mỗi mục có liên kết tới chỗ sửa, chạy khi bạn muốn hoặc hằng ngày. Xem [Kiểm tra bảo mật](./security-check).
+- Chạy kiểm tra bảo mật: 24 mục kiểm tra nhanh trên máy chủ, mỗi mục có liên kết tới chỗ sửa, chạy khi bạn muốn hoặc hằng ngày. Xem [Kiểm tra bảo mật](./security-check).
 - Dùng terminal ngay trên trình duyệt, quản lý dịch vụ, tiến trình, chương trình nền và cron job. Xem [Công cụ hệ thống](./system).
 - Theo dõi để biết từng website còn trả lời, kèm thời gian hoạt động và thời gian phản hồi. Xem [Theo dõi](./websites#monitoring).
 - Cho website gửi email qua SMTP relay, và nhận cảnh báo qua Telegram, email, Discord, Slack hoặc webhook, cả khi có người đăng nhập. Xem [Thư và cảnh báo](./mail-alerts).

@@ -404,6 +404,11 @@ func (m *Manager) installMoodle(ctx context.Context, site *store.Site, app *apps
 	if err != nil || !strings.Contains(out, "Installation completed successfully") || !existsIn(sr, "config.php") {
 		return fmt.Errorf("the Moodle installer failed: %v\n%s", err, run.Tail(out, 15))
 	}
+	// PHP-DI writes Moodle's compiled container world-writable at the first
+	// request: config.php puts that right (appperms.go).
+	if _, err := addAppPermFix(sr, moodlePermFix); err != nil {
+		lg.Logf("config.php: %v. Moodle's compiled container (moodledata/localcache/di) may be left writable by every user.", err)
+	}
 	// The installer works with umask 0 and leaves files such as
 	// moodledata/.htaccess world-writable; --chmod=2770 only covers the
 	// folders it makes.

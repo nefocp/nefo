@@ -402,17 +402,18 @@ Panel tải Adminer 6.3.1 (bản có đủ mọi driver của Adminer) và đố
 ### Mở Adminer {#open-adminer}
 
 1. Chọn **Mở bằng Adminer** ở đầu trang **Cơ sở dữ liệu**, hoặc trong thẻ thông tin kết nối của một database. **Phần mềm** → **Mở Adminer** cũng làm việc tương tự.
-2. Adminer mở trong thẻ mới, tại địa chỉ panel của bạn cộng thêm `adminer/`, ví dụ `https://203.0.113.10:28443/k3x9p2qa7m1z/adminer/`.
+2. Adminer mở trong thẻ mới, trên cổng của công cụ database, ví dụ `https://203.0.113.10:28444/dbtools/adminer/` (xem [Cổng của công cụ database](#tools-port)).
 3. Đăng nhập Adminer bằng user và mật khẩu của database, lấy từ **Xem đăng nhập**.
 
 ### Adminer được bảo vệ thế nào {#how-adminer-is-protected}
 
 Chỉ truy cập được Adminer qua bước đăng nhập của panel:
 
-- Adminer chạy trên một site nội bộ của web server, chỉ lắng nghe trên 127.0.0.1, ở một cổng ngẫu nhiên từ 40000 đến 59999.
+- Adminer chạy trên một site nội bộ của web server, chỉ truy cập được từ chính server này, ở một địa chỉ mà các user khác trên server không chiếm được: một socket trong `/run/nefo-dbtools`, thư mục chỉ root mở được (Nginx), `127.0.0.2` cổng 80 (Apache), hoặc một cổng từ 225 đến 241 trên `127.0.0.1` (OpenLiteSpeed). phpMyAdmin có địa chỉ riêng: `127.0.0.3` với Apache.
+- Panel chỉ kết nối khi chính web server đang lắng nghe ở địa chỉ đó, nên token không bao giờ đến tay chương trình khác.
 - Site nội bộ đó chỉ trả lời các yêu cầu mang một token bí mật. Yêu cầu khác nhận `404`.
-- Panel chỉ gắn token vào yêu cầu từ một phiên đăng nhập panel hợp lệ. Không có phiên panel, `adminer/` trả về `401` và yêu cầu không tới được Adminer.
-- Cookie phiên của panel không bao giờ được chuyển sang Adminer.
+- Panel chỉ gắn token vào yêu cầu từ thẻ mà panel mở cho bạn, khi phiên đăng nhập panel của bạn còn hiệu lực. Các yêu cầu khác nhận `401` và không tới được Adminer.
+- Cookie của panel không bao giờ được gửi tới Adminer, và script trong một trang của Adminer không thể dùng panel.
 
 Vì vậy không thể truy cập Adminer từ Internet, và các chương trình khác trên máy chủ cũng không dùng được nó nếu không có token.
 
@@ -440,18 +441,78 @@ Panel ghi tệp `config.inc.php` của phpMyAdmin, với một khóa mã hóa co
 ### Mở phpMyAdmin {#open-phpmyadmin}
 
 1. Chọn **Mở bằng phpMyAdmin** ở đầu trang **Cơ sở dữ liệu**, trong menu của một database, hoặc trong thẻ thông tin kết nối. **Phần mềm** → **Mở phpMyAdmin** cũng làm việc tương tự.
-2. phpMyAdmin mở ở thẻ mới, tại địa chỉ panel kèm `phpmyadmin/`, ví dụ `https://203.0.113.10:28443/k3x9p2qa7m1z/phpmyadmin/`.
+2. phpMyAdmin mở ở thẻ mới, trên cổng của công cụ database, ví dụ `https://203.0.113.10:28444/dbtools/phpmyadmin/`.
 3. Đăng nhập bằng user và mật khẩu của database lấy từ **Xem đăng nhập**.
 
-phpMyAdmin được bảo vệ giống Adminer (xem [Adminer được bảo vệ thế nào](#how-adminer-is-protected)), trên site nội bộ riêng với token bí mật riêng. Không có phiên đăng nhập panel, `phpmyadmin/` trả về `401`, và khóa API cũng không vào được. Chỉ ba điểm vào của phpMyAdmin chạy bằng PHP và chỉ các tệp script, style và hình ảnh của nó được trả về như tệp; mọi thứ khác trả về `404`, kể cả script setup. phpMyAdmin gửi Content-Security-Policy riêng và tự kiểm tra mã của biểu mẫu.
+phpMyAdmin được bảo vệ giống Adminer (xem [Adminer được bảo vệ thế nào](#how-adminer-is-protected)), trên site nội bộ riêng với token bí mật riêng. Nếu không phải thẻ do panel mở, nó trả về `401`, và khóa API cũng không vào được. Chỉ ba điểm vào của phpMyAdmin chạy bằng PHP và chỉ các tệp script, style và hình ảnh của nó được trả về như tệp; mọi thứ khác trả về `404`, kể cả script setup. phpMyAdmin gửi Content-Security-Policy riêng và tự kiểm tra mã của biểu mẫu.
 
 Giống Adminer, phpMyAdmin nhập được tệp tới 256 MB, và một yêu cầu chạy được tới 600 giây. Gỡ phpMyAdmin sẽ xóa các tệp, site nội bộ và thiết lập của nó. Database của bạn không bị ảnh hưởng. Gỡ web server cũng gỡ luôn phpMyAdmin.
+
+## Cổng của công cụ database {#tools-port}
+
+Adminer và phpMyAdmin mở trên một cổng riêng: cổng của công cụ database, mặc định là cổng của panel + 1 (một cổng trống ngẫu nhiên nếu cổng đó đã bị chiếm). **Cài đặt** hiển thị cổng này cạnh cổng của panel, dạng **phpMyAdmin, Adminer: cổng 28444**, và `nefo info` cũng in nó ra. Panel cập nhật từ 0.25.0 trở về trước chọn cổng này ở lần khởi động đầu tiên.
+
+Với trình duyệt, cổng đó là một site khác với panel. Một script trong trang của công cụ, do lỗi của công cụ hoặc do một giá trị độc hại trong database của website, không thể dùng panel dưới danh nghĩa của bạn, và cookie của panel không bao giờ được gửi tới các công cụ. Cổng này chỉ phục vụ hai công cụ, với chứng chỉ của panel:
+
+- Panel mở công cụ bằng một vé chỉ dùng được một lần, trong vòng 30 giây. Thẻ mới đổi vé lấy một cookie riêng, cookie này chỉ có hiệu lực khi phiên panel của bạn còn: khi bạn đăng xuất khỏi panel, thẻ đó ngừng hoạt động.
+- Khóa API không mở được các công cụ.
+- Các địa chỉ cũ trên cổng của panel, `<path>/phpmyadmin/` và `<path>/adminer/`, dẫn tới trang **Cơ sở dữ liệu**.
+
+### Mở cổng trên tường lửa {#tools-port-firewall}
+
+- ufw trên máy chủ: ai được vào cổng của panel thì panel cũng cho vào cổng của công cụ database, bằng các luật có ghi chú `Nefo DB tools`, và giữ chúng khớp nhau khi bạn đổi luật cho cổng của panel (xem [Tường lửa (ufw)](./security#firewall-ufw)).
+- firewalld: trình cài đặt mở cả hai cổng. Sau khi cập nhật từ 0.25.0, hãy tự mở cổng mới, ví dụ `firewall-cmd --permanent --add-port=28444/tcp` và `firewall-cmd --reload`.
+- Tường lửa cloud của nhà cung cấp (security group): cho phép cổng của công cụ database giống như cổng của panel.
+
+Nếu trình duyệt không kết nối được tới cổng này, panel báo cho bạn thay vì mở công cụ: **Trình duyệt của bạn không kết nối được tới cổng 28444**, kèm những gì cần mở. Với chứng chỉ tự ký, trình duyệt cũng có thể cảnh báo về chứng chỉ trên cổng đó: hãy mở một lần địa chỉ mà panel hiển thị và chấp nhận chứng chỉ.
 
 ## Trình duyệt key Redis {#redis-key-browser}
 
 Khi đã cài Redis, trang **Cơ sở dữ liệu** có thêm thẻ **Redis**. Để cài Redis, vào **Phần mềm** → **Redis** → **Cài**. Xem cách Redis được thiết lập ở trang [Phần mềm](./software#redis).
 
 Thẻ này hiện phiên bản Redis, thời gian đã chạy, **Bộ nhớ đã dùng** (kèm giới hạn bộ nhớ) và **Số key**. Nếu thẻ báo **Redis đã được cài nhưng đang không chạy.**, hãy khởi động Redis ở trang **Dịch vụ**.
+
+### Ai được dùng Redis {#redis-access}
+
+Redis do panel cài đặt yêu cầu mật khẩu. Phần đầu thẻ **Redis** cho biết ai được dùng nó:
+
+- **Mật khẩu chung**: dành cho phần mềm bạn tự thiết lập. Nó dùng được mọi key của mọi database, nhưng không dùng được lệnh quản trị nào (`CONFIG`, `MODULE`, `DEBUG`, `REPLICAOF`, `SHUTDOWN`, `ACL`, `MONITOR`…). Chọn **Hiện** để xem.
+- Quyền truy cập riêng của từng website: một user Redis trùng tên với user Linux của website, có mật khẩu riêng, database riêng (1 đến 15) và một tiền tố key (`<user>:`). Nó chỉ đọc và sửa được các key bắt đầu bằng tiền tố của nó, và không có lệnh quản trị, publish/subscribe hay function. Tối đa 15 website có quyền truy cập riêng.
+- Tài khoản riêng của panel, chỉ panel dùng, qua Unix socket của Redis `/run/redis/redis-server.sock` (chỉ root và Redis). Panel không bao giờ gửi mật khẩu qua TCP cho bất kỳ chương trình nào đang lắng nghe trên cổng 6379.
+
+Các user nằm trong `/etc/redis/users.acl`, tệp do panel ghi toàn bộ: Redis chỉ giữ SHA-256 của mỗi mật khẩu. Đừng sửa tệp này bằng tay.
+
+### Cấp quyền truy cập riêng cho website {#give-a-website-its-own-access}
+
+1. Chọn **Cấp quyền truy cập riêng cho website**, chọn website rồi chọn **Tạo quyền truy cập**.
+2. Thẻ **Quyền truy cập Redis của …** hiện **Máy chủ**, **Tên user**, **Mật khẩu**, **Database** và **Tiền tố key**. Về sau, **Thiết lập** ở dòng của quyền truy cập sẽ hiện lại các thông tin này.
+3. Với WordPress dùng plugin Redis Object Cache, đặt các dòng mà thẻ hiện vào `wp-config.php`, phía trên `/* That's all, stop editing! */`, thay cho các dòng `WP_REDIS_` đã có. Sau đó bật object cache trong WordPress, tại Cài đặt → Redis. `WP_REDIS_GRACEFUL` giúp website vẫn chạy, không có bộ nhớ đệm, khi không kết nối được Redis (Redis dừng, hoặc quyền truy cập đã bị xóa): thiếu dòng này, plugin hiện “Error establishing a Redis connection” thay cho các trang.
+
+```php
+define( 'WP_REDIS_HOST', '127.0.0.1' );
+define( 'WP_REDIS_PORT', 6379 );
+define( 'WP_REDIS_PASSWORD', [ 'example_com', 'the password' ] );
+define( 'WP_REDIS_DATABASE', 1 );
+define( 'WP_REDIS_PREFIX', 'example_com:' );
+define( 'WP_REDIS_SELECTIVE_FLUSH', true );
+define( 'WP_REDIS_GRACEFUL', true );
+```
+
+Ứng dụng khác đăng nhập bằng tên user và mật khẩu (`AUTH user password`), chọn database của quyền truy cập và bắt đầu mọi key bằng tiền tố: Redis từ chối các key khác. Với Laravel, đặt `REDIS_USERNAME` và `REDIS_PASSWORD`, đặt `REDIS_DB` và `REDIS_CACHE_DB` là database của quyền truy cập, và `REDIS_PREFIX` là tiền tố key của nó.
+
+**Xóa** trong menu của quyền truy cập sẽ xóa user Redis và làm trống database của nó: hãy bỏ cả các dòng `WP_REDIS_` khỏi `wp-config.php` của website. Xóa website cũng xóa luôn quyền truy cập của website đó.
+
+Tài khoản của website bắt đầu ở database 0 cho đến khi nó chọn database của mình. Ở đó nó liệt kê được tên các key và xóa trống được database, dù không đọc được giá trị: đừng lưu gì riêng tư trong database 0, và hãy cấp quyền truy cập riêng cho mọi website dùng Redis.
+
+### Bảo mật Redis cài từ trước {#secure-redis}
+
+Redis do phiên bản panel trước đây cài không có mật khẩu, và panel không tự thay đổi điều đó: các website đang dùng nó sẽ không kết nối được nữa. Thẻ hiện **Redis không có mật khẩu**, hoặc **Một mật khẩu cho mọi website** khi bạn tự đặt `requirepass`, và [kiểm tra bảo mật](./security-check) sẽ cảnh báo khi có từ hai website chạy mã trở lên trên máy chủ.
+
+1. Chọn **Bảo mật Redis…** (hoặc **Cấp quyền truy cập riêng cho website…**), đọc những gì sẽ thay đổi rồi chọn **Bảo mật Redis**.
+2. Panel giữ `requirepass` bạn đã đặt, nên các website đang dùng nó vẫn chạy bình thường; nếu không có, panel tạo một mật khẩu chung mới. Panel ghi tệp user, thêm dòng `aclfile` và Unix socket trong một khối ở cuối `/etc/redis/redis.conf`, biến `requirepass` và mọi dòng `user default` thành chú thích, rồi khởi động lại Redis. Nếu Redis không khởi động được, các tệp cũ sẽ được trả lại.
+3. Website từng dùng Redis không mật khẩu sẽ không kết nối được Redis cho đến khi bạn cấp cho mỗi website quyền truy cập riêng và dán các dòng của nó, hoặc điền mật khẩu chung vào thiết lập của chúng. Trong lúc đó WordPress có plugin Redis Object Cache hiện “Error establishing a Redis connection” thay cho các trang, trừ khi `wp-config.php` của nó có `define( 'WP_REDIS_GRACEFUL', true );`: hãy thêm dòng này trước khi bảo mật Redis, WordPress sẽ vẫn chạy, không có bộ nhớ đệm, chậm hơn một chút. Ứng dụng khác có thể báo lỗi.
+
+Nếu `redis.conf` tự định nghĩa user, hoặc dùng một `aclfile` ở chỗ khác, panel không động đến user của Redis và báo điều đó trên thẻ.
 
 ### Tìm key {#find-keys}
 
@@ -482,7 +543,7 @@ Website dùng Redis làm bộ nhớ đệm sẽ tự tạo lại dữ liệu. D�
 
 Trình duyệt key không sửa được giá trị hay thời gian hết hạn. Hãy dùng `redis-cli` trên máy chủ cho việc đó.
 
-Nếu Redis có mật khẩu (`requirepass` trong `/etc/redis/redis.conf`), panel đọc mật khẩu từ tệp đó và dùng nó để đăng nhập.
+Trình duyệt đăng nhập bằng tài khoản riêng của panel, qua Unix socket. Với Redis mà panel không quản lý, nó đăng nhập bằng `requirepass` trong `/etc/redis/redis.conf`: qua Unix socket của Redis nếu có, nếu không thì qua TCP sau khi đã kiểm tra rằng chương trình trên cổng 6379 chạy dưới user Redis hoặc root.
 
 ## Xóa database {#delete-a-database}
 
@@ -514,3 +575,5 @@ PostgreSQL chạy song song với MariaDB hoặc MySQL, ở thẻ **PostgreSQL**
 Khi đã cài Memcached (**Phần mềm** → **Memcached**), trang **Cơ sở dữ liệu** có thẻ **Memcached**. Thẻ này hiện phiên bản, thời gian đã chạy, **Bộ nhớ đã dùng** cùng giới hạn, **Số mục**, tỷ lệ trúng và số kết nối đang mở. Nó cũng hiện những gì chính Memcached báo: chỉ lắng nghe trên 127.0.0.1 và UDP đang tắt.
 
 **Khởi động lại** sẽ làm trống bộ nhớ đệm. Xem [Phần mềm](./software#memcached) để biết cách nó được thiết lập.
+
+Memcached không có mật khẩu: mọi website trên máy chủ đều đọc và sửa được những gì website khác lưu trong đó, như phiên đăng nhập hay tùy chọn WordPress đã lưu đệm. [Kiểm tra bảo mật](./security-check) sẽ cảnh báo khi Memcached đang chạy và có từ hai website chạy mã trở lên. Khi có nhiều website, hãy dùng Redis với [quyền truy cập riêng cho từng website](#redis-access), và chỉ dùng Memcached cho một website.

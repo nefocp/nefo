@@ -536,6 +536,7 @@ func TestEnsureCompose(t *testing.T) {
 		return "", nil
 	}
 	m := New(s)
+	m.repo.osRelease = func() (string, string) { return "ubuntu", "noble" } // whatever runs the test
 	lg := &testLog{}
 	if err := m.EnsureCompose(context.Background(), lg); err != nil {
 		t.Fatal(err)

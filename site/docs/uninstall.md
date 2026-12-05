@@ -5,7 +5,7 @@ description: Remove Nefo from a server by hand, and decide first what happens to
 
 # Uninstall
 
-Nefo has no uninstall command: you remove it by hand, as root, in a few steps. Unlock any locked websites with `nefo unlock-files`, stop and remove the `nefo` service and `/usr/local/bin/nefo`, close the panel's port, and delete `/etc/nefo` and `/var/lib/nefo`. Your websites, databases and software keep running unless you remove them first.
+Nefo has no uninstall command: you remove it by hand, as root, in a few steps. Unlock any locked websites with `nefo unlock-files`, stop and remove the `nefo` service, its socket units and `/usr/local/bin/nefo`, close the panel's ports, and delete `/etc/nefo` and `/var/lib/nefo`. Your websites, databases and software keep running unless you remove them first.
 
 This page shows each step. It also explains what stays on the server, because removing the panel doesn't remove the websites and software you set up with it.
 
@@ -44,10 +44,11 @@ The last PHP version stays, because the web server setup needs one. If you don't
 
 ## 3. Note the panel's port
 
-You need the port to close it in the firewall later:
+You need the panel's port and the database tools' port to close them in the firewall later:
 
 ```sh
 nefo info --port
+nefo info --tools-port
 ```
 
 ## 4. Unlock the websites' files {#unlock-the-websites-files}
@@ -55,7 +56,7 @@ nefo info --port
 If you locked the files of some websites (**Websites** → (site) → **File lock**, see [Country blocking and file lock](./website-protection#lock-a-website-s-files)), their files belong to root while they are locked. Give them back to the websites before you remove the panel, or they stay root's:
 
 ```sh
-systemctl stop nefo
+systemctl stop nefo.socket nefo-tools.socket nefo
 nefo unlock-files
 ```
 
@@ -71,15 +72,15 @@ Every file and folder gets back exactly the owner, group and permissions it had 
 ## 5. Stop and remove the service and the program
 
 ```sh
-systemctl disable --now nefo
-rm /etc/systemd/system/nefo.service
+systemctl disable --now nefo.socket nefo-tools.socket nefo
+rm -r /etc/systemd/system/nefo.service /etc/systemd/system/nefo.socket /etc/systemd/system/nefo-tools.socket /etc/systemd/system/nefo.service.d
 systemctl daemon-reload
 rm /usr/local/bin/nefo
 ```
 
 ## 6. Close the panel's port
 
-If ufw is on, delete the rules for the panel's port. The installer added them with the comment `Nefo`.
+If ufw is on, delete the rules for the panel's port and the database tools' port. They have the comments `Nefo` and `Nefo DB tools`.
 
 1. List the rules with their numbers:
 
@@ -95,10 +96,11 @@ If ufw is on, delete the rules for the panel's port. The installer added them wi
 
 3. ufw usually has a second rule for IPv6, marked `(v6)`. The numbers change after each deletion, so list the rules again and delete that one too.
 
-If you use firewalld instead, with port 28443 as the example:
+If you use firewalld instead, with ports 28443 and 28444 as the example:
 
 ```sh
 firewall-cmd --permanent --remove-port=28443/tcp
+firewall-cmd --permanent --remove-port=28444/tcp
 firewall-cmd --reload
 ```
 

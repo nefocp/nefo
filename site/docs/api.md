@@ -44,12 +44,12 @@ A read-only key can read these routes, and only these. Every other route answers
 | WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
 | DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
 | Apps and Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
-| Databases | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis` |
+| Databases | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Backups | `/api/backups`, `/api/backups/remote-scan` |
 
 These answers hide secrets, as the panel's own pages do: the alert tokens and passwords, the mail relay's password, the Cloudflare token and the remote storage's credentials.
 
-Refused to a read-only key, among others: the job logs (`/api/jobs`), the activity log (`/api/audit`), the logs of services, websites, apps, containers, daemons and cron jobs, the slow query log, SSH sign-ins, running processes, cron jobs and daemons (their commands), Compose files, the file manager, the Nginx configuration, malware scan results, Redis keys and values, WordPress administrators, Git deploy settings, imports, database and app passwords, database exports and backup downloads.
+Refused to a read-only key, among others: the job logs (`/api/jobs`), the activity log (`/api/audit`), the logs of services, websites, apps, containers, daemons and cron jobs, the slow query log, SSH sign-ins, running processes, cron jobs and daemons (their commands), Compose files, the file manager, the Nginx configuration, malware scan results, Redis keys and values, Redis passwords, WordPress administrators, Git deploy settings, imports, database and app passwords, database exports and backup downloads.
 
 ## Create a key
 

@@ -107,6 +107,7 @@ Una aplicación PHP recibe:
 - los archivos de la aplicación, descargados y comprobados con la suma de verificación del catálogo;
 - las reglas de reescritura de la aplicación, y límites de PHP más altos cuando la aplicación los necesita;
 - una tarea cron que se ejecuta como el usuario del sitio web para Moodle (cada minuto) y WooCommerce (cada cinco minutos).
+- para Moodle y Drupal, unas líneas en su archivo de configuración (`config.php`, `public/sites/default/settings.php`) que quitan los permisos de los demás usuarios sobre los archivos que estas aplicaciones dejan con escritura para todos: el contenedor compilado de Moodle y las carpetas de las plantillas compiladas de Drupal. Los sitios web instalados con Nefo 0.25 o anterior las reciben cuando el panel se inicia después de la actualización.
 
 Si la instalación falla, Nefo vuelve a vaciar el sitio web y elimina la base de datos nueva. Los sitios WordPress también aparecen en las [herramientas de WordPress](./wordpress).
 

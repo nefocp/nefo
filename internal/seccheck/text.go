@@ -24,6 +24,7 @@ var titles = map[string]string{
 	"empty_password":      "accounts with an empty password: {users}",
 	"service_public":      "{service} listens on {address} port {port} (firewall: {exposure})",
 	"redis_no_password":   "Redis has no password ({where})",
+	"memcached_shared":    "Memcached is shared by {sites} websites",
 	"docker_public":       "Docker container {container} publishes ports {ports} on every address",
 	"site_no_https":       "{domain} has no HTTPS",
 	"site_no_redirect":    "{domain} does not redirect to HTTPS",

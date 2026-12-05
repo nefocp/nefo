@@ -19,6 +19,7 @@ description: Все команды nefo и их параметры (info, reset-
 | `nefo setup` | Устанавливает веб-сервер, версии PHP, сервер баз данных и дополнительные компоненты |
 | `nefo unlock-files` | Возвращает заблокированным сайтам их файлы (перед удалением панели) |
 | `nefo decrypt-backup` | Расшифровывает копию, которую зашифровало удалённое хранилище |
+| `nefo sockets` | Выводит (`show`), записывает (`install`) socket-юниты, которые держат порты панели, или переводит панель на них (`switch`); см. [Безопасность](./security#socket-activation) |
 | `nefo version` | Показывает версию |
 | `nefo init` | Создаёт файл конфигурации и первую учётную запись администратора |
 | `nefo serve` | Запускает панель (это делает за вас systemd) |
@@ -39,6 +40,7 @@ nefo info
 ```
 URL:    https://panel.example.com:28443/k3x9p2qa7m1z/
 URL:    https://203.0.113.10:28443/k3x9p2qa7m1z/
+Tools:  port 28444 (phpMyAdmin and Adminer)
 Config: /etc/nefo/config.json
 Data:   /var/lib/nefo
 ```
@@ -53,6 +55,7 @@ nefo info --host 203.0.113.10
 |---|---|
 | `--host` | Имя хоста или IP-адрес, который нужно показать в URL |
 | `--port` | Выводит только номер порта, для скриптов |
+| `--tools-port` | Выводит только порт инструментов баз данных, для скриптов |
 | `--config` | Файл конфигурации, который нужно прочитать |
 
 ## nefo reset-password {#nefo-reset-password}
@@ -167,7 +170,7 @@ Install? [y/N]
 Возвращает каждому сайту с заблокированными файлами (**Сайты** → (сайт) → **Блокировка файлов**, см. [Блокировка по странам и блокировка файлов](./website-protection#lock-a-website-s-files)) его файлы — ровно с теми владельцем, группой и правами, которые были у каждого из них до блокировки, — и удаляет группы блокировки сайтов. Запускайте её от имени root при остановленной панели, перед удалением Nefo (см. [Удаление](./uninstall#unlock-the-websites-files)).
 
 ```sh
-systemctl stop nefo
+systemctl stop nefo.socket nefo-tools.socket nefo
 nefo unlock-files
 ```
 
@@ -242,12 +245,14 @@ Nefo v0.1.0 (commit 1a2b3c4)
 |---|---|
 | `systemctl status nefo` | Показывает, работает ли панель, и последние строки её журнала |
 | `systemctl restart nefo` | Перезапускает панель |
-| `systemctl stop nefo` | Останавливает панель |
-| `systemctl start nefo` | Запускает панель |
+| `systemctl stop nefo.socket nefo-tools.socket nefo` | Останавливает панель |
+| `systemctl start nefo.socket nefo-tools.socket nefo` | Запускает панель |
 | `journalctl -u nefo` | Показывает журнал панели |
 | `journalctl -u nefo -f` | Следит за журналом по мере появления новых строк |
 | `journalctl -u nefo -n 100 --no-pager` | Показывает последние 100 строк |
 | `journalctl -u nefo --since "1 hour ago"` | Показывает журнал за последний час |
+
+Пока панель перезапускается, systemd держит её порты занятыми с помощью socket-юнитов `nefo.socket` и `nefo-tools.socket` (см. [Безопасность](./security#socket-activation)). Если выполнить только `systemctl stop nefo`, следующее подключение к порту панели снова её запустит.
 
 Перезапуск панели не останавливает ваши сайты, базы данных и другие службы. Перезапустить её можно и в разделе **Настройки** → **Панель** → **Питание** → **Перезапустить панель**.
 
@@ -261,6 +266,7 @@ Description=Nefo server control panel
 Documentation=https://nefo.io
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -283,6 +289,7 @@ WantedBy=multi-user.target
 ```json
 {
   "listen": ":28443",
+  "tools_port": 28444,
   "entrance": "k3x9p2qa7m1z",
   "data_dir": "/var/lib/nefo",
   "tls": {
@@ -294,6 +301,7 @@ WantedBy=multi-user.target
 | Поле | Что означает |
 |---|---|
 | `listen` | Адрес и порт, на которых слушает панель. `:28443` означает порт 28443 на всех адресах. |
+| `tools_port` | [Порт инструментов баз данных](./databases#tools-port), на тех же адресах, что и `listen`. Если его нет, панель выбирает его сама. |
 | `entrance` | Секретный путь. От 8 до 32 строчных латинских букв или цифр. На любой другой путь панель отвечает `404`. |
 | `data_dir` | Папка данных: база данных панели `nefo.db`, сертификаты и ключи. |
 | `tls.enabled` | HTTPS для панели. Не выключайте. |
@@ -305,5 +313,5 @@ WantedBy=multi-user.target
 После правки файла перезапустите панель командой `systemctl restart nefo`. Если в файле есть ошибка, панель не запускается: причину показывает `journalctl -u nefo`.
 
 ::: warning Смена порта
-Если вы меняете порт в `listen`, сначала откройте новый порт — и в ufw (например, `ufw allow 31234/tcp`), и в облачном брандмауэре провайдера. Иначе после перезапуска вы не сможете открыть панель.
+Если вы меняете порт в `listen`, сначала откройте новый порт — и в ufw (например, `ufw allow 31234/tcp`), и в облачном брандмауэре провайдера. Иначе после перезапуска вы не сможете открыть панель. При перезапуске панель переносит `nefo.socket` на новый порт. Если новый порт занят другой программой, панель остаётся на старом и пишет причину в `journalctl -u nefo`.
 :::

@@ -5,7 +5,7 @@ description: La revisión de seguridad de Nefo encuentra los ajustes que dejan u
 
 # Revisión de seguridad
 
-La revisión de seguridad, nueva en v0.24.0, ejecuta 22 comprobaciones rápidas del servidor: SSH que acepta contraseñas, un firewall desactivado, actualizaciones de seguridad pendientes, una base de datos o Redis abiertos a internet, puertos de Docker que se saltan ufw, archivos de sitios web que cualquiera puede descargar, certificados a punto de caducar y ajustes de PHP. Cada hallazgo tiene una gravedad y un botón que lleva a la página que lo corrige.
+La revisión de seguridad, nueva en v0.24.0, ejecuta 24 comprobaciones rápidas del servidor: SSH que acepta contraseñas, un firewall desactivado, actualizaciones de seguridad pendientes, una base de datos o Redis abiertos a internet, puertos de Docker que se saltan ufw, archivos de sitios web que cualquiera puede descargar, certificados a punto de caducar y ajustes de PHP. Cada hallazgo tiene una gravedad y un botón que lleva a la página que lo corrige.
 
 Se ejecuta cuando la inicias y, de forma predeterminada, una vez al día. No envía nada fuera de tu servidor. Abre **Revisión de seguridad** en el grupo **Seguridad** del menú de la izquierda.
 
@@ -39,8 +39,10 @@ Los contadores de arriba muestran los problemas **Críticos**, los **Avisos** y 
 | Una cuenta que no es root tiene el ID de usuario 0 | Crítico | **Terminal** |
 | Una cuenta tiene la contraseña vacía | Crítico | **Terminal** (`passwd -l <account>`) |
 | MariaDB, MySQL, PostgreSQL, Redis, Valkey, Memcached o MongoDB escucha en una dirección que no es 127.0.0.1 | Crítico cuando el firewall deja que cualquiera llegue al puerto; si no, Nota | **Bases de datos** |
-| Redis no tiene contraseña | Crítico en una dirección pública que el firewall deja pasar, Aviso en otra dirección pública, Nota cuando solo escucha en este servidor | **Bases de datos** → Redis |
+| Redis no tiene contraseña | Crítico en una dirección pública que el firewall deja pasar, Aviso en otra dirección pública o cuando dos o más sitios web ejecutan código en este servidor, si no Nota | **Bases de datos** → Redis |
+| Memcached está en ejecución mientras dos o más sitios web ejecutan código | Aviso | **Bases de datos** → Memcached |
 | Un contenedor de Docker publica puertos en todas las direcciones | Aviso | **Docker** |
+| Programas almacenados o vistas de una base de datos se ejecutan como otra cuenta, como `root@localhost` ([más](#db-definers)) | Aviso | **Bases de datos** |
 | Un sitio web no tiene HTTPS | Aviso | **Sitios web** → (sitio) → **SSL / HTTPS** |
 | Un sitio web tiene un certificado, pero no redirige a HTTPS | Nota | **Sitios web** → (sitio) → **SSL / HTTPS** |
 | Un certificado caducó | Crítico | **Sitios web** → (sitio) → **SSL / HTTPS** |
@@ -55,12 +57,48 @@ Los contadores de arriba muestran los problemas **Críticos**, los **Avisos** y 
 Algunos detalles:
 
 - **Bases de datos en la red**: la revisión lee en qué direcciones escucha cada programa. Para una dirección pública, mira el firewall: si no hay firewall, o si una regla deja que cualquiera llegue al puerto, es crítico. Un puerto que el firewall solo abre a algunas direcciones (como el **Acceso remoto** de una base de datos), o que no abre en absoluto, es una nota. Una dirección de una red privada (10.x, 172.16–31.x, 192.168.x) es una nota.
+- **Cachés compartidas por sitios web**: el código de cada sitio web se ejecuta como su propio usuario de Linux, pero Redis sin contraseña, y Memcached siempre, dejan que cualquier sitio web lea y cambie lo que los demás guardan ahí (opciones de WordPress, sesiones). Cuentan los sitios web PHP y los sitios web de aplicaciones; los sitios estáticos, las redirecciones y los proxies hacia otros servidores no. La solución es Redis con un acceso por sitio web: consulta [Quién puede usar Redis](./databases#redis-access).
 - **Docker** escribe sus propias reglas de firewall por delante de las de ufw, así que ufw no bloquea un puerto que publica un contenedor. Publica el puerto en `127.0.0.1` (por ejemplo `127.0.0.1:8080:80`) cuando solo lo usa un sitio web de este servidor.
 - **Archivos que sirve un sitio web**: la revisión lista el primer nivel de la carpeta `public` de cada sitio web y le pide al servidor web los archivos que nunca deberían ser públicos: archivos `.env`, carpetas `.git`, `.svn` y `.hg`, `.htpasswd`, volcados de bases de datos (`.sql`, `.sql.gz`, `.dump`, `.sqlite`…), copias de `wp-config.php`, copias de respaldo (`.bak`, `.old`, `.orig`, `.save`, `.swp`, nombres que terminan en `~`), `phpinfo.php` e `info.php`, y archivos comprimidos cuyo nombre parece una copia del sitio (con "backup", "www", "site", "wordpress" o el nombre del dominio). Un hallazgo significa que el servidor web respondió con el archivo. La configuración de Nginx de Nefo oculta los archivos que empiezan por punto, así que en Nginx un archivo `.env` se encuentra, pero no se informa. No se consulta a los sitios web suspendidos, a los que redirigen a otro lugar, a los que piden contraseña ni a las aplicaciones detrás de un proxy.
 - **Archivos con escritura para todos**: la revisión recorre la carpeta del sitio web (`/var/www/<domain>`) sin seguir los enlaces simbólicos. Una carpeta con el sticky bit, como una carpeta `tmp` compartida, está bien. Usa 644 para los archivos y 755 para las carpetas.
 - **PHP**: la revisión lee los archivos `php.ini` y `conf.d` de cada versión de PHP, y los pools de PHP-FPM, en busca de `display_errors` activado para un sitio web.
 - Las actualizaciones de **WordPress** vienen de la última comprobación de la página **WordPress** (o de la pestaña **WordPress** de un sitio web). La revisión de seguridad nunca ejecuta wp-cli por su cuenta. Después de actualizar un sitio, la siguiente comprobación allí indica lo que queda.
 - **El panel sin HTTPS**: Nefo activa HTTPS al instalarse. Si está desactivado, define `"enabled": true` en la parte `"tls"` de `/etc/nefo/config.json` y ejecuta `systemctl restart nefo`. No se informa de un panel que solo escucha en 127.0.0.1.
+
+## Programas almacenados que se ejecutan como otra cuenta {#db-definers}
+
+MariaDB y MySQL ejecutan un procedimiento almacenado, función, trigger, evento o vista con los privilegios de su definidor, la cuenta de su cláusula `DEFINER`. Un procedimiento, función o vista declarado `SQL SECURITY INVOKER` se ejecuta como quien lo llama, y no se informa. Las importaciones hechas con Nefo 0.24.1 o anterior conservaban el definidor del volcado, a menudo `root@localhost`: el usuario de base de datos del sitio web puede llamar a ese objeto y, a través de él, leer o cambiar cualquier otra base de datos del servidor. Desde la 0.25.0, las importaciones hacen que estos objetos se ejecuten como la cuenta de importación de la base de datos, `nefo-import-<database>`, que solo puede usar su propia base de datos.
+
+La comprobación lista, para cada base de datos, los objetos cuyo definidor no es ni el usuario de la base de datos ni su cuenta de importación. Haz clic en el botón del hallazgo para abrir la lista en la página **Bases de datos** y luego en **Cambiar N objetos**. Nefo:
+
+1. guarda las sentencias originales en `/var/backups/panel/db-server/definers-<date>.sql`, que solo root puede leer;
+2. hace que cada objeto se ejecute como `nefo-import-<database>@localhost`, una cuenta bloqueada que solo puede usar esa base de datos, y mantiene el resto como estaba: el cuerpo, el modo SQL, el juego de caracteres, y la programación y el estado de un evento. En MySQL, un procedimiento, función o trigger se elimina y se vuelve a crear; si el servidor rechaza el nuevo, se vuelve a crear el original;
+3. vuelve a ejecutar la comprobación de seguridad.
+
+Un objeto que usa otra base de datos deja de funcionar después, igual que tras volver a importar su volcado. Dale lo que necesita dentro de su propia base de datos.
+
+Nefo te deja dos casos a ti. La lista los marca como **A mano**:
+
+- **Triggers que comparten tabla, momento y evento**, como dos triggers `AFTER INSERT` de una misma tabla: volver a crear uno cambiaría el orden en que se ejecutan.
+- **Una función no declarada `DETERMINISTIC`, `NO SQL` ni `READS SQL DATA` mientras el registro binario está activo** (MySQL lo mantiene activo por defecto): el servidor se negaría a volver a crearla.
+
+Para cambiarlos tú mismo, abre una terminal como root y arranca el cliente sobre la base de datos: `mariadb shop`, o `mysql shop` con MySQL. Muestra cada sentencia con `SHOW CREATE TRIGGER t_first;` (o `SHOW CREATE FUNCTION lucky;`) y luego elimina los objetos y vuelve a crearlos, en su orden, con el usuario de la base de datos como definidor:
+
+```sql
+DROP TRIGGER t_second;
+DROP TRIGGER t_first;
+CREATE DEFINER=`shop`@`localhost` TRIGGER t_first AFTER INSERT ON items FOR EACH ROW INSERT INTO log (msg) VALUES ('first');
+CREATE DEFINER=`shop`@`localhost` TRIGGER t_second AFTER INSERT ON items FOR EACH ROW FOLLOWS t_first INSERT INTO log (msg) VALUES ('second');
+```
+
+Para una función así, añade `DETERMINISTIC` o `READS SQL DATA` si eso es cierto para ella. Si no, permítelo solo mientras la vuelves a crear:
+
+```sql
+SET GLOBAL log_bin_trust_function_creators = 1;
+DROP FUNCTION lucky;
+CREATE DEFINER=`shop`@`localhost` FUNCTION lucky() RETURNS INT NOT DETERMINISTIC CONTAINS SQL RETURN FLOOR(RAND() * 100);
+SET GLOBAL log_bin_trust_function_creators = 0;
+```
 
 ## ¿Cuánto tarda? {#limits}
 

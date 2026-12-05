@@ -107,6 +107,7 @@ Thư mục `public` của website phải trống; trang chào của panel thì k
 - các file của ứng dụng, được tải về và kiểm tra với checksum trong danh mục;
 - quy tắc rewrite của ứng dụng, và giới hạn PHP cao hơn khi ứng dụng cần;
 - một cron job chạy bằng user của website cho Moodle (mỗi phút) và WooCommerce (mỗi năm phút).
+- với Moodle và Drupal, vài dòng trong tệp cấu hình của chúng (`config.php`, `public/sites/default/settings.php`) để lấy lại quyền của các user khác trên những tệp mà hai ứng dụng này để ai cũng ghi được: container đã biên dịch của Moodle và các thư mục chứa template đã biên dịch của Drupal. Website cài bằng Nefo 0.25 trở về trước được thêm các dòng này khi panel khởi động sau khi cập nhật.
 
 Nếu cài lỗi, Nefo dọn trống website và xóa cơ sở dữ liệu vừa tạo. Website WordPress cũng xuất hiện trong [Công cụ WordPress](./wordpress).
 

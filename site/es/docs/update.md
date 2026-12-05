@@ -45,9 +45,11 @@ Si la última versión es más antigua que la que usas, por ejemplo porque se re
 3. Descarga el programa nuevo para tu CPU y comprueba su suma de verificación SHA-256 con la lista.
 4. Ejecuta el programa nuevo una vez, para asegurarse de que funciona en este servidor.
 5. Reemplaza `/usr/local/bin/nefo` en un solo paso, así que nunca queda un programa escrito a medias.
-6. Reinicia el servicio `nefo`. Si hay una tarea en curso, como la instalación de un software, el panel la deja terminar primero, durante un máximo de 75 segundos.
+6. Reinicia el servicio `nefo`. Mientras tanto, systemd mantiene ocupados los puertos del panel (consulta [Seguridad](./security#socket-activation)). Si hay una tarea en curso, como la instalación de un software, el panel la deja terminar primero, durante un máximo de 75 segundos.
 
 Cuando se inicia la versión nueva, actualiza la base de datos del panel a su nuevo formato. También pone al día con sus plantillas los archivos de configuración que administra (servidor web, pools de PHP-FPM). Si el servidor web rechaza los archivos nuevos, el panel vuelve a poner los anteriores.
+
+Una actualización desde 0.25.0 o anterior también da a phpMyAdmin y Adminer [un puerto propio](./databases#tools-port), lo abre en ufw para las direcciones que pueden llegar al panel, escribe las unidades de socket y pasa el panel a ellas unos segundos después de arrancar. No hay nada que hacer, salvo en un firewall que el panel no administra (firewalld, el firewall en la nube de tu proveedor): abre allí el puerto nuevo.
 
 ## Cómo se verifican las versiones {#how-releases-are-verified}
 
@@ -101,7 +103,7 @@ systemctl restart nefo
 Continúa solo si `sha256sum` muestra `OK`. En un servidor ARM, usa `nefo-linux-arm64`.
 
 ::: warning Volver a una versión anterior
-Si la versión más reciente ya modificó la base de datos del panel, una versión anterior se niega a iniciarse con "database schema version … is newer than this panel supports". En ese caso, solo una versión más reciente funciona con esos datos. Antes de una actualización importante, puedes guardar una copia de la carpeta de datos: `systemctl stop nefo`, luego `cp -a /var/lib/nefo /root/nefo-data-copy`, luego `systemctl start nefo`.
+Si la versión más reciente ya modificó la base de datos del panel, una versión anterior se niega a iniciarse con "database schema version … is newer than this panel supports". En ese caso, solo una versión más reciente funciona con esos datos. Antes de una actualización importante, puedes guardar una copia de la carpeta de datos: `systemctl stop nefo.socket nefo-tools.socket nefo`, luego `cp -a /var/lib/nefo /root/nefo-data-copy`, luego `systemctl start nefo.socket nefo-tools.socket nefo`.
 :::
 
 ## Actualizaciones automáticas {#automatic-updates}

@@ -33,8 +33,6 @@ var readOnlyScope = map[string]readScope{
 	"GET /api/settings/api-keys":               readSession,
 	"GET /api/terminal":                        readSession,
 	"GET /api/docker/containers/{id}/terminal": readSession,
-	"/adminer/":                                readSession,
-	"/phpmyadmin/":                             readSession,
 
 	// The server.
 	"GET /api/system/info":          readMonitor,
@@ -118,7 +116,8 @@ var readOnlyScope = map[string]readScope{
 	"GET /api/db/engine":                           readMonitor,
 	"GET /api/db/upgrade":                          readMonitor,
 	"GET /api/db/switch":                           readMonitor,
-	"GET /api/db/slowlog":                          readLog, // queries with their data
+	"GET /api/db/slowlog":                          readLog,     // queries with their data
+	"GET /api/db/definers":                         readMonitor, // names of stored programs and their definers
 	"GET /api/databases":                           readMonitor,
 	"GET /api/databases/{id}/remote":               readMonitor,
 	"GET /api/databases/{id}/credentials":          readSecret,
@@ -134,6 +133,9 @@ var readOnlyScope = map[string]readScope{
 	"GET /api/redis":                               readMonitor,
 	"GET /api/redis/keys":                          readContent, // key names: session IDs, tokens
 	"GET /api/redis/key":                           readContent,
+	"GET /api/redis/access":                        readMonitor, // without passwords
+	"GET /api/redis/access/{id}":                   readSecret,
+	"GET /api/redis/password":                      readSecret,
 
 	// Files and backups.
 	"GET /api/files":                  readContent,

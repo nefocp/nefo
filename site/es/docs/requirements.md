@@ -61,23 +61,24 @@ El instalador se niega a ejecutarse por segunda vez en el mismo servidor: cuando
 | Puerto | Lo usa | Cuándo |
 |---|---|---|
 | Un puerto TCP aleatorio entre 20000 y 49999 | El panel | Desde la instalación. El instalador lo muestra. |
+| Por defecto, el puerto del panel + 1 (TCP) | phpMyAdmin y Adminer ([el puerto de las herramientas de bases de datos](./databases#tools-port)) | Cuando los usas. El instalador lo muestra. |
 | 80 y 443 (TCP) | El servidor web | Cuando instalas un servidor web desde el panel |
 | 443 (UDP) | HTTP/3 en OpenLiteSpeed | Cuando OpenLiteSpeed es el servidor web |
 | Tu puerto SSH (22 de forma predeterminada) | SSH | Siempre |
 | 3306 (TCP) | MariaDB o MySQL | Solo si permites el acceso remoto a una base de datos, y solo para las direcciones que indiques |
 | 5432 (TCP) | PostgreSQL | Solo si permites el acceso remoto a una base de datos PostgreSQL, y solo para las direcciones que indiques |
 
-Algunos servicios solo escuchan en el propio servidor (127.0.0.1), así que no los abres: el receptor de los webhooks de push de Git (puerto 7809, al que se llega a través del servidor web), los puertos de los contenedores Docker y el relay de correo local.
+Algunos servicios solo escuchan en el propio servidor (127.0.0.1), así que no los abres: los puertos de los contenedores Docker y el relay de correo local. El receptor de los webhooks de push de Git no usa ningún puerto: el servidor web llega a él a través de un socket Unix.
 
 ## Firewalls {#firewalls}
 
 ### El firewall del servidor (ufw) {#the-firewall-on-the-server-ufw}
 
-- Si ufw está activo cuando instalas, el instalador abre en él el puerto del panel (o en firewalld, si es el que se está ejecutando).
+- Si ufw está activo cuando instalas, el instalador abre en él el puerto del panel y el puerto de las herramientas de bases de datos (o en firewalld, si es el que se está ejecutando).
 - Cuando instalas un servidor web desde el panel y ufw está activo, el panel abre los puertos 80 y 443. El panel no administra firewalld: si el servidor lo usa, abre tú mismo estos puertos.
 - La página **Firewall y SSH** administra ufw. Si ufw no está instalado, la página dice "ufw no está instalado en este servidor." Instálalo con `apt install ufw`.
 
-Cuando activas el firewall desde el panel, este mantiene abiertos SSH y el puerto del panel, y los puertos 80 y 443 cuando hay un servidor web instalado. Consulta [Seguridad](./security).
+Cuando activas el firewall desde el panel, este mantiene abiertos SSH, el puerto del panel y el puerto de las herramientas de bases de datos, y los puertos 80 y 443 cuando hay un servidor web instalado. Consulta [Seguridad](./security).
 
 ### El firewall en la nube de tu proveedor {#your-provider-s-cloud-firewall}
 
@@ -85,7 +86,8 @@ Muchos proveedores tienen un firewall fuera del servidor, a menudo llamado grupo
 
 1. Tu puerto SSH.
 2. El puerto TCP del panel, que el instalador muestra al final.
-3. Los puertos TCP 80 y 443, cuando alojes sitios web. Let's Encrypt comprueba tus dominios por el puerto 80, así que no se pueden emitir certificados mientras esté cerrado.
+3. El puerto TCP de las herramientas de bases de datos, que el instalador también muestra, si usas phpMyAdmin o Adminer.
+4. Los puertos TCP 80 y 443, cuando alojes sitios web. Let's Encrypt comprueba tus dominios por el puerto 80, así que no se pueden emitir certificados mientras esté cerrado.
 
 ## Un nombre de dominio {#a-domain-name}
 

@@ -45,9 +45,11 @@ Se a versão mais recente for mais antiga que a que você roda, por exemplo porq
 3. Ele baixa o novo programa para a sua CPU e confere o checksum SHA-256 dele com a lista.
 4. Ele roda o novo programa uma vez, para garantir que funciona neste servidor.
 5. Ele substitui `/usr/local/bin/nefo` em um único passo, de modo que nunca existe um programa gravado pela metade.
-6. Ele reinicia o serviço `nefo`. Se uma tarefa, como a instalação de um software, estiver rodando, o painel deixa que ela termine antes, por até 75 segundos.
+6. Ele reinicia o serviço `nefo`. Enquanto isso, o systemd mantém as portas do painel ocupadas (veja [Segurança](./security#socket-activation)). Se uma tarefa, como a instalação de um software, estiver rodando, o painel deixa que ela termine antes, por até 75 segundos.
 
 Quando a nova versão inicia, ela atualiza o banco de dados do painel para o novo formato. Ela também põe em dia, de acordo com os seus modelos, os arquivos de configuração que gerencia (servidor web, pools do PHP-FPM). Se o servidor web rejeitar os novos arquivos, o painel coloca os antigos de volta.
+
+Uma atualização a partir da 0.25.0 ou anterior também dá ao phpMyAdmin e ao Adminer [uma porta própria](./databases#tools-port), abre essa porta no ufw para os endereços que podem acessar o painel, escreve as unidades de socket e passa o painel para elas alguns segundos depois de iniciar. Não há nada a fazer, exceto em um firewall que o painel não gerencia (firewalld, o firewall de nuvem do seu provedor): abra a nova porta nele.
 
 ## Como as versões são verificadas {#how-releases-are-verified}
 
@@ -101,7 +103,7 @@ systemctl restart nefo
 Só continue se o `sha256sum` mostrar `OK`. Em um servidor ARM, use `nefo-linux-arm64`.
 
 ::: warning Voltar para uma versão mais antiga
-Se a versão mais nova já tiver alterado o banco de dados do painel, uma versão mais antiga se recusa a iniciar com "database schema version … is newer than this panel supports" (a versão do esquema do banco de dados … é mais nova do que este painel aceita). Nesse caso, só uma versão mais nova funciona com esses dados. Antes de uma atualização importante, você pode guardar uma cópia da pasta de dados: `systemctl stop nefo`, depois `cp -a /var/lib/nefo /root/nefo-data-copy` e depois `systemctl start nefo`.
+Se a versão mais nova já tiver alterado o banco de dados do painel, uma versão mais antiga se recusa a iniciar com "database schema version … is newer than this panel supports" (a versão do esquema do banco de dados … é mais nova do que este painel aceita). Nesse caso, só uma versão mais nova funciona com esses dados. Antes de uma atualização importante, você pode guardar uma cópia da pasta de dados: `systemctl stop nefo.socket nefo-tools.socket nefo`, depois `cp -a /var/lib/nefo /root/nefo-data-copy` e depois `systemctl start nefo.socket nefo-tools.socket nefo`.
 :::
 
 ## Atualizações automáticas {#automatic-updates}

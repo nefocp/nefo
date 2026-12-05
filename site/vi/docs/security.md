@@ -18,7 +18,7 @@ Trang này gồm:
 
 ## Kiểm tra bảo mật {#security-check}
 
-**Kiểm tra bảo mật**, trong nhóm **Bảo mật** ở menu bên trái, chạy 22 bước kiểm tra nhanh trên máy chủ, như đăng nhập SSH bằng mật khẩu, tường lửa, bản cập nhật bảo mật đang chờ, cơ sở dữ liệu mở ra Internet, cổng Docker, file mà website lỡ để lộ ra ngoài và chứng chỉ. Mỗi phát hiện có liên kết tới trang để sửa nó. Việc kiểm tra chạy khi bạn yêu cầu và mỗi ngày một lần. Xem [Kiểm tra bảo mật](./security-check).
+**Kiểm tra bảo mật**, trong nhóm **Bảo mật** ở menu bên trái, chạy 24 bước kiểm tra nhanh trên máy chủ, như đăng nhập SSH bằng mật khẩu, tường lửa, bản cập nhật bảo mật đang chờ, cơ sở dữ liệu mở ra Internet, cổng Docker, file mà website lỡ để lộ ra ngoài và chứng chỉ. Mỗi phát hiện có liên kết tới trang để sửa nó. Việc kiểm tra chạy khi bạn yêu cầu và mỗi ngày một lần. Xem [Kiểm tra bảo mật](./security-check).
 
 ## Lớp bảo vệ của chính panel {#the-panel-s-own-protection}
 
@@ -35,6 +35,12 @@ nefo info
 Lệnh in ra URL với địa chỉ IP đầu tiên của máy chủ, và cả với tên miền của panel khi đã có (xem bên dưới). Nếu máy chủ có một địa chỉ công khai riêng, hãy chạy `nefo info --host 203.0.113.10` để in URL với địa chỉ đó.
 
 Cổng và đường dẫn được lưu ở mục `listen` và `entrance` trong `/etc/nefo/config.json`. Panel không có chỗ nào để đổi chúng. Muốn đổi đường dẫn bằng tay, hãy đặt `entrance` thành 8 đến 32 chữ thường và chữ số, rồi chạy `systemctl restart nefo`.
+
+### Các cổng của panel luôn được giữ {#socket-activation}
+
+systemd giữ cổng của panel và [cổng của công cụ database](./databases#tools-port) bằng hai socket unit, `nefo.socket` và `nefo-tools.socket`, và trao chúng cho panel mỗi lần panel khởi động. Trong lúc panel khởi động lại (cập nhật, **Khởi động lại panel**, `systemctl restart nefo`), các cổng vẫn bị giữ, nên không chương trình nào khác trên máy chủ, như code của một website, có thể lắng nghe trên đó và hiện một trang đăng nhập của riêng nó.
+
+Panel ghi cả hai unit từ `/etc/nefo/config.json` mỗi lần khởi động. Panel cập nhật từ 0.25.0 trở về trước ghi chúng ở lần khởi động đầu tiên và tự chuyển sang chúng vài giây sau đó, không nhả cổng. Để dừng panel, hãy dừng cả ba unit: `systemctl stop nefo.socket nefo-tools.socket nefo`. Nếu chỉ chạy `systemctl stop nefo`, kết nối tiếp theo tới cổng sẽ khởi động lại panel. Để tắt hẳn các unit, chạy `systemctl disable --now nefo.socket nefo-tools.socket`: khi đó panel tự lắng nghe trên các cổng của nó như trước, và các cổng bị bỏ trống trong chốc lát mỗi lần panel khởi động lại. Để bật lại, chạy `systemctl enable nefo.socket nefo-tools.socket` rồi `nefo sockets switch`, lệnh này chuyển panel sang các unit mà không nhả cổng.
 
 ### HTTPS ngay từ lần chạy đầu {#https-from-the-first-start}
 
@@ -146,7 +152,7 @@ apt install ufw
 ### Bật tường lửa {#turn-on-the-firewall}
 
 1. Chọn **Bật tường lửa** và xác nhận.
-2. Panel mở cổng SSH (ghi chú `SSH`) và cổng của panel (ghi chú `Nefo`) trước. Nếu đã cài web server, panel mở thêm cổng 80 và 443 cho website (ghi chú `Websites`), và cổng 443/UDP khi OpenLiteSpeed trả lời HTTP/3. Sau đó panel mới bật ufw. Panel vẫn thêm các luật này kể cả khi bạn đã thêm luật cho một trong các cổng đó lúc tường lửa còn tắt, ví dụ luật chỉ cho địa chỉ của bạn, để việc bật tường lửa không bao giờ khóa bạn ở ngoài. Muốn chỉ giữ luật của bạn, hãy xóa luật cho mọi nơi sau khi bật (xem cuối mục [Những gì tường lửa từ chối](#what-the-firewall-refuses)).
+2. Panel mở cổng SSH (ghi chú `SSH`) và cổng của panel (ghi chú `Nefo`) trước. Nếu đã cài web server, panel mở thêm cổng 80 và 443 cho website (ghi chú `Websites`), và cổng 443/UDP khi OpenLiteSpeed trả lời HTTP/3. [Cổng của công cụ database](./databases#tools-port) nhận các luật của cổng panel (ghi chú `Nefo DB tools`). Sau đó panel mới bật ufw. Panel vẫn thêm các luật này kể cả khi bạn đã thêm luật cho một trong các cổng đó lúc tường lửa còn tắt, ví dụ luật chỉ cho địa chỉ của bạn, để việc bật tường lửa không bao giờ khóa bạn ở ngoài. Muốn chỉ giữ luật của bạn, hãy xóa luật cho mọi nơi sau khi bật (xem cuối mục [Những gì tường lửa từ chối](#what-the-firewall-refuses)).
 
 Bạn có thể [thêm luật](#add-a-rule) trước khi bật tường lửa, ví dụ cho một cổng mà chương trình khác trên máy chủ cần. Khi tường lửa còn tắt, trang hiện các luật này bên dưới nút **Bật tường lửa** dưới dạng lệnh ufw, như `ufw allow 8080/tcp`, ở cột **Luật (lệnh ufw)**, mỗi cặp luật IPv4 và IPv6 chỉ hiện một lần. Các luật có hiệu lực khi bạn bật tường lửa. ufw chỉ đánh số luật khi đang bật, nên muốn xóa một luật trong số đó, hãy bật tường lửa trước.
 
@@ -184,6 +190,7 @@ Các chốt chặn sau giúp bạn không tự khóa mình ở ngoài:
 
 - Luật cho phép cổng SSH hoặc cổng của panel có nhãn **được bảo vệ** khi đó là đường vào cuối cùng từ địa chỉ bạn đang dùng (hiện phía trên danh sách), và không xóa được ở đây. Khi một luật khác cũng cho địa chỉ của bạn vào, luật đó xóa được.
 - Luật **Chặn** cổng SSH hoặc cổng của panel mà để trống ô **Từ** sẽ bị từ chối. Luật **Chặn** cho một địa chỉ hoặc một dải mạng thì được phép.
+- Các luật cho cổng của công cụ database có ghi chú `Nefo DB tools` đi theo luật của cổng panel: khi bạn thêm hoặc xóa một luật cho cổng của panel, panel làm tương tự cho cổng của công cụ database. Chúng hiển thị **phpMyAdmin · Adminer** và **được bảo vệ**, và không thể xóa riêng.
 
 Muốn chỉ địa chỉ của bạn vào được panel: thêm luật **Cho phép** cho cổng của panel với địa chỉ của bạn ở ô **Từ**, rồi xóa luật cho cổng đó từ mọi nơi (và bản IPv6 của nó). Nếu sau này địa chỉ của bạn đổi, hãy dùng console web của nhà cung cấp để chạy `ufw allow <port>/tcp`.
 
@@ -205,7 +212,7 @@ Nefo tạo hai jail trong `/etc/fail2ban/jail.d/panel.conf`:
 | `sshd` | đăng nhập SSH, kể cả SFTP | sai 5 lần trong 10 phút | 1 giờ |
 | `panel` | lần đăng nhập panel thất bại, hoặc bị giới hạn đăng nhập từ chối | 10 lần trong 10 phút | 1 giờ |
 
-Địa chỉ bị chặn sẽ không vào được cổng mà jail đó bảo vệ. Giới hạn đăng nhập riêng của panel (sai 5 lần trong 15 phút) có tác dụng trước. Địa chỉ nào vẫn cố thử trong lúc bị khóa sẽ bị jail `panel` chặn hẳn ở tường lửa.
+Địa chỉ bị chặn sẽ không vào được cổng mà jail đó bảo vệ. Giới hạn đăng nhập riêng của panel (sai 5 lần trong 15 phút) có tác dụng trước. Địa chỉ nào vẫn cố thử trong lúc bị khóa sẽ bị jail `panel` chặn hẳn ở tường lửa, trên cổng của panel và cổng của công cụ database.
 
 Panel tự ghi lại file này và bộ lọc của nó trong `/etc/fail2ban/filter.d/panel.conf`, nên đừng sửa bằng tay. Khi bạn đổi cổng SSH, jail `sshd` cũng chuyển theo.
 

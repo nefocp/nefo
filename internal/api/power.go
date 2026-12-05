@@ -109,5 +109,24 @@ func (s *Server) handlePanelRestart(w http.ResponseWriter, r *http.Request, a *a
 	}
 	s.audit(r.Context(), a.user.Username, "panel_restart", clientIP(r), unit)
 	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "delay_seconds": int(powerDelay.Seconds())})
+	// Before the panel serves on its socket units, a plain restart would
+	// free its port for a moment: the switch restarts it while keeping it
+	// (cmd/nefo/sockets.go). Afterwards systemd keeps the port anyway.
+	if restart := s.panelRestart(); restart != nil {
+		go func() {
+			time.Sleep(powerDelay)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			err := restart(ctx)
+			if err == nil {
+				return
+			}
+			s.log.Error("restart through the socket units", "err", err)
+			if out, err := powerRun.Output(ctx, "systemctl", "--no-block", "restart", unit); err != nil {
+				s.log.Error("systemctl failed", "args", "restart "+unit, "err", err, "out", run.Tail(out, 5))
+			}
+		}()
+		return
+	}
 	s.powerLater("--no-block", "restart", unit)
 }

@@ -44,12 +44,12 @@ API 密钥让脚本无需浏览器就能使用 Nefo 面板，例如从 CI 部署
 | WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
 | DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
 | 应用和 Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
-| 数据库 | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis` |
+| 数据库 | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | 备份 | `/api/backups`, `/api/backups/remote-scan` |
 
 这些响应会像面板自己的页面一样隐藏机密：告警的令牌和密码、邮件中继的密码、Cloudflare 令牌，以及远程存储的凭据。
 
-只读密钥被拒绝读取的内容包括：任务日志（`/api/jobs`）、活动日志（`/api/audit`）、服务、网站、应用、容器、守护进程和定时任务的日志、慢查询日志、SSH 登录记录、正在运行的进程、定时任务和守护进程（它们的命令）、Compose 文件、文件管理、Nginx 配置、恶意软件扫描结果、Redis 的键和值、WordPress 管理员、Git 部署设置、导入、数据库和应用的密码、数据库导出以及备份下载。
+只读密钥被拒绝读取的内容包括：任务日志（`/api/jobs`）、活动日志（`/api/audit`）、服务、网站、应用、容器、守护进程和定时任务的日志、慢查询日志、SSH 登录记录、正在运行的进程、定时任务和守护进程（它们的命令）、Compose 文件、文件管理、Nginx 配置、恶意软件扫描结果、Redis 的键和值、Redis 密码、WordPress 管理员、Git 部署设置、导入、数据库和应用的密码、数据库导出以及备份下载。
 
 ## 创建密钥 {#create-a-key}
 

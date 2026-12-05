@@ -5,7 +5,7 @@ description: Nefo's security check finds the settings that leave a server open (
 
 # Security check
 
-The security check, new in v0.24.0, runs 22 quick checks of the server: SSH that accepts passwords, a firewall that is off, waiting security updates, a database or Redis open to the internet, Docker ports that bypass ufw, website files anyone can download, expiring certificates and PHP settings. Each finding has a severity and a button to the page that fixes it.
+The security check, new in v0.24.0, runs 24 quick checks of the server: SSH that accepts passwords, a firewall that is off, waiting security updates, a database or Redis open to the internet, Docker ports that bypass ufw, website files anyone can download, expiring certificates and PHP settings. Each finding has a severity and a button to the page that fixes it.
 
 It runs when you start it, and once a day by default. It sends nothing outside your server. Open **Security check** in the **Security** group of the left menu.
 
@@ -39,8 +39,10 @@ The counters at the top show the **Critical** problems, **Warnings** and **Notes
 | An account other than root has user ID 0 | Critical | **Terminal** |
 | An account has an empty password | Critical | **Terminal** (`passwd -l <account>`) |
 | MariaDB, MySQL, PostgreSQL, Redis, Valkey, Memcached or MongoDB listens on an address other than 127.0.0.1 | Critical when the firewall lets everyone reach the port, otherwise Note | **Databases** |
-| Redis has no password | Critical on a public address the firewall lets through, Warning on another public address, Note when it only listens on this server | **Databases** → Redis |
+| Redis has no password | Critical on a public address the firewall lets through, Warning on another public address or when two or more websites run code on this server, otherwise Note | **Databases** → Redis |
+| Memcached runs while two or more websites run code | Warning | **Databases** → Memcached |
 | A Docker container publishes ports on every address | Warning | **Docker** |
+| Stored programs or views of a database run as another account, such as `root@localhost` ([more](#db-definers)) | Warning | **Databases** |
 | A website has no HTTPS | Warning | **Websites** → (site) → **SSL / HTTPS** |
 | A website has a certificate but doesn't redirect to HTTPS | Note | **Websites** → (site) → **SSL / HTTPS** |
 | A certificate has expired | Critical | **Websites** → (site) → **SSL / HTTPS** |
@@ -55,12 +57,48 @@ The counters at the top show the **Critical** problems, **Warnings** and **Notes
 Some details:
 
 - **Databases on the network**: the check reads which addresses each program listens on. For a public address it looks at the firewall: no firewall, or a rule that lets everyone reach the port, is critical. A port that the firewall only opens to some addresses (such as a database's **Remote access**), or doesn't open at all, is a note. An address of a private network (10.x, 172.16–31.x, 192.168.x) is a note.
+- **Caches shared by websites**: each website's code runs as its own Linux user, but Redis without a password, and Memcached always, let any website read and change what the others keep there (WordPress options, sessions). PHP websites and app websites count; static websites, redirects and proxies to other servers don't. The fix is Redis with an access per website: see [Who can use Redis](./databases#redis-access).
 - **Docker** writes its own firewall rules ahead of ufw's, so ufw doesn't block a port a container publishes. Publish the port on `127.0.0.1` (for example `127.0.0.1:8080:80`) when only a website on this server uses it.
 - **Files a website serves**: the check lists the top of each website's `public` folder and asks the web server for the files that should never be public: `.env` files, `.git`, `.svn` and `.hg` folders, `.htpasswd`, database dumps (`.sql`, `.sql.gz`, `.dump`, `.sqlite`…), copies of `wp-config.php`, backup copies (`.bak`, `.old`, `.orig`, `.save`, `.swp`, names ending in `~`), `phpinfo.php` and `info.php`, and archives whose name looks like a copy of the site (with "backup", "www", "site", "wordpress" or the domain's name in it). A finding means the web server answered with the file. Nefo's Nginx configuration hides dot files, so on Nginx a `.env` file is found but not reported. Websites that are suspended, redirect elsewhere, ask for a password or are apps behind a proxy are not asked.
 - **World-writable files**: the check walks the website's folder (`/var/www/<domain>`) without following symbolic links. A folder with the sticky bit, such as a shared `tmp`, is fine. Use 644 for files and 755 for folders.
 - **PHP**: the check reads each PHP version's `php.ini` and `conf.d` files, and the PHP-FPM pools for `display_errors` turned on for one website.
 - **WordPress** updates come from the last check on the **WordPress** page (or a website's **WordPress** tab). The security check never runs wp-cli itself. After you update a site, the next check there tells what is left.
 - **The panel without HTTPS**: Nefo turns HTTPS on when it is installed. If it is off, set `"enabled": true` in the `"tls"` part of `/etc/nefo/config.json` and run `systemctl restart nefo`. A panel that only listens on 127.0.0.1 is not reported.
+
+## Stored programs that run as another account {#db-definers}
+
+MariaDB and MySQL run a stored procedure, function, trigger, event or view with the privileges of its definer, the account in its `DEFINER` clause. A procedure, function or view declared `SQL SECURITY INVOKER` runs as whoever calls it, and is not reported. Imports made with Nefo 0.24.1 or older kept the dump's definer, often `root@localhost`: the website's database user can call such an object and, through it, read or change every other database on the server. Since 0.25.0, imports make these objects run as the database's import account, `nefo-import-<database>`, which may only use its own database.
+
+The check lists, for each database, the objects whose definer is neither the database's user nor its import account. Click the finding's button to open the list on the **Databases** page, then click **Change N objects**. Nefo:
+
+1. saves the original statements in `/var/backups/panel/db-server/definers-<date>.sql`, readable by root only;
+2. makes each object run as `nefo-import-<database>@localhost`, a locked account that may only use that database, and keeps the rest as it was: the body, the SQL mode, the character set, and an event's schedule and status. On MySQL, a procedure, function or trigger is dropped and created again; if the server refuses the new one, the original is created again;
+3. runs the security check again.
+
+An object that uses another database stops working afterwards, as it would after importing its dump again. Give it what it needs in its own database instead.
+
+Nefo leaves two cases to you. The list marks them **By hand**:
+
+- **Triggers that share their table, time and event**, such as two `AFTER INSERT` triggers of one table: creating one again would change the order in which they run.
+- **A function not declared `DETERMINISTIC`, `NO SQL` or `READS SQL DATA` while the binary log is on** (MySQL keeps one by default): the server would refuse to create it again.
+
+To change them yourself, open a terminal as root and start the client on the database: `mariadb shop`, or `mysql shop` with MySQL. Show each statement with `SHOW CREATE TRIGGER t_first;` (or `SHOW CREATE FUNCTION lucky;`), then drop the objects and create them again, in their order, with the database's user as definer:
+
+```sql
+DROP TRIGGER t_second;
+DROP TRIGGER t_first;
+CREATE DEFINER=`shop`@`localhost` TRIGGER t_first AFTER INSERT ON items FOR EACH ROW INSERT INTO log (msg) VALUES ('first');
+CREATE DEFINER=`shop`@`localhost` TRIGGER t_second AFTER INSERT ON items FOR EACH ROW FOLLOWS t_first INSERT INTO log (msg) VALUES ('second');
+```
+
+For such a function, add `DETERMINISTIC` or `READS SQL DATA` if that is true of it. Otherwise allow it only while you create it again:
+
+```sql
+SET GLOBAL log_bin_trust_function_creators = 1;
+DROP FUNCTION lucky;
+CREATE DEFINER=`shop`@`localhost` FUNCTION lucky() RETURNS INT NOT DETERMINISTIC CONTAINS SQL RETURN FLOOR(RAND() * 100);
+SET GLOBAL log_bin_trust_function_creators = 0;
+```
 
 ## How long does it take? {#limits}
 

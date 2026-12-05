@@ -8,8 +8,42 @@ description: What changed in each Nefo release, newest first, and what to know b
 Every Nefo release, newest first, with what is new, what changed and what was fixed, and what to know before you update. Each one links to its page on GitHub, which has the programs for amd64 and arm64, the installer, the checksums and their signature. To update, see [Update](./docs/update).
 
 ::: warning Going back after an update
-v0.21.0, v0.22.0, v0.23.0, v0.24.0 and v0.25.0 each change the format of the panel's database the first time they start. After that, an older version refuses to start with that data. If you may want to go back, copy `/var/lib/nefo` before you update, as [Update](./docs/update#if-an-update-fails) shows.
+v0.21.0, v0.22.0, v0.23.0, v0.24.0, v0.25.0 and v0.26.0 each change the format of the panel's database the first time they start. After that, an older version refuses to start with that data. If you may want to go back, copy `/var/lib/nefo` before you update, as [Update](./docs/update#if-an-update-fails) shows.
 :::
+
+## v0.26.0
+
+6 December 2026 · [Release on GitHub](https://github.com/nefocp/nefo/releases/tag/v0.26.0)
+
+phpMyAdmin and Adminer on their own port, a Redis access for each website, and the second part of the security review: a website's user can no longer take a port that the panel or the web server lets go of, or reach other websites through a shared Redis. Read **Before you update** first.
+
+**New**
+
+- **phpMyAdmin and Adminer on their own port:** they now open on the database tools' port (the panel's port + 1, or another free port), under `/dbtools/`, and never at the panel's own address, so a page they show can't act as the panel. The panel opens them with a one-time ticket tied to your session, and signing out closes them. ufw lets into that port whoever it lets into the panel's port, and **Settings** shows it. Old bookmarks lead to **Databases**. See [The database tools' port](./docs/databases#tools-port).
+- **A Redis access for each website:** **Secure Redis…** gives Redis a password and refuses its admin commands. **Give a website its own access** then creates a Redis user that reaches only its own keys, in its own database, with the lines to paste into `wp-config.php`. Redis installed from now on is secured from the start. See [Who can use Redis](./docs/databases#redis-access).
+- **Security check: stored programs that run as another account.** Procedures, functions, triggers, events and views imported before v0.25.0 can still run as `root` and reach other databases. The check lists them, and the panel can give them to the database's own import account, one at a time, keeping the original when that fails. For those it can't change safely, the docs show how to do it by hand. See [Stored programs that run as another account](./docs/security-check#db-definers).
+- **Security check:** a warning when Redis without a password, or Memcached, is shared by two or more websites that run code. The check now has 24 items.
+
+**Security**
+
+- **The panel's ports stay taken:** systemd now holds the panel's port and the database tools' port (units `nefo.socket` and `nefo-tools.socket`), so no other program on the server can take them while the panel restarts or updates. See [The panel's ports stay taken](./docs/security#socket-activation).
+- **phpMyAdmin and Adminer's internal servers** listened on a random port of 127.0.0.1. When it was free, for example while the web server reloaded, a website's user could take it, receive the requests with the tools' secret token, or keep the web server from starting. They now listen on a Unix socket in a folder only root can use (Nginx), on 127.0.0.2 and 127.0.0.3 port 80 (Apache), or on a port below 1024 (OpenLiteSpeed), and the panel sends them nothing until it has checked that the web server itself listens there.
+- **Git deploy webhooks:** the panel's listener moved from 127.0.0.1:7809 to a Unix socket, so a website's user can no longer receive other websites' webhooks (GitLab sends the secret itself), start their deploys or stop them. A webhook that arrives while the panel is stopped gets an error, and the website keeps running.
+- **Redis:** the panel's Redis page reaches Redis only through its Unix socket, and never sends a password over TCP to a program that doesn't run as Redis.
+- **Moodle and Drupal** created some of their runtime files (compiled PHP in Moodle's cache, Drupal's compiled templates) writable by every user on the server, so another website's user could change PHP that the site runs. The panel now adds a few lines to their `config.php` or `settings.php` so they no longer do, and corrects the files of existing sites.
+
+**Fixed**
+
+- Docker Compose couldn't be installed on Debian 12, so Docker apps failed there. The panel now takes the Compose plugin from Docker's own repository, limited to that one package and checked against Docker's signing key; Docker itself still comes from Debian. On Debian 13, the `docker` command was missing after installing Docker.
+- The security check's header said "Not checked yet" next to the time of the last check.
+
+**Before you update**
+
+- v0.26.0 changes the format of the panel's database (see the warning above).
+- The update from v0.25.0 is the last one that leaves the panel's port free while the panel restarts, for a few seconds, as every update did before: v0.25.0 can't hand it over. A few seconds after it starts, v0.26.0 restarts once by itself to move onto its socket units, and from then on systemd keeps the port taken.
+- phpMyAdmin and Adminer need the new port open in your firewall. The panel opens it in ufw by itself. With firewalld or your provider's firewall, open it yourself: `nefo info` shows it on the **Tools:** line, and **Open in phpMyAdmin** names the port when your browser can't reach it.
+- Redis that is already installed doesn't change: it stays without a password until you choose **Secure Redis…**. The WordPress websites that use it then need the new lines in `wp-config.php`. Add `define( 'WP_REDIS_GRACEFUL', true );` first, so that they keep running in the meantime.
+- Nothing changes at GitHub, GitLab or Gitea: the websites' configuration points at the new webhook listener after v0.26.0 first starts.
 
 ## v0.25.0
 

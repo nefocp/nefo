@@ -5,7 +5,7 @@ description: Remova o Nefo de um servidor manualmente, e decida antes o que acon
 
 # Desinstalação
 
-O Nefo não tem comando de desinstalação: você o remove manualmente, como root, em poucos passos. Desbloqueie os sites bloqueados com `nefo unlock-files`, pare e remova o serviço `nefo` e `/usr/local/bin/nefo`, feche a porta do painel e exclua `/etc/nefo` e `/var/lib/nefo`. Os seus sites, bancos de dados e software continuam rodando, a menos que você os remova antes.
+O Nefo não tem comando de desinstalação: você o remove manualmente, como root, em poucos passos. Desbloqueie os sites bloqueados com `nefo unlock-files`, pare e remova o serviço `nefo`, as suas unidades de socket e `/usr/local/bin/nefo`, feche as portas do painel e exclua `/etc/nefo` e `/var/lib/nefo`. Os seus sites, bancos de dados e software continuam rodando, a menos que você os remova antes.
 
 Esta página mostra cada passo. Ela também explica o que fica no servidor, porque remover o painel não remove os sites e o software que você configurou com ele.
 
@@ -44,10 +44,11 @@ A última versão do PHP fica, porque a configuração do servidor web precisa d
 
 ## 3. Anote a porta do painel {#_3-note-the-panel-s-port}
 
-Você precisa da porta para fechá-la no firewall depois:
+Você precisa da porta do painel e da porta das ferramentas de banco de dados para fechá-las no firewall depois:
 
 ```sh
 nefo info --port
+nefo info --tools-port
 ```
 
 ## 4. Desbloqueie os arquivos dos sites {#unlock-the-websites-files}
@@ -55,7 +56,7 @@ nefo info --port
 Se você bloqueou os arquivos de alguns sites (**Sites** → (site) → **Bloqueio de arquivos**, veja [Bloqueio por país e de arquivos](./website-protection#lock-a-website-s-files)), os arquivos deles pertencem ao root enquanto estão bloqueados. Devolva-os aos sites antes de remover o painel, ou eles continuam sendo do root:
 
 ```sh
-systemctl stop nefo
+systemctl stop nefo.socket nefo-tools.socket nefo
 nefo unlock-files
 ```
 
@@ -71,15 +72,15 @@ Cada arquivo e pasta recebe de volta exatamente o proprietário, o grupo e as pe
 ## 5. Pare e remova o serviço e o programa {#_5-stop-and-remove-the-service-and-the-program}
 
 ```sh
-systemctl disable --now nefo
-rm /etc/systemd/system/nefo.service
+systemctl disable --now nefo.socket nefo-tools.socket nefo
+rm -r /etc/systemd/system/nefo.service /etc/systemd/system/nefo.socket /etc/systemd/system/nefo-tools.socket /etc/systemd/system/nefo.service.d
 systemctl daemon-reload
 rm /usr/local/bin/nefo
 ```
 
 ## 6. Feche a porta do painel {#_6-close-the-panel-s-port}
 
-Se o ufw estiver ativado, exclua as regras da porta do painel. O instalador as acrescentou com o comentário `Nefo`.
+Se o ufw estiver ativado, exclua as regras da porta do painel e da porta das ferramentas de banco de dados. Elas têm os comentários `Nefo` e `Nefo DB tools`.
 
 1. Liste as regras com os números delas:
 
@@ -95,10 +96,11 @@ Se o ufw estiver ativado, exclua as regras da porta do painel. O instalador as a
 
 3. O ufw costuma ter uma segunda regra para IPv6, marcada com `(v6)`. Os números mudam depois de cada exclusão, por isso liste as regras de novo e exclua essa também.
 
-Se você usa o firewalld, com a porta 28443 como exemplo:
+Se você usa o firewalld, com as portas 28443 e 28444 como exemplo:
 
 ```sh
 firewall-cmd --permanent --remove-port=28443/tcp
+firewall-cmd --permanent --remove-port=28444/tcp
 firewall-cmd --reload
 ```
 

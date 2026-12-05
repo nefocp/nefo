@@ -44,12 +44,12 @@ Una clave de solo lectura puede leer estas rutas, y solo estas. Cualquier otra r
 | WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
 | DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
 | Aplicaciones y Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
-| Bases de datos | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis` |
+| Bases de datos | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Copias de seguridad | `/api/backups`, `/api/backups/remote-scan` |
 
 Estas respuestas ocultan los secretos, como las páginas del propio panel: los tokens y contraseñas de las alertas, la contraseña del relé de correo, el token de Cloudflare y las credenciales del almacenamiento remoto.
 
-Se le niegan a una clave de solo lectura, entre otros: los registros de las tareas (`/api/jobs`), el registro de actividad (`/api/audit`), los registros de servicios, sitios web, aplicaciones, contenedores, daemons y tareas cron, el registro de consultas lentas, los inicios de sesión SSH, los procesos en ejecución, las tareas cron y los daemons (sus comandos), los archivos de Compose, el administrador de archivos, la configuración de Nginx, los resultados del análisis de malware, las claves y valores de Redis, los administradores de WordPress, la configuración del despliegue desde Git, las importaciones, las contraseñas de bases de datos y aplicaciones, las exportaciones de bases de datos y las descargas de copias de seguridad.
+Se le niegan a una clave de solo lectura, entre otros: los registros de las tareas (`/api/jobs`), el registro de actividad (`/api/audit`), los registros de servicios, sitios web, aplicaciones, contenedores, daemons y tareas cron, el registro de consultas lentas, los inicios de sesión SSH, los procesos en ejecución, las tareas cron y los daemons (sus comandos), los archivos de Compose, el administrador de archivos, la configuración de Nginx, los resultados del análisis de malware, las claves y valores de Redis, las contraseñas de Redis, los administradores de WordPress, la configuración del despliegue desde Git, las importaciones, las contraseñas de bases de datos y aplicaciones, las exportaciones de bases de datos y las descargas de copias de seguridad.
 
 ## Crear una clave {#create-a-key}
 

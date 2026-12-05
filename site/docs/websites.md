@@ -68,7 +68,7 @@ Nefo refuses a domain that is not valid (write international names in punycode, 
 
 For the **App (Node.js, Python, Java…) behind a proxy** type, the form asks two more things:
 
-- **Port the app listens on (127.0.0.1)**: a port from 1024 to 65535. Nefo refuses the panel's own port, 3306 (MariaDB), 6379 (Redis), 7809 (the Git webhook listener) and a port another app website uses.
+- **Port the app listens on (127.0.0.1)**: a port from 1024 to 65535. Nefo refuses the panel's own port, 3306 (MariaDB), 6379 (Redis), 7809 (where Nefo 0.25 and older received Git webhooks) and a port another app website uses.
 - **Start command (optional)**: one line of at most 1000 characters, such as `node server.js`. Nefo runs it in the website's `app` folder as the website's Linux user, with `PORT`, `HOST=127.0.0.1` and `NODE_ENV=production` set. It runs as the systemd service `panel-app-<user>.service` and restarts 3 seconds after it stops. Leave the command empty if the program is started another way, for example in Docker.
 
 Put your code in `/var/www/example.com/app`, over [SFTP](#sftp-access) or with [Git deploy](./git-deploy), which deploys an app website into this folder. Then, in the website's settings:
@@ -128,7 +128,7 @@ Without that option, Nginx and Apache check an `https://` upstream's certificate
 
 - an address that isn't `http://` or `https://` with a host name or an IP address, an optional port (1 to 65535) and path, for example one with a user name, a query (`?`), a fragment (`#`), spaces, `..` in the path, or the addresses `0.0.0.0` and `::`;
 - a host name that can't be found ("The host name … cannot be found. Check it, or use its IP address.");
-- the panel itself: the panel's port or `7809` (the Git webhook listener) on this server, whether you write `127.0.0.1`, `localhost`, one of the server's own IP addresses or a name that points at them;
+- the panel itself: the panel's port or `7809` (where Nefo 0.25 and older received Git webhooks) on this server, whether you write `127.0.0.1`, `localhost`, one of the server's own IP addresses or a name that points at them;
 - ports 80 and 443 on this server: the website would forward to the web server itself;
 - a **Time limit (seconds)** under 5 or over 3600.
 

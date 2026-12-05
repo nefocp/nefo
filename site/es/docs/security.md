@@ -18,7 +18,7 @@ Para informar de una vulnerabilidad, consulta la [política de seguridad](../sec
 
 ## Revisión de seguridad {#security-check}
 
-**Revisión de seguridad**, en el grupo **Seguridad** del menú de la izquierda, ejecuta 22 comprobaciones rápidas del servidor, como el inicio de sesión SSH con contraseña, el firewall, las actualizaciones de seguridad pendientes, las bases de datos abiertas a internet, los puertos de Docker, los archivos que un sitio web sirve por error y los certificados. Cada hallazgo enlaza con la página que lo corrige. Se ejecuta cuando la inicias y una vez al día. Consulta [Revisión de seguridad](./security-check).
+**Revisión de seguridad**, en el grupo **Seguridad** del menú de la izquierda, ejecuta 24 comprobaciones rápidas del servidor, como el inicio de sesión SSH con contraseña, el firewall, las actualizaciones de seguridad pendientes, las bases de datos abiertas a internet, los puertos de Docker, los archivos que un sitio web sirve por error y los certificados. Cada hallazgo enlaza con la página que lo corrige. Se ejecuta cuando la inicias y una vez al día. Consulta [Revisión de seguridad](./security-check).
 
 ## La protección propia del panel {#the-panel-s-own-protection}
 
@@ -35,6 +35,12 @@ nefo info
 Muestra la URL con la primera dirección IP del servidor, y también con el dominio del panel cuando tiene uno (consulta más abajo). Si el servidor está detrás de una dirección pública aparte, ejecuta `nefo info --host 203.0.113.10` para mostrar la URL con ella.
 
 El puerto y la ruta se guardan como `listen` y `entrance` en `/etc/nefo/config.json`. El panel no tiene ningún ajuste para cambiarlos. Para cambiar la ruta a mano, define `entrance` con 8 a 32 letras minúsculas y dígitos, y luego ejecuta `systemctl restart nefo`.
+
+### Los puertos del panel siguen ocupados {#socket-activation}
+
+systemd mantiene el puerto del panel y el [puerto de las herramientas de bases de datos](./databases#tools-port) con dos unidades de socket, `nefo.socket` y `nefo-tools.socket`, y se los entrega al panel cada vez que arranca. Mientras el panel se reinicia (una actualización, **Reiniciar el panel**, `systemctl restart nefo`), los puertos siguen ocupados, así que ningún otro programa del servidor, como el código de un sitio web, puede escuchar en ellos y mostrar una página de inicio de sesión propia.
+
+El panel escribe las dos unidades a partir de `/etc/nefo/config.json` en cada arranque. Un panel actualizado desde 0.25.0 o anterior las escribe en su primer arranque y pasa a ellas unos segundos después por sí solo, sin liberar su puerto. Para detener el panel, detén las tres unidades: `systemctl stop nefo.socket nefo-tools.socket nefo`. Con solo `systemctl stop nefo`, la siguiente conexión al puerto vuelve a iniciar el panel. Para desactivar las unidades del todo, ejecuta `systemctl disable --now nefo.socket nefo-tools.socket`: el panel escucha entonces en sus puertos por sí mismo, como antes, y quedan libres un momento cada vez que se reinicia. Para volver a activarlas, ejecuta `systemctl enable nefo.socket nefo-tools.socket` y luego `nefo sockets switch`, que pasa el panel a ellas sin liberar sus puertos.
 
 ### HTTPS desde el primer arranque {#https-from-the-first-start}
 
@@ -146,7 +152,7 @@ apt install ufw
 ### Activar el firewall {#turn-on-the-firewall}
 
 1. Selecciona **Activar el firewall** y confirma.
-2. El panel primero permite el puerto SSH (comentario `SSH`) y el puerto del panel (comentario `Nefo`). Cuando hay un servidor web instalado, también permite los puertos 80 y 443 para los sitios web (comentario `Websites`), y 443/UDP cuando OpenLiteSpeed responde por HTTP/3. Luego activa ufw. Agrega estas reglas aunque hayas agregado una regla para uno de estos puertos mientras el firewall estaba desactivado, por ejemplo una limitada a tu dirección, así que activar el firewall nunca te deja fuera. Para conservar solo tu regla, elimina después la que vale para todos (consulta el final de [Lo que rechaza el firewall](#what-the-firewall-refuses)).
+2. El panel primero permite el puerto SSH (comentario `SSH`) y el puerto del panel (comentario `Nefo`). Cuando hay un servidor web instalado, también permite los puertos 80 y 443 para los sitios web (comentario `Websites`), y 443/UDP cuando OpenLiteSpeed responde por HTTP/3. El [puerto de las herramientas de bases de datos](./databases#tools-port) recibe las reglas del puerto del panel (comentario `Nefo DB tools`). Luego activa ufw. Agrega estas reglas aunque hayas agregado una regla para uno de estos puertos mientras el firewall estaba desactivado, por ejemplo una limitada a tu dirección, así que activar el firewall nunca te deja fuera. Para conservar solo tu regla, elimina después la que vale para todos (consulta el final de [Lo que rechaza el firewall](#what-the-firewall-refuses)).
 
 Puedes [agregar reglas](#add-a-rule) antes de activar el firewall, por ejemplo para un puerto que necesita otro programa del servidor. Mientras el firewall está desactivado, la página las muestra debajo de **Activar el firewall** como comandos de ufw, como `ufw allow 8080/tcp`, en la columna **Regla (comando ufw)**, con cada par IPv4 e IPv6 mostrado una sola vez. Entran en vigor cuando activas el firewall. ufw solo numera sus reglas mientras está activado, así que para eliminar una de ellas, primero activa el firewall.
 
@@ -184,6 +190,7 @@ Estas protecciones evitan que te quedes fuera:
 
 - Una regla que permite el puerto SSH o el puerto del panel muestra **protegida** cuando es tu última vía de entrada desde la dirección que usas ahora (que aparece encima de la lista). No se puede eliminar aquí. Cuando otra regla también deja entrar a tu dirección, la regla se puede eliminar.
 - Se rechaza una regla **Denegar** para el puerto SSH o el puerto del panel con **Desde** vacío. Se permite una regla **Denegar** para una dirección o una red concreta.
+- Las reglas del puerto de las herramientas de bases de datos marcadas `Nefo DB tools` siguen a las del puerto del panel: cuando agregas o eliminas una regla para el puerto del panel, el panel hace lo mismo para el puerto de las herramientas de bases de datos. Muestran **phpMyAdmin · Adminer** y **protegida**, y no se pueden eliminar por separado.
 
 Para que solo tu propia dirección llegue al panel: agrega una regla **Permitir** para el puerto del panel con tu dirección en **Desde**, y luego elimina la regla que permite el puerto desde cualquier lugar (y su copia IPv6). Si tu dirección cambia más adelante, usa la consola web de tu proveedor para ejecutar `ufw allow <port>/tcp`.
 
@@ -205,7 +212,7 @@ Nefo configura dos jails en `/etc/fail2ban/jail.d/panel.conf`:
 | `sshd` | Los inicios de sesión SSH, incluido SFTP | 5 fallos en 10 minutos | 1 hora |
 | `panel` | Los inicios de sesión en el panel que fallan, o que rechaza el límite de inicio de sesión | 10 en 10 minutos | 1 hora |
 
-Una dirección bloqueada no puede llegar al puerto que protege el jail. El propio límite de inicio de sesión del panel (5 fallos en 15 minutos) actúa primero. Una dirección que sigue intentándolo mientras está bloqueada queda entonces bloqueada en el firewall por el jail `panel`.
+Una dirección bloqueada no puede llegar al puerto que protege el jail. El propio límite de inicio de sesión del panel (5 fallos en 15 minutos) actúa primero. Una dirección que sigue intentándolo mientras está bloqueada queda entonces bloqueada en el firewall por el jail `panel`, en el puerto del panel y en el puerto de las herramientas de bases de datos.
 
 El panel reescribe este archivo, y su filtro en `/etc/fail2ban/filter.d/panel.conf`, así que no los edites a mano. Cuando cambias el puerto SSH, el jail `sshd` lo sigue.
 

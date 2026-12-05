@@ -102,7 +102,7 @@ func TestApacheVhostPHP(t *testing.T) {
 		"FallbackResource /index.php",
 		"CustomLog /var/log/apache2/example.com.access.log panel_combined",
 		"Include /etc/apache2/panel/acme.conf",
-		"ProxyPass /.panel/deploy/42 http://127.0.0.1:7809/git/42 timeout=30",
+		"ProxyPass /.panel/deploy/42 unix:/run/nefo-git/webhook.sock|http://localhost/git/42 timeout=30 retry=0",
 		`RewriteCond expr "%{HTTP:Content-Length} -gt 67108864"`,
 		`<LocationMatch "/\.(?!well-known/)">`,
 	)
@@ -301,12 +301,18 @@ func TestApacheShared(t *testing.T) {
 	acme, _ := render(apacheACMETmpl, struct{ Webroot string }{"/var/lib/panel-acme"})
 	mustContain(t, string(acme), "Alias /.well-known/acme-challenge/ /var/lib/panel-acme/.well-known/acme-challenge/")
 	checkGolden(t, "apache", "acme.conf", acme)
-	conf := a.adminerConf("46000", "0123456789abcdef0123456789abcdef", "8.3")
-	mustContain(t, string(conf), "Listen 127.0.0.1:46000", "<VirtualHost 127.0.0.1:46000>",
+	// Adminer: a virtual host of its own loopback address on port 80, no
+	// listener of its own (see dbtools.go).
+	conf := a.adminerConf("127.0.0.2:80", "0123456789abcdef0123456789abcdef", "8.3")
+	mustContain(t, string(conf), "<VirtualHost 127.0.0.2:80>",
 		"RewriteCond %{HTTP:X-Panel-Adminer} !=0123456789abcdef0123456789abcdef", "RequestHeader unset X-Panel-Adminer",
-		`SetHandler "proxy:unix:/run/php/php8.3-fpm.sock|fcgi://localhost"`)
+		`RewriteRule ^/\.nefo-check$ - [G]`, `SetHandler "proxy:unix:/run/php/php8.3-fpm.sock|fcgi://localhost"`)
+	mustNotContain(t, string(conf), "Listen")
 	checkGolden(t, "apache", "adminer.conf", conf)
-	for _, bad := range [][3]string{{"46000", "x\nListen 80", "8.3"}, {"80 443", "abcdefabcdefabcd", "8.3"}, {"46000", "abcdefabcdefabcd", "8.3;"}} {
+	for _, bad := range [][3]string{{"127.0.0.2:80", "x\nListen 80", "8.3"}, {"80 443", "abcdefabcdefabcd", "8.3"},
+		{"127.0.0.2:80", "abcdefabcdefabcd", "8.3;"}, {"46000", "abcdefabcdefabcd", "8.3"}, {"127.0.0.1:46000", "abcdefabcdefabcd", "8.3"},
+		{"127.0.0.1:80", "abcdefabcdefabcd", "8.3"}, {"127.0.0.2:8080", "abcdefabcdefabcd", "8.3"}, {"10.0.0.2:80", "abcdefabcdefabcd", "8.3"},
+		{"unix:/run/nefo-dbtools/adminer.sock", "abcdefabcdefabcd", "8.3"}} {
 		if a.adminerConf(bad[0], bad[1], bad[2]) != nil {
 			t.Errorf("adminer rendered %q", bad)
 		}

@@ -718,7 +718,7 @@ func olsPresetList() []RewritePreset {
 
 var olsAdminerTmpl = mustOLSTemplate("ols-adminer", `# Managed by {{app}}. Adminer, reachable only through the panel.
 listener panel_adminer {
-  address                 127.0.0.1:{{.Port}}
+  address                 {{.Addr}}
   secure                  0
   map                     _adminer *
 }
@@ -758,6 +758,7 @@ RewriteCond %{HTTP:X-Panel-Adminer} !={{.Token}}
 RewriteRule ^ - [R=404,L]
 RewriteCond %{HTTP:Content-Length} -gt268435456
 RewriteRule ^ - [R=413,L]
+RewriteRule ^/?\.nefo-check$ - [G]
 RewriteCond %{HTTP:X-Panel-Https} =on
 RewriteRule ^ /index.php [E=HTTPS:on,L]
 RewriteRule ^ /index.php [L]

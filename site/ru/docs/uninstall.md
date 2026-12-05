@@ -5,7 +5,7 @@ description: Удалите Nefo с сервера вручную, но снач
 
 # Удаление
 
-У Nefo нет команды удаления: её удаляют вручную, от имени root, за несколько шагов. Разблокируйте заблокированные сайты командой `nefo unlock-files`, остановите и удалите службу `nefo` и `/usr/local/bin/nefo`, закройте порт панели и удалите `/etc/nefo` и `/var/lib/nefo`. Ваши сайты, базы данных и программы продолжают работать, если вы не удалите их заранее.
+У Nefo нет команды удаления: её удаляют вручную, от имени root, за несколько шагов. Разблокируйте заблокированные сайты командой `nefo unlock-files`, остановите и удалите службу `nefo`, её socket-юниты и `/usr/local/bin/nefo`, закройте порты панели и удалите `/etc/nefo` и `/var/lib/nefo`. Ваши сайты, базы данных и программы продолжают работать, если вы не удалите их заранее.
 
 На этой странице показан каждый шаг. Здесь также объясняется, что остаётся на сервере, потому что удаление панели не удаляет сайты и программы, которые вы с её помощью настроили.
 
@@ -44,10 +44,11 @@ description: Удалите Nefo с сервера вручную, но снач
 
 ## 3. Запишите порт панели {#_3-note-the-panel-s-port}
 
-Порт понадобится, чтобы потом закрыть его в брандмауэре:
+Порт панели и порт инструментов баз данных понадобятся, чтобы потом закрыть их в брандмауэре:
 
 ```sh
 nefo info --port
+nefo info --tools-port
 ```
 
 ## 4. Разблокируйте файлы сайтов {#unlock-the-websites-files}
@@ -55,7 +56,7 @@ nefo info --port
 Если вы заблокировали файлы некоторых сайтов (**Сайты** → (сайт) → **Блокировка файлов**, см. [Блокировка по странам и блокировка файлов](./website-protection#lock-a-website-s-files)), то, пока они заблокированы, их файлы принадлежат root. Верните их сайтам до удаления панели, иначе они так и останутся у root:
 
 ```sh
-systemctl stop nefo
+systemctl stop nefo.socket nefo-tools.socket nefo
 nefo unlock-files
 ```
 
@@ -71,15 +72,15 @@ Unlocked the files of blog.example.com
 ## 5. Остановите и удалите службу и программу {#_5-stop-and-remove-the-service-and-the-program}
 
 ```sh
-systemctl disable --now nefo
-rm /etc/systemd/system/nefo.service
+systemctl disable --now nefo.socket nefo-tools.socket nefo
+rm -r /etc/systemd/system/nefo.service /etc/systemd/system/nefo.socket /etc/systemd/system/nefo-tools.socket /etc/systemd/system/nefo.service.d
 systemctl daemon-reload
 rm /usr/local/bin/nefo
 ```
 
 ## 6. Закройте порт панели {#_6-close-the-panel-s-port}
 
-Если ufw включён, удалите правила для порта панели. Установщик добавил их с комментарием `Nefo`.
+Если ufw включён, удалите правила для порта панели и порта инструментов баз данных. У них комментарии `Nefo` и `Nefo DB tools`.
 
 1. Выведите список правил с номерами:
 
@@ -95,10 +96,11 @@ rm /usr/local/bin/nefo
 
 3. Обычно у ufw есть второе правило для IPv6, помеченное `(v6)`. После каждого удаления номера меняются, поэтому снова выведите список правил и удалите и его.
 
-Если вместо ufw вы используете firewalld (порт 28443 для примера):
+Если вместо ufw вы используете firewalld (порты 28443 и 28444 для примера):
 
 ```sh
 firewall-cmd --permanent --remove-port=28443/tcp
+firewall-cmd --permanent --remove-port=28444/tcp
 firewall-cmd --reload
 ```
 

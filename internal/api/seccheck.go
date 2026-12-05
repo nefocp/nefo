@@ -79,7 +79,7 @@ func (s *Server) securityFacts(ctx context.Context) *seccheck.Facts {
 			u := s.systools.Updates(ctx)
 			return func(f *seccheck.Facts) { f.Updates = &u }
 		}},
-		seccheck.Source{Keys: []string{"public_services", "redis_password"}, Read: func(ctx context.Context) func(*seccheck.Facts) {
+		seccheck.Source{Keys: []string{"public_services", "redis_password", "memcached_shared"}, Read: func(ctx context.Context) func(*seccheck.Facts) {
 			ports, err := s.procsManager().Ports(ctx)
 			if err != nil {
 				return none
@@ -108,18 +108,20 @@ func (s *Server) securityFacts(ctx context.Context) *seccheck.Facts {
 			}
 			return func(f *seccheck.Facts) { f.Panel = p }
 		}},
-		seccheck.Source{Keys: []string{"site_https", "site_certs", "site_files", "site_permissions", "wordpress"}, Read: func(ctx context.Context) func(*seccheck.Facts) {
+		// Redis and Memcached warn when several websites can reach them.
+		seccheck.Source{Keys: []string{"site_https", "site_certs", "site_files", "site_permissions", "wordpress", "redis_password", "memcached_shared"}, Read: func(ctx context.Context) func(*seccheck.Facts) {
 			var sites []seccheck.Site
 			if list, err := s.store.ListSites(ctx); err == nil {
 				for _, st := range list {
 					sites = append(sites, seccheck.Site{ID: st.ID, Domain: st.Domain, Dir: s.hosting.Root(st.Domain), SSL: st.SSL,
 						ForceHTTPS: st.ForceHTTPS, CertExpiry: st.CertNotAfter, CustomCert: st.SSLSource == "custom", Disabled: st.Disabled,
-						Password: st.AuthUser != "", Redirect: st.RedirectURL != "", Proxy: st.ProxyPort != 0})
+						Password: st.AuthUser != "", Redirect: st.RedirectURL != "", Proxy: st.ProxyPort != 0, PHP: st.PHPVersion != ""})
 				}
 			}
 			wp := s.wpLastChecks(ctx)
 			return func(f *seccheck.Facts) { f.Sites, f.WordPress = sites, wp }
 		}},
+		seccheck.Source{Keys: []string{"db_definers"}, Read: s.definerFacts},
 	)
 }
 

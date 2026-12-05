@@ -402,17 +402,18 @@ Adminer 让你在浏览器中浏览和编辑数据库，与 phpMyAdmin 类似。
 ### 打开 Adminer {#open-adminer}
 
 1. 点击 **数据库** 页面顶部或某个数据库连接信息卡片中的 **在 Adminer 中打开**。**软件** → **打开 Adminer** 的作用相同。
-2. Adminer 会在新标签页中打开，地址是你的面板地址后接 `adminer/`，例如 `https://203.0.113.10:28443/k3x9p2qa7m1z/adminer/`。
+2. Adminer 会在新标签页中打开，使用数据库工具的端口，例如 `https://203.0.113.10:28444/dbtools/adminer/`（见 [数据库工具的端口](#tools-port)）。
 3. 用 **显示登录信息** 中数据库的用户和密码登录 Adminer。
 
 ### Adminer 如何受到保护 {#how-adminer-is-protected}
 
 Adminer 只能通过面板的登录访问：
 
-- 它运行在 Web 服务器的一个内部网站上，这个网站只监听 127.0.0.1，端口是 40000 到 59999 之间的一个随机端口。
+- 它运行在 Web 服务器的一个内部网站上，只有本服务器能访问，地址是服务器上其他用户无法占用的：Nginx 用 `/run/nefo-dbtools` 里的一个套接字（只有 root 能打开这个文件夹），Apache 用 `127.0.0.2` 的 80 端口，OpenLiteSpeed 用 `127.0.0.1` 上 225 到 241 之间的一个端口。phpMyAdmin 有自己的地址：Apache 下是 `127.0.0.3`。
+- 只有当 Web 服务器本身在这个地址监听时，面板才会连接，所以令牌永远不会发给其他程序。
 - 这个内部网站只响应带有秘密令牌的请求。其他请求得到 `404`。
-- 面板只给来自已登录面板会话的请求加上令牌。没有面板会话时，`adminer/` 返回 `401`，请求永远到不了 Adminer。
-- 面板自己的会话 Cookie 从不传给 Adminer。
+- 面板只给来自它为你打开的标签页的请求加上令牌，并且只在你的面板会话有效期间。其他请求得到 `401`，永远到不了 Adminer。
+- 面板的 Cookie 从不发送给 Adminer，Adminer 页面中的脚本也无法使用面板。
 
 所以 Adminer 无法从互联网访问，服务器上的其他程序没有令牌也无法使用它。
 
@@ -440,18 +441,78 @@ phpMyAdmin 是另一个数据库界面，适用于 MariaDB 和 MySQL。安装你
 ### 打开 phpMyAdmin {#open-phpmyadmin}
 
 1. 点击 **数据库** 页面顶部、某个数据库的菜单或连接信息卡片中的 **在 phpMyAdmin 中打开**。**软件** → **打开 phpMyAdmin** 的作用相同。
-2. phpMyAdmin 会在新标签页中打开，地址是你的面板地址后接 `phpmyadmin/`，例如 `https://203.0.113.10:28443/k3x9p2qa7m1z/phpmyadmin/`。
+2. phpMyAdmin 会在新标签页中打开，使用数据库工具的端口，例如 `https://203.0.113.10:28444/dbtools/phpmyadmin/`。
 3. 用 **显示登录信息** 中数据库的用户和密码登录。
 
-phpMyAdmin 的保护方式与 Adminer 相同（见 [Adminer 如何受到保护](#how-adminer-is-protected)），有它自己的内部网站和秘密令牌。没有面板会话时，`phpmyadmin/` 返回 `401`，API 密钥也无法访问它。只有 phpMyAdmin 的三个入口点作为 PHP 运行，只有它的脚本、样式和图片作为文件提供；其他任何东西都返回 `404`，包括配置脚本。phpMyAdmin 会发送它自己的 Content-Security-Policy，并检查它自己的表单令牌。
+phpMyAdmin 的保护方式与 Adminer 相同（见 [Adminer 如何受到保护](#how-adminer-is-protected)），有它自己的内部网站和秘密令牌。不是面板打开的标签页时，它返回 `401`，API 密钥也无法访问它。只有 phpMyAdmin 的三个入口点作为 PHP 运行，只有它的脚本、样式和图片作为文件提供；其他任何东西都返回 `404`，包括配置脚本。phpMyAdmin 会发送它自己的 Content-Security-Policy，并检查它自己的表单令牌。
 
 与 Adminer 一样，phpMyAdmin 可以导入最大 256 MB 的文件，一个请求最多可以运行 600 秒。卸载 phpMyAdmin 会移除它的文件、它的内部网站和它的设置。你的数据库不会被动。卸载 Web 服务器也会移除 phpMyAdmin。
+
+## 数据库工具的端口 {#tools-port}
+
+Adminer 和 phpMyAdmin 在它们自己的端口上打开：数据库工具的端口，默认是面板端口 + 1（该端口被占用时为一个随机的空闲端口）。**设置** 在面板端口旁显示它，形如 **phpMyAdmin、Adminer：端口 28444**，`nefo info` 也会打印它。从 0.25.0 或更早版本更新的面板会在第一次启动时选定它。
+
+对浏览器来说，这个端口是与面板不同的另一个站点。工具页面中的脚本，无论来自工具的漏洞，还是来自网站数据库中的恶意值，都无法以你的身份使用面板，面板的 Cookie 也从不发送给这些工具。该端口只提供这两个工具，使用面板的证书：
+
+- 面板用一张只能使用一次、30 秒内有效的票据打开工具。新标签页用它换取一个自己的 Cookie，这个 Cookie 只在你的面板会话有效期间有效：你退出面板后，该标签页随即失效。
+- API 密钥无法打开这些工具。
+- 面板端口上的旧地址 `<path>/phpmyadmin/` 和 `<path>/adminer/` 会转到 **数据库** 页面。
+
+### 在防火墙中开放该端口 {#tools-port-firewall}
+
+- 服务器上的 ufw：面板允许进入面板端口的地址，也能进入数据库工具的端口，规则带有注释 `Nefo DB tools`；你修改面板端口的规则时，面板会让它们保持一致（见 [防火墙（ufw）](./security#firewall-ufw)）。
+- firewalld：安装程序会开放两个端口。从 0.25.0 更新后，请自己开放新端口，例如 `firewall-cmd --permanent --add-port=28444/tcp` 和 `firewall-cmd --reload`。
+- 服务商的云防火墙（安全组）：像面板端口一样放行数据库工具的端口。
+
+如果你的浏览器无法连接该端口，面板会提示你，而不是打开工具：**你的浏览器无法连接端口 28444**，并说明需要开放什么。使用自签名证书时，浏览器也可能对该端口的证书发出警告：打开一次面板显示的地址并接受证书即可。
 
 ## Redis 键浏览器 {#redis-key-browser}
 
 安装 Redis 后，**数据库** 页面会有一个 **Redis** 标签页。要安装 Redis，前往 **软件** → **Redis** → **安装**。它如何设置见 [软件](./software#redis)。
 
 标签页显示 Redis 版本、它已运行多长时间、**已用内存**（以及内存上限）和 **键** 的数量。如果显示 **Redis 已安装，但未运行。**，请在 **服务** 页面启动 Redis。
+
+### 谁可以使用 Redis {#redis-access}
+
+面板安装的 Redis 需要密码。**Redis** 标签页的顶部显示谁可以使用它：
+
+- **共用密码**：供你手动配置的软件使用。它可以访问每个数据库中的每个键，但不能使用任何管理命令（`CONFIG`、`MODULE`、`DEBUG`、`REPLICAOF`、`SHUTDOWN`、`ACL`、`MONITOR`…）。选择 **显示** 查看它。
+- 每个网站自己的访问权限：一个以网站的 Linux 用户命名的 Redis 用户，有自己的密码、自己的数据库（1 到 15）和一个键前缀（`<user>:`）。它只能读取和修改以其前缀开头的键，也没有管理、发布/订阅或函数命令。最多 15 个网站可以拥有自己的访问权限。
+- 面板自己的账户，只有面板使用，通过 Redis 的 Unix 套接字 `/run/redis/redis-server.sock`（仅 root 和 Redis 可用）。面板从不通过 TCP 把密码发给在 6379 端口上监听的程序。
+
+这些用户保存在 `/etc/redis/users.acl` 中，由面板整体写入：Redis 只保存每个密码的 SHA-256。不要手动编辑它。
+
+### 为网站创建访问权限 {#give-a-website-its-own-access}
+
+1. 选择 **为网站创建访问权限**，选择网站，然后选择 **创建访问权限**。
+2. 卡片 **… 的 Redis 访问权限** 显示 **服务器**、**用户名**、**密码**、**数据库** 和 **键前缀**。之后在该访问权限所在行选择 **设置** 可以再次查看。
+3. 对于使用 Redis Object Cache 插件的 WordPress，把卡片显示的这些行放进 `wp-config.php`，位于 `/* That's all, stop editing! */` 之上，并替换已有的 `WP_REDIS_` 行。然后在 WordPress 的“设置 → Redis”中开启对象缓存。`WP_REDIS_GRACEFUL` 让网站在连不上 Redis 时（Redis 已停止，或访问权限已移除）继续工作，只是没有缓存：没有这一行，插件会显示 “Error establishing a Redis connection” 而不是页面。
+
+```php
+define( 'WP_REDIS_HOST', '127.0.0.1' );
+define( 'WP_REDIS_PORT', 6379 );
+define( 'WP_REDIS_PASSWORD', [ 'example_com', 'the password' ] );
+define( 'WP_REDIS_DATABASE', 1 );
+define( 'WP_REDIS_PREFIX', 'example_com:' );
+define( 'WP_REDIS_SELECTIVE_FLUSH', true );
+define( 'WP_REDIS_GRACEFUL', true );
+```
+
+其他应用使用用户名和密码登录（`AUTH user password`），选择访问权限对应的数据库，并让每个键都以前缀开头：Redis 会拒绝其他键。对于 Laravel，设置 `REDIS_USERNAME` 和 `REDIS_PASSWORD`，把 `REDIS_DB` 和 `REDIS_CACHE_DB` 设为访问权限的数据库，并把 `REDIS_PREFIX` 设为它的键前缀。
+
+在访问权限的菜单中选择 **移除** 会删除该 Redis 用户并清空它的数据库：请同时把网站 `wp-config.php` 中的 `WP_REDIS_` 行删掉。删除网站也会移除它的访问权限。
+
+网站的账户在选择自己的数据库之前位于数据库 0。在那里它可以列出键名并清空数据库，但不能读取值：不要在数据库 0 中保存任何私密内容，并为每个使用 Redis 的网站创建自己的访问权限。
+
+### 保护较早安装的 Redis {#secure-redis}
+
+由较早版本的面板安装的 Redis 没有密码，面板不会自行更改：否则使用它的网站将无法再连接它。标签页显示 **Redis 没有密码**，如果你自己设置了 `requirepass`，则显示 **所有网站共用一个密码**；当服务器上有两个或更多网站运行代码时，[安全检查](./security-check) 会发出警告。
+
+1. 选择 **保护 Redis…**（或 **为网站创建各自的访问权限…**），阅读将要发生的变化，然后选择 **保护 Redis**。
+2. 面板会保留你设置的 `requirepass`，使用它的网站可以继续工作；否则会生成一个新的共用密码。面板写入用户文件，在 `/etc/redis/redis.conf` 末尾的一个区块中加入 `aclfile` 行和 Unix 套接字，把 `requirepass` 和任何 `user default` 行改为注释，然后重启 Redis。如果 Redis 无法启动，旧文件会被恢复。
+3. 以前不带密码使用 Redis 的网站将无法连接 Redis，直到你为每个网站创建访问权限并粘贴它的配置行，或者把共用密码填入它们的设置。在此期间，装有 Redis Object Cache 插件的 WordPress 会显示 “Error establishing a Redis connection” 而不是页面，除非它的 `wp-config.php` 中有 `define( 'WP_REDIS_GRACEFUL', true );`：请在保护 Redis 之前加入这一行，WordPress 就会在没有缓存的情况下继续工作，只是稍慢。其他应用可能会报错。
+
+如果 `redis.conf` 自己定义了用户，或使用了其他位置的 `aclfile`，面板不会改动 Redis 的用户，并会在标签页中说明。
 
 ### 查找键 {#find-keys}
 
@@ -482,7 +543,7 @@ phpMyAdmin 的保护方式与 Adminer 相同（见 [Adminer 如何受到保护](
 
 浏览器不能编辑值或过期时间。请在服务器上使用 `redis-cli`。
 
-如果 Redis 有密码（`/etc/redis/redis.conf` 中的 `requirepass`），面板会从那个文件读取密码，并用它登录。
+键浏览器以面板自己的账户通过 Unix 套接字登录。对于不由面板管理的 Redis，它使用 `/etc/redis/redis.conf` 中的 `requirepass` 登录：有 Redis 的 Unix 套接字时通过套接字，否则通过 TCP，并且先确认 6379 端口上的程序以 Redis 或 root 身份运行。
 
 ## 删除数据库 {#delete-a-database}
 
@@ -514,3 +575,5 @@ PostgreSQL 在 MariaDB 或 MySQL 旁边运行，位于本页它自己的 **Postg
 安装 Memcached（**软件** → **Memcached**）后，**数据库** 页面会有一个 **Memcached** 标签页。它显示版本、已运行多长时间、**已用内存** 和上限、**条目** 数量、命中率和打开的连接数。它还会显示 Memcached 自己报告的情况：它只监听 127.0.0.1，并且 UDP 已关闭。
 
 **重启** 会清空缓存。它如何设置见 [软件](./software#memcached)。
+
+Memcached 没有密码：服务器上的每个网站都可以读取和修改其他网站存放在其中的内容，例如会话或缓存的 WordPress 选项。当 Memcached 在运行且有两个或更多网站运行代码时，[安全检查](./security-check) 会发出警告。有多个网站时，请使用 Redis，并为[每个网站创建访问权限](#redis-access)，只让一个网站使用 Memcached。

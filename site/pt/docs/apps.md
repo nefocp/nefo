@@ -107,6 +107,7 @@ Um app PHP recebe:
 - os arquivos da aplicação, baixados e conferidos com o checksum do catálogo;
 - as regras de reescrita do app, e limites do PHP mais altos quando o app precisa;
 - uma tarefa cron rodada com o usuário do site para o Moodle (a cada minuto) e o WooCommerce (a cada cinco minutos).
+- para o Moodle e o Drupal, algumas linhas no arquivo de configuração deles (`config.php`, `public/sites/default/settings.php`) que tiram as permissões dos outros usuários sobre os arquivos que esses apps deixam graváveis por todos: o contêiner compilado do Moodle e as pastas dos templates compilados do Drupal. Sites instalados com o Nefo 0.25 ou anterior recebem essas linhas quando o painel inicia depois da atualização.
 
 Se a instalação falhar, o Nefo esvazia o site de novo e exclui o novo banco de dados. Os sites WordPress também aparecem nas [Ferramentas do WordPress](./wordpress).
 

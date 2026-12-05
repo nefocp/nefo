@@ -68,7 +68,7 @@ Nefo từ chối tên miền không hợp lệ (tên miền tiếng Việt có d
 
 Với loại **Ứng dụng (Node.js, Python, Java…) qua proxy**, form hỏi thêm hai mục:
 
-- **Cổng ứng dụng lắng nghe (127.0.0.1)**: một cổng từ 1024 đến 65535. Nefo không nhận cổng của chính panel, 3306 (MariaDB), 6379 (Redis), 7809 (bộ nhận webhook Git) và cổng mà một website ứng dụng khác đang dùng.
+- **Cổng ứng dụng lắng nghe (127.0.0.1)**: một cổng từ 1024 đến 65535. Nefo không nhận cổng của chính panel, 3306 (MariaDB), 6379 (Redis), 7809 (nơi Nefo 0.25 trở về trước nhận webhook Git) và cổng mà một website ứng dụng khác đang dùng.
 - **Lệnh khởi động (không bắt buộc)**: một dòng, tối đa 1000 ký tự, ví dụ `node server.js`. Nefo chạy lệnh trong thư mục `app` của website bằng user Linux của website, với các biến `PORT`, `HOST=127.0.0.1` và `NODE_ENV=production`. Lệnh chạy dưới dạng service systemd `panel-app-<user>.service` và tự chạy lại sau 3 giây nếu bị dừng. Để trống nếu chương trình được chạy bằng cách khác, ví dụ trong Docker.
 
 Đặt mã nguồn vào `/var/www/example.com/app`, qua [SFTP](#sftp-access) hoặc bằng [Triển khai từ Git](./git-deploy), tính năng triển khai website ứng dụng vào đúng thư mục này. Sau đó, trong cài đặt của website:
@@ -128,7 +128,7 @@ Không bật tùy chọn đó, Nginx và Apache kiểm tra chứng chỉ của �
 
 - địa chỉ không phải `http://` hay `https://` kèm tên máy hoặc địa chỉ IP, có thể kèm cổng (1 đến 65535) và đường dẫn, ví dụ địa chỉ có tên người dùng, chuỗi truy vấn (`?`), phân đoạn (`#`), khoảng trắng, `..` trong đường dẫn, hoặc các địa chỉ `0.0.0.0` và `::`;
 - tên máy không tìm thấy ("Không tìm thấy tên máy …. Hãy kiểm tra lại, hoặc dùng địa chỉ IP.");
-- chính panel: cổng của panel hoặc `7809` (bộ nhận webhook Git) trên máy chủ này, dù bạn viết `127.0.0.1`, `localhost`, một địa chỉ IP của chính máy chủ hay một tên trỏ về các địa chỉ đó;
+- chính panel: cổng của panel hoặc `7809` (nơi Nefo 0.25 trở về trước nhận webhook Git) trên máy chủ này, dù bạn viết `127.0.0.1`, `localhost`, một địa chỉ IP của chính máy chủ hay một tên trỏ về các địa chỉ đó;
 - cổng 80 và 443 trên máy chủ này: website sẽ chuyển tiếp ngược về chính web server;
 - **Thời gian chờ (giây)** dưới 5 hoặc trên 3600.
 

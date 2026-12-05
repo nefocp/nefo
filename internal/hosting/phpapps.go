@@ -794,7 +794,10 @@ $databases['default']['default'] = [
 ];
 $settings['config_sync_directory'] = '../config/sync';
 $settings['trusted_host_patterns'] = [%s];
-`, version.AppName, req.DB.Name, req.DB.Username, req.DB.Password, strings.Join(hosts, ", "))
+`, version.AppName, req.DB.Name, req.DB.Username, req.DB.Password, strings.Join(hosts, ", ")) +
+		// Drupal makes its compiled templates' folders world-writable
+		// (appperms.go).
+		drupalStorageFix
 	if err := writeOwned(sr, "public/sites/default/settings.php", []byte(settings), 0o640, uid, gid); err != nil {
 		return err
 	}

@@ -31,11 +31,14 @@ type Container struct {
 // Manager runs docker commands.
 type Manager struct {
 	run        run.Runner
-	composeDir string // one folder per Compose project
+	composeDir string      // one folder per Compose project
+	repo       composeRepo // Docker's repository, for Compose on Debian 12
 }
 
 // New returns a Manager.
-func New(r run.Runner) *Manager { return &Manager{run: r, composeDir: ComposeDir} }
+func New(r run.Runner) *Manager {
+	return &Manager{run: r, composeDir: ComposeDir, repo: defaultComposeRepo()}
+}
 
 // Installed reports whether Docker is installed.
 func (m *Manager) Installed() bool { _, err := os.Stat("/usr/bin/docker"); return err == nil }

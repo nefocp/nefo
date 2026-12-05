@@ -11,30 +11,34 @@ import (
 	"github.com/nefocp/nefo/internal/hosting"
 )
 
-// phpMyAdmin is reached through the panel's sign-in only, has its own CSP
-// and CSRF tokens, and answers 404 while it is not installed.
+// phpMyAdmin's and Adminer's old addresses on the panel's port lead to the
+// Databases page (they open on the tools port now, dbtools_test.go), and the
+// panel's CSP and CSRF header apply to every path.
 func TestPhpMyAdminRoute(t *testing.T) {
 	e := newEnv(t)
-	if res, _ := e.do(t, "GET", "/phpmyadmin/", nil, nil); res.StatusCode != 401 {
-		t.Fatalf("without a session: %d", res.StatusCode)
+	for _, p := range []string{"/phpmyadmin/", "/phpmyadmin/index.php?route=/", "/adminer/?server=x"} {
+		res, _ := e.do(t, "GET", p, nil, nil)
+		want := "/secretpath/#/databases?dbtool=phpmyadmin"
+		if strings.HasPrefix(p, "/adminer") {
+			want = "/secretpath/#/databases?dbtool=adminer"
+		}
+		if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != want {
+			t.Errorf("GET %s: %d %q", p, res.StatusCode, res.Header.Get("Location"))
+		}
+		if res.Header.Get("Content-Security-Policy") == "" {
+			t.Errorf("GET %s: no CSP", p)
+		}
 	}
 	e.login(t)
-	res, _ := e.do(t, "GET", "/phpmyadmin/index.php?route=/", nil, nil)
-	if res.StatusCode != 404 {
-		t.Fatalf("not installed: %d", res.StatusCode)
+	// A form post to an old address is not forwarded anywhere.
+	res, _ := e.do(t, "POST", "/phpmyadmin/index.php?route=/", nil, nil)
+	if res.StatusCode != http.StatusGone {
+		t.Errorf("POST to the old address: %d", res.StatusCode)
 	}
-	if csp := res.Header.Get("Content-Security-Policy"); csp != "" {
-		t.Errorf("the panel's CSP on phpMyAdmin: %q", csp)
-	}
-	if res.Header.Get("X-Frame-Options") != "DENY" {
-		t.Error("no X-Frame-Options")
-	}
-	// phpMyAdmin's forms cannot send the panel's CSRF header.
 	res, out := e.do(t, "POST", "/phpmyadmin/index.php?route=/", nil, map[string]string{"X-Requested-With": ""})
-	if res.StatusCode == 403 || out["error"] == "csrf" {
-		t.Fatalf("form post refused: %d %v", res.StatusCode, out)
+	if res.StatusCode != 403 || out["error"] != "csrf" {
+		t.Errorf("form post without the header: %d %v", res.StatusCode, out)
 	}
-	// The panel's API keeps both.
 	res, out = e.do(t, "POST", "/api/databases", map[string]string{}, map[string]string{"X-Requested-With": ""})
 	if res.StatusCode != 403 || out["error"] != "csrf" {
 		t.Fatalf("API post without the header: %d %v", res.StatusCode, out)
@@ -73,7 +77,7 @@ func TestProxyDBTool(t *testing.T) {
 	if rec.Code != 200 || rec.Body.String() != "phpMyAdmin" || got == nil {
 		t.Fatalf("proxy: %d %q", rec.Code, rec.Body)
 	}
-	if got.URL.Path != "/secretpath/phpmyadmin/index.php" || got.URL.RawQuery != "route=/sql&db=shop" {
+	if got.URL.Path != "/dbtools/phpmyadmin/index.php" || got.URL.RawQuery != "route=/sql&db=shop" {
 		t.Errorf("forwarded %s?%s", got.URL.Path, got.URL.RawQuery)
 	}
 	if got.Host != "panel.example:8443" {

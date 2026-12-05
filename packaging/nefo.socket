@@ -1,0 +1,23 @@
+# Reference copy of the socket unit the panel writes to
+# /etc/systemd/system/nefo.socket ("nefo sockets install", and at each start
+# when /etc/nefo/config.json changed); "nefo sockets show" prints the units
+# for this server. nefo-tools.socket is the same with the database tools'
+# port ("tools_port") and FileDescriptorName=tools.
+#
+# ListenStream follows "listen" in config.json: ":PORT" and "0.0.0.0:PORT"
+# give "PORT" (every IPv4 and IPv6 address, like the panel itself), an
+# address gives "ADDRESS:PORT". A host name cannot be held by systemd: the
+# panel then removes the units and listens itself.
+[Unit]
+Description=Nefo: the panel's port
+Documentation=https://nefo.io/docs/security
+
+[Socket]
+ListenStream=28443
+BindIPv6Only=both
+ReusePort=yes
+FileDescriptorName=panel
+Service=nefo.service
+
+[Install]
+WantedBy=sockets.target

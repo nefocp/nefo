@@ -402,17 +402,18 @@ Panel mengunduh Adminer 6.3.1 (build dengan semua driver Adminer) dan memeriksan
 ### Membuka Adminer {#open-adminer}
 
 1. Pilih **Buka di Adminer** di bagian atas halaman **Basis data**, atau di kartu detail koneksi sebuah basis data. **Perangkat lunak** → **Buka Adminer** melakukan hal yang sama.
-2. Adminer terbuka di tab baru, di alamat panel Anda diikuti `adminer/`, misalnya `https://203.0.113.10:28443/k3x9p2qa7m1z/adminer/`.
+2. Adminer terbuka di tab baru, di port alat basis data, misalnya `https://203.0.113.10:28444/dbtools/adminer/` (lihat [Port alat basis data](#tools-port)).
 3. Masuk ke Adminer dengan pengguna dan kata sandi basis data dari **Tampilkan login**.
 
 ### Cara Adminer dilindungi {#how-adminer-is-protected}
 
 Adminer hanya bisa dijangkau melalui proses masuk panel:
 
-- Adminer berjalan di situs internal server web Anda yang hanya mendengarkan di 127.0.0.1, di port acak antara 40000 dan 59999.
+- Adminer berjalan di situs internal server web Anda yang hanya bisa dijangkau dari server ini, di alamat yang tidak bisa diambil pengguna lain di server: socket di `/run/nefo-dbtools`, folder yang hanya bisa dibuka root (Nginx), `127.0.0.2` port 80 (Apache), atau port antara 225 dan 241 di `127.0.0.1` (OpenLiteSpeed). phpMyAdmin punya alamatnya sendiri: `127.0.0.3` dengan Apache.
+- Panel hanya terhubung jika server web itu sendiri yang mendengarkan di alamat itu, sehingga token tidak pernah sampai ke program lain.
 - Situs internal itu hanya menjawab permintaan yang membawa token rahasia. Permintaan lain mendapat `404`.
-- Panel hanya menambahkan token ke permintaan dari sesi panel yang sudah masuk. Tanpa sesi panel, `adminer/` menjawab `401` dan permintaan tidak pernah sampai ke Adminer.
-- Cookie sesi milik panel tidak pernah diteruskan ke Adminer.
+- Panel hanya menambahkan token ke permintaan dari tab yang dibukanya untuk Anda, selama sesi panel Anda masih berlaku. Permintaan lain mendapat `401` dan tidak pernah sampai ke Adminer.
+- Cookie panel tidak pernah dikirim ke Adminer, dan skrip di salah satu halaman Adminer tidak bisa memakai panel.
 
 Jadi Adminer tidak bisa dijangkau dari internet, dan program lain di server tidak bisa memakainya tanpa token.
 
@@ -440,18 +441,78 @@ Panel menulis `config.inc.php` milik phpMyAdmin, dengan kunci enkripsi cookie ac
 ### Membuka phpMyAdmin {#open-phpmyadmin}
 
 1. Pilih **Buka di phpMyAdmin** di bagian atas halaman **Basis data**, di menu basis data, atau di kartu detail koneksi. **Perangkat lunak** → **Buka phpMyAdmin** melakukan hal yang sama.
-2. phpMyAdmin terbuka di tab baru, di alamat panel Anda diikuti `phpmyadmin/`, misalnya `https://203.0.113.10:28443/k3x9p2qa7m1z/phpmyadmin/`.
+2. phpMyAdmin terbuka di tab baru, di port alat basis data, misalnya `https://203.0.113.10:28444/dbtools/phpmyadmin/`.
 3. Masuk dengan pengguna dan kata sandi basis data dari **Tampilkan login**.
 
-phpMyAdmin dilindungi seperti Adminer (lihat [Cara Adminer dilindungi](#how-adminer-is-protected)), di situs internalnya sendiri dengan token rahasianya sendiri. Tanpa sesi panel, `phpmyadmin/` menjawab `401`, dan kunci API juga tidak bisa menjangkaunya. Hanya tiga titik masuk phpMyAdmin yang berjalan sebagai PHP dan hanya skrip, style, dan gambarnya yang disajikan sebagai file; hal lain menjawab `404`, termasuk skrip penyiapan. phpMyAdmin mengirim Content-Security-Policy-nya sendiri dan memeriksa token formulirnya sendiri.
+phpMyAdmin dilindungi seperti Adminer (lihat [Cara Adminer dilindungi](#how-adminer-is-protected)), di situs internalnya sendiri dengan token rahasianya sendiri. Di luar tab yang dibuka panel, phpMyAdmin menjawab `401`, dan kunci API juga tidak bisa menjangkaunya. Hanya tiga titik masuk phpMyAdmin yang berjalan sebagai PHP dan hanya skrip, style, dan gambarnya yang disajikan sebagai file; hal lain menjawab `404`, termasuk skrip penyiapan. phpMyAdmin mengirim Content-Security-Policy-nya sendiri dan memeriksa token formulirnya sendiri.
 
 Seperti Adminer, phpMyAdmin bisa mengimpor file hingga 256 MB, dan satu permintaan bisa berjalan hingga 600 detik. Mencopot phpMyAdmin menghapus file-filenya, situs internalnya, dan pengaturannya. Basis data Anda tidak disentuh. Mencopot server web juga menghapus phpMyAdmin.
+
+## Port alat basis data {#tools-port}
+
+Adminer dan phpMyAdmin terbuka di port tersendiri: port alat basis data, secara bawaan port panel + 1 (port bebas acak jika port itu sudah terpakai). **Pengaturan** menampilkannya di sebelah port panel, sebagai **phpMyAdmin, Adminer: port 28444**, dan `nefo info` juga mencetaknya. Panel yang diperbarui dari 0.25.0 atau lebih lama memilihnya saat pertama kali berjalan.
+
+Bagi browser Anda, port itu adalah situs yang berbeda dari panel. Skrip di salah satu halaman alat tersebut, entah dari bug alat itu atau dari nilai berbahaya di basis data sebuah situs web, tidak bisa memakai panel atas nama Anda, dan cookie panel tidak pernah dikirim ke alat-alat itu. Port ini hanya melayani kedua alat tersebut, dengan sertifikat panel:
+
+- Panel membuka alat dengan tiket yang hanya berlaku sekali, dalam 30 detik. Tab baru menukarnya dengan cookie miliknya sendiri, yang hanya berlaku selama sesi panel Anda: saat Anda keluar dari panel, tab itu berhenti berfungsi.
+- Kunci API tidak bisa membuka alat-alat ini.
+- Alamat lama di port panel, `<path>/phpmyadmin/` dan `<path>/adminer/`, mengarah ke halaman **Basis data**.
+
+### Buka port di firewall Anda {#tools-port-firewall}
+
+- ufw di server: panel mengizinkan masuk ke port alat basis data siapa pun yang diizinkannya masuk ke port panel, dengan aturan bertanda `Nefo DB tools`, dan menjaganya tetap selaras saat Anda mengubah aturan port panel (lihat [Firewall (ufw)](./security#firewall-ufw)).
+- firewalld: penginstal membuka kedua port. Setelah pembaruan dari 0.25.0, buka sendiri port yang baru, misalnya `firewall-cmd --permanent --add-port=28444/tcp` dan `firewall-cmd --reload`.
+- Firewall cloud penyedia Anda (security group): izinkan port alat basis data seperti port panel.
+
+Jika browser Anda tidak bisa menjangkau port itu, panel memberi tahu Anda alih-alih membuka alatnya: **Browser Anda tidak bisa menjangkau port 28444**, beserta apa yang perlu dibuka. Dengan sertifikat yang ditandatangani sendiri, browser Anda juga bisa memperingatkan soal sertifikat di port itu: buka sekali alamat yang ditampilkan panel dan terima sertifikatnya.
 
 ## Penjelajah kunci Redis {#redis-key-browser}
 
 Jika Redis terinstal, halaman **Basis data** punya tab **Redis**. Untuk menginstal Redis, buka **Perangkat lunak** → **Redis** → **Instal**. Lihat [Perangkat lunak](./software#redis) untuk cara Redis disiapkan.
 
 Tab ini menampilkan versi Redis, berapa lama Redis sudah berjalan, **Memori terpakai** (beserta batas memorinya), dan jumlah **Kunci**. Jika tab ini menampilkan **Redis terinstal tetapi tidak berjalan.**, jalankan Redis di halaman **Layanan**.
+
+### Siapa yang bisa memakai Redis {#redis-access}
+
+Redis yang diinstal panel meminta kata sandi. Bagian atas tab **Redis** menampilkan siapa yang bisa memakainya:
+
+- **Kata sandi bersama**: untuk perangkat lunak yang Anda atur sendiri. Kata sandi ini menjangkau semua kunci di semua basis data, tetapi tidak satu pun perintah administrasi (`CONFIG`, `MODULE`, `DEBUG`, `REPLICAOF`, `SHUTDOWN`, `ACL`, `MONITOR`…). Pilih **Tampilkan** untuk melihatnya.
+- Akses milik setiap situs web: pengguna Redis yang bernama sama dengan pengguna Linux situs web, dengan kata sandi sendiri, basis data sendiri (1 sampai 15), dan prefiks kunci (`<user>:`). Akses ini hanya bisa membaca dan mengubah kunci yang diawali prefiksnya, dan tidak punya perintah administrasi, publish/subscribe, atau function. Paling banyak 15 situs web bisa punya akses sendiri.
+- Akun milik panel, yang hanya dipakai panel, melalui Unix socket Redis `/run/redis/redis-server.sock` (hanya root dan Redis). Panel tidak pernah mengirim kata sandi lewat TCP ke apa pun yang mendengarkan di port 6379.
+
+Para pengguna ada di `/etc/redis/users.acl`, yang ditulis utuh oleh panel: Redis hanya menyimpan SHA-256 dari setiap kata sandi. Jangan mengeditnya secara manual.
+
+### Beri situs web akses sendiri {#give-a-website-its-own-access}
+
+1. Pilih **Beri situs web akses sendiri**, pilih situs webnya, lalu pilih **Buat akses**.
+2. Kartu **Akses Redis …** menampilkan **Server**, **Nama pengguna**, **Kata sandi**, **Basis data**, dan **Prefiks kunci**. Nanti, **Pengaturan** di baris akses itu menampilkannya lagi.
+3. Untuk WordPress dengan plugin Redis Object Cache, taruh baris-baris yang ditampilkan kartu di `wp-config.php`, di atas `/* That's all, stop editing! */`, menggantikan baris `WP_REDIS_` yang sudah ada. Lalu nyalakan object cache di WordPress, di Pengaturan → Redis. `WP_REDIS_GRACEFUL` membuat situs web tetap berjalan, tanpa cache, saat Redis tidak bisa dihubungi (berhenti, atau aksesnya dihapus): tanpa baris itu, plugin menampilkan “Error establishing a Redis connection” alih-alih halamannya.
+
+```php
+define( 'WP_REDIS_HOST', '127.0.0.1' );
+define( 'WP_REDIS_PORT', 6379 );
+define( 'WP_REDIS_PASSWORD', [ 'example_com', 'the password' ] );
+define( 'WP_REDIS_DATABASE', 1 );
+define( 'WP_REDIS_PREFIX', 'example_com:' );
+define( 'WP_REDIS_SELECTIVE_FLUSH', true );
+define( 'WP_REDIS_GRACEFUL', true );
+```
+
+Aplikasi lain masuk dengan nama pengguna dan kata sandi (`AUTH user password`), memilih basis data akses itu, dan mengawali setiap kunci dengan prefiksnya: Redis menolak kunci lain. Untuk Laravel, isi `REDIS_USERNAME` dan `REDIS_PASSWORD`, isi `REDIS_DB` dan `REDIS_CACHE_DB` dengan basis data akses itu, dan `REDIS_PREFIX` dengan prefiks kuncinya.
+
+**Hapus** di menu akses menghapus pengguna Redis itu dan mengosongkan basis datanya: hapus juga baris `WP_REDIS_` dari `wp-config.php` situs web itu. Menghapus situs web juga menghapus aksesnya.
+
+Akun situs web mulai di basis data 0 sampai ia memilih basis datanya sendiri. Di sana ia bisa mendaftar nama kunci dan mengosongkan basis data, meski tidak bisa membaca nilainya: jangan simpan apa pun yang privat di basis data 0, dan beri setiap situs web yang memakai Redis akses sendiri.
+
+### Amankan Redis yang lebih lama {#secure-redis}
+
+Redis yang diinstal oleh versi panel sebelumnya tidak punya kata sandi, dan panel tidak mengubahnya sendiri: situs web yang memakainya tidak akan bisa terhubung lagi. Tab menampilkan **Redis tidak punya kata sandi**, atau **Satu kata sandi untuk semua situs web** jika Anda sendiri yang mengatur `requirepass`, dan [pemeriksaan keamanan](./security-check) memberi peringatan selama dua situs web atau lebih menjalankan kode di server.
+
+1. Pilih **Amankan Redis…** (atau **Beri situs web akses sendiri…**), baca apa yang berubah, lalu pilih **Amankan Redis**.
+2. Panel mempertahankan `requirepass` yang Anda atur, jadi situs web yang memakainya tetap berjalan; jika tidak ada, panel membuat kata sandi bersama yang baru. Panel menulis file pengguna, menambahkan baris `aclfile` dan Unix socket dalam satu blok di akhir `/etc/redis/redis.conf`, menjadikan `requirepass` dan setiap baris `user default` sebagai komentar, lalu memulai ulang Redis. Jika Redis tidak mau berjalan, file lama dikembalikan.
+3. Situs web yang memakai Redis tanpa kata sandi tidak bisa lagi terhubung sampai Anda memberi masing-masing akses sendiri dan menempel baris-barisnya, atau memasukkan kata sandi bersama ke pengaturannya. Sementara itu WordPress dengan plugin Redis Object Cache menampilkan “Error establishing a Redis connection” alih-alih halamannya, kecuali `wp-config.php`-nya berisi `define( 'WP_REDIS_GRACEFUL', true );`: tambahkan baris itu sebelum mengamankan Redis, dan WordPress tetap berjalan tanpa cache, sedikit lebih lambat. Aplikasi lain bisa menampilkan galat.
+
+Jika `redis.conf` mendefinisikan penggunanya sendiri, atau `aclfile` di tempat lain, panel tidak mengubah pengguna Redis dan memberitahukannya di tab.
 
 ### Mencari kunci {#find-keys}
 
@@ -482,7 +543,7 @@ Situs web yang memakai Redis sebagai cache akan membangunnya kembali. Data yang 
 
 Penjelajah ini tidak mengedit nilai atau waktu kedaluwarsa. Gunakan `redis-cli` di server untuk itu.
 
-Jika Redis punya kata sandi (`requirepass` di `/etc/redis/redis.conf`), panel membacanya dari file itu dan masuk dengannya.
+Penjelajah masuk dengan akun milik panel, melalui Unix socket. Pada Redis yang tidak dikelola panel, penjelajah masuk dengan `requirepass` dari `/etc/redis/redis.conf`: melalui Unix socket Redis jika ada, jika tidak lewat TCP setelah memastikan program di port 6379 berjalan sebagai Redis atau root.
 
 ## Menghapus basis data {#delete-a-database}
 
@@ -514,3 +575,5 @@ PostgreSQL berjalan di samping MariaDB atau MySQL, di tab **PostgreSQL** sendiri
 Jika Memcached terinstal (**Perangkat lunak** → **Memcached**), halaman **Basis data** punya tab **Memcached**. Tab ini menampilkan versi, berapa lama Memcached sudah berjalan, **Memori terpakai** beserta batasnya, jumlah **Item**, rasio hit, dan koneksi yang terbuka. Tab ini juga menampilkan apa yang dilaporkan Memcached sendiri: bahwa Memcached hanya mendengarkan di 127.0.0.1 dan UDP nonaktif.
 
 **Mulai ulang** mengosongkan cache. Lihat [Perangkat lunak](./software#memcached) untuk cara Memcached disiapkan.
+
+Memcached tidak punya kata sandi: setiap situs web di server bisa membaca dan mengubah apa yang disimpan situs lain di dalamnya, seperti sesi atau opsi WordPress yang di-cache. [Pemeriksaan keamanan](./security-check) memberi peringatan saat Memcached berjalan dan dua situs web atau lebih menjalankan kode. Untuk beberapa situs web, pakai Redis dengan [akses untuk setiap situs web](#redis-access), dan gunakan Memcached untuk satu situs web saja.

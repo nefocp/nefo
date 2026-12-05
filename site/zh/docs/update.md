@@ -45,9 +45,11 @@ Installed. The panel restarts now; reload the page in a few seconds.
 3. 它下载适合你 CPU 的新程序，并对照列表检查它的 SHA-256 校验和。
 4. 它运行一次新程序，确认它能在这台服务器上工作。
 5. 它一步替换 `/usr/local/bin/nefo`，所以永远不会出现写了一半的程序。
-6. 它重启 `nefo` 服务。如果有任务（例如软件安装）正在运行，面板会先让它完成，最多等 75 秒。
+6. 它重启 `nefo` 服务。其间 systemd 一直占住面板的端口（见 [安全](./security#socket-activation)）。如果有任务（例如软件安装）正在运行，面板会先让它完成，最多等 75 秒。
 
 新版本启动时，会把面板的数据库更新到新格式。它还会按自己的模板更新它管理的配置文件（Web 服务器、PHP-FPM 池）。如果 Web 服务器拒绝新文件，面板会把旧文件放回去。
+
+从 0.25.0 或更早版本更新时，面板还会给 phpMyAdmin 和 Adminer [一个自己的端口](./databases#tools-port)，在 ufw 中为可以访问面板的地址开放它，写入 socket 单元，并在启动几秒后把面板迁移到这些单元上。你不需要做任何事，只有面板不管理的防火墙（firewalld、服务商的云防火墙）除外：请在那里开放新端口。
 
 ## 发布版本如何验证 {#how-releases-are-verified}
 
@@ -101,7 +103,7 @@ systemctl restart nefo
 只有 `sha256sum` 打印出 `OK` 时才继续。在 ARM 服务器上，请使用 `nefo-linux-arm64`。
 
 ::: warning 回到旧版本
-如果新版本已经更改了面板的数据库，旧版本会拒绝启动，并提示“database schema version … is newer than this panel supports”（数据库架构版本……比此面板支持的版本更新）。这时只有更新的版本才能使用这些数据。在重要的更新之前，你可以保留一份数据文件夹的副本：先 `systemctl stop nefo`，再 `cp -a /var/lib/nefo /root/nefo-data-copy`，然后 `systemctl start nefo`。
+如果新版本已经更改了面板的数据库，旧版本会拒绝启动，并提示“database schema version … is newer than this panel supports”（数据库架构版本……比此面板支持的版本更新）。这时只有更新的版本才能使用这些数据。在重要的更新之前，你可以保留一份数据文件夹的副本：先 `systemctl stop nefo.socket nefo-tools.socket nefo`，再 `cp -a /var/lib/nefo /root/nefo-data-copy`，然后 `systemctl start nefo.socket nefo-tools.socket nefo`。
 :::
 
 ## 自动更新 {#automatic-updates}

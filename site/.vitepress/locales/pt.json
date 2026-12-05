@@ -121,7 +121,7 @@
     "metaDesc": "Sites, SSL, bancos de dados, {apps} apps com um clique, backups e uma verificação de segurança para um servidor Linux. Código aberto (AGPLv3), cerca de {ram} de RAM, nada é enviado ao projeto.",
     "ogAlt": "Nefo, um painel de controle gratuito e de código aberto para servidores Linux, com o seu dashboard",
     "releaseBar": {
-      "text": "Saiu o Nefo {version}: o endereço real do visitante atrás do Cloudflare e correções de segurança.",
+      "text": "Saiu o Nefo {version}: phpMyAdmin e Adminer em uma porta própria, um acesso ao Redis por site e correções de segurança.",
       "short": "Saiu o Nefo {version}.",
       "link": "Notas da versão"
     },
@@ -175,8 +175,8 @@
         },
         "security": {
           "label": "Verificação de segurança",
-          "caption": "<b>22 verificações do servidor</b>, cada uma com o que foi encontrado e um link para a correção.",
-          "alt": "A página Verificação de segurança: 22 verificações do servidor, cada uma com o seu resultado e um link para a correção"
+          "caption": "<b>24 verificações do servidor</b>, cada uma com o que foi encontrado e um link para a correção.",
+          "alt": "A página Verificação de segurança: 24 verificações do servidor, cada uma com o seu resultado e um link para a correção"
         },
         "software": {
           "label": "Software",
@@ -235,7 +235,7 @@
         "sec": {
           "kicker": "Segurança",
           "h3": "Uma verificação de segurança do servidor inteiro",
-          "p": "22 verificações rápidas, quando você pedir ou uma vez por dia, cada uma com o que foi encontrado e um link para a correção. Nada fica rodando entre uma verificação e outra.",
+          "p": "24 verificações rápidas, quando você pedir ou uma vez por dia, cada uma com o que foi encontrado e um link para a correção. Nada fica rodando entre uma verificação e outra.",
           "ticks": [
             "SSH, firewall, atualizações pendentes, bancos de dados ou Redis abertos para a internet, portas do Docker que escapam do ufw",
             "Arquivos acessíveis por HTTP, certificados, configurações do PHP",

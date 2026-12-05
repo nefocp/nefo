@@ -44,12 +44,12 @@ Uma chave somente leitura pode ler estas rotas, e só elas. Qualquer outra rota 
 | WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
 | DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
 | Apps e Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
-| Bancos de dados | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis` |
+| Bancos de dados | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Backups | `/api/backups`, `/api/backups/remote-scan` |
 
 Essas respostas escondem os segredos, como as próprias páginas do painel: os tokens e senhas dos alertas, a senha do relay de e-mail, o token da Cloudflare e as credenciais do armazenamento remoto.
 
-São recusados a uma chave somente leitura, entre outros: os logs de tarefas (`/api/jobs`), o log de atividades (`/api/audit`), os logs de serviços, sites, apps, contêineres, daemons e tarefas cron, o log de consultas lentas, os logins SSH, os processos em execução, as tarefas cron e os daemons (os comandos deles), os arquivos do Compose, o gerenciador de arquivos, a configuração do Nginx, os resultados da verificação de malware, as chaves e valores do Redis, os administradores do WordPress, as configurações de deploy pelo Git, as importações, as senhas de bancos de dados e de apps, as exportações de bancos de dados e os downloads de backups.
+São recusados a uma chave somente leitura, entre outros: os logs de tarefas (`/api/jobs`), o log de atividades (`/api/audit`), os logs de serviços, sites, apps, contêineres, daemons e tarefas cron, o log de consultas lentas, os logins SSH, os processos em execução, as tarefas cron e os daemons (os comandos deles), os arquivos do Compose, o gerenciador de arquivos, a configuração do Nginx, os resultados da verificação de malware, as chaves e valores do Redis, as senhas do Redis, os administradores do WordPress, as configurações de deploy pelo Git, as importações, as senhas de bancos de dados e de apps, as exportações de bancos de dados e os downloads de backups.
 
 ## Criar uma chave {#create-a-key}
 

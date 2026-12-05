@@ -45,9 +45,11 @@ If the latest release is older than the version you run, for example because a r
 3. It downloads the new program for your CPU and checks its SHA-256 checksum against the list.
 4. It runs the new program once, to make sure it works on this server.
 5. It replaces `/usr/local/bin/nefo` in one step, so there is never a half-written program.
-6. It restarts the `nefo` service. If a task such as a software installation is running, the panel lets it finish first, for up to 75 seconds.
+6. It restarts the `nefo` service. systemd keeps the panel's ports taken meanwhile (see [Security](./security#socket-activation)). If a task such as a software installation is running, the panel lets it finish first, for up to 75 seconds.
 
 When the new version starts, it updates the panel's database to its new format. It also brings the configuration files it manages (web server, PHP-FPM pools) up to date with its templates. If the web server rejects the new files, the panel puts the old ones back.
+
+An update from 0.25.0 or older also gives phpMyAdmin and Adminer [a port of their own](./databases#tools-port), opens it in ufw for the addresses that may reach the panel, writes the socket units and moves the panel onto them a few seconds after it starts. There is nothing to do, except in a firewall the panel doesn't manage (firewalld, your provider's cloud firewall): open the new port there.
 
 ## How releases are verified
 
@@ -101,7 +103,7 @@ systemctl restart nefo
 Go on only if `sha256sum` prints `OK`. On an ARM server, use `nefo-linux-arm64`.
 
 ::: warning Going back to an older version
-If the newer version already changed the panel's database, an older version refuses to start with "database schema version … is newer than this panel supports". Then only a newer version works with that data. Before an important update, you can keep a copy of the data folder: `systemctl stop nefo`, then `cp -a /var/lib/nefo /root/nefo-data-copy`, then `systemctl start nefo`.
+If the newer version already changed the panel's database, an older version refuses to start with "database schema version … is newer than this panel supports". Then only a newer version works with that data. Before an important update, you can keep a copy of the data folder: `systemctl stop nefo.socket nefo-tools.socket nefo`, then `cp -a /var/lib/nefo /root/nefo-data-copy`, then `systemctl start nefo.socket nefo-tools.socket nefo`.
 :::
 
 ## Automatic updates

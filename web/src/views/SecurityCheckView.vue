@@ -94,7 +94,7 @@ function text(f) {
   const base = `seccheck.c.${f.check}.`
   let key = base + 'text'
   if (f.params?.custom === 'true' && te(base + 'text_custom')) key = base + 'text_custom'
-  if (f.check === 'redis_no_password') key = base + (f.params?.where === 'public' ? 'text_public' : 'text_local')
+  if (f.check === 'redis_no_password') key = base + (f.params?.where === 'public' ? 'text_public' : f.extra?.sites ? 'text_shared' : 'text_local')
   if (f.check === 'php_display_errors' && f.params?.scope !== 'all') key = base + 'text_pools'
   return t(key, params(f))
 }
@@ -147,7 +147,7 @@ usePageMeta(() => ({ sub: report.value ? t('seccheck.last_run', { when: relative
           <div class="svc-meta">
             <span v-if="report"><Icon name="clock" :size="14" />{{ t('seccheck.last_run', { when: relativeTime(report.checked_at, locale) }) }} · {{ tookText }}</span>
             <span v-if="partial.length" class="text-warn" :title="t('seccheck.partial', { list: names(partial) })"><Icon name="alert" :size="14" />{{ t('seccheck.partial_short') }}</span>
-            <span v-else>{{ t('seccheck.never') }}</span>
+            <span v-if="!report">{{ t('seccheck.never') }}</span>
           </div>
         </div>
         <div class="sc-settings">

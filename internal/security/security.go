@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,6 +26,7 @@ import (
 type Manager struct {
 	run       run.Runner
 	panelPort int
+	toolsPort int // the database tools' port (SetToolsPort), 0 for none
 	mu        sync.Mutex
 
 	sshDropIn string   // /etc/ssh/sshd_config.d/00-panel.conf
@@ -56,6 +58,15 @@ func New(r run.Runner, panelPort int) *Manager {
 		chown: (*os.Root).Lchown}
 }
 
+// SetToolsPort tells the manager the database tools' port (phpMyAdmin and
+// Adminer on their own origin). It lets in whoever the panel's port does
+// (SyncToolsRules), and is protected like it.
+func (m *Manager) SetToolsPort(port int) {
+	m.mu.Lock()
+	m.toolsPort = port
+	m.mu.Unlock()
+}
+
 // SetWebPorts tells the manager which ports the websites need, so that
 // turning the firewall on keeps them reachable.
 func (m *Manager) SetWebPorts(fn func() []string) { m.webPorts = fn }
@@ -77,6 +88,10 @@ type Rule struct {
 	Comment   string `json:"comment,omitempty"`
 	V6        bool   `json:"v6"`
 	Protected bool   `json:"protected"`
+	// Tools: a rule for the database tools' port. Those the panel keeps
+	// (comment ToolsComment) follow the panel port's rules and can't be
+	// deleted on their own.
+	Tools bool `json:"tools,omitempty"`
 }
 
 // Firewall is the state of ufw.
@@ -90,6 +105,7 @@ type Firewall struct {
 	Added     []string `json:"added"`
 	SSHPort   int      `json:"ssh_port"`
 	PanelPort int      `json:"panel_port"`
+	ToolsPort int      `json:"tools_port,omitempty"`
 	// WebPorts are the ports turning the firewall on also opens, for the
 	// websites ("80/tcp", "443/tcp"…); empty without a web server.
 	WebPorts []string `json:"web_ports"`
@@ -120,7 +136,7 @@ func clientAddr(s string) netip.Addr {
 }
 
 func (m *Manager) firewall(ctx context.Context, client netip.Addr) Firewall {
-	fw := Firewall{Rules: []Rule{}, Added: []string{}, SSHPort: m.sshPort(ctx), PanelPort: m.panelPort, WebPorts: m.neededWebPorts()}
+	fw := Firewall{Rules: []Rule{}, Added: []string{}, SSHPort: m.sshPort(ctx), PanelPort: m.panelPort, ToolsPort: m.toolsPort, WebPorts: m.neededWebPorts()}
 	out, err := m.run.Output(ctx, "ufw", "status", "numbered")
 	if err != nil {
 		return fw
@@ -130,6 +146,15 @@ func (m *Manager) firewall(ctx context.Context, client netip.Addr) Firewall {
 	if !fw.Active {
 		fw.Added = m.addedRules(ctx)
 	}
+	fw.Rules = append(fw.Rules, parseRules(out)...)
+	protect(fw.Rules, fw.SSHPort, m.panelPort, client)
+	markTools(fw.Rules, m.toolsPort, client)
+	return fw
+}
+
+// parseRules reads the rules from "ufw status numbered".
+func parseRules(out string) []Rule {
+	var rules []Rule
 	for _, line := range strings.Split(out, "\n") {
 		mm := ruleRe.FindStringSubmatch(strings.TrimSpace(line))
 		if mm == nil {
@@ -139,10 +164,9 @@ func (m *Manager) firewall(ctx context.Context, client netip.Addr) Firewall {
 		r := Rule{Number: n, To: strings.TrimSpace(mm[2]), Action: mm[3], From: strings.TrimSpace(mm[4]), Comment: mm[5]}
 		// ufw writes "(v6)" after "Anywhere", but not after an IPv6 address.
 		r.V6 = strings.Contains(r.To, "(v6)") || strings.Contains(r.From, "(v6)") || strings.Contains(r.From, ":")
-		fw.Rules = append(fw.Rules, r)
+		rules = append(rules, r)
 	}
-	protect(fw.Rules, fw.SSHPort, m.panelPort, client)
-	return fw
+	return rules
 }
 
 // addedRules reads the rules ufw keeps while it is off: "ufw show added"
@@ -182,6 +206,141 @@ func protect(rules []Rule, sshPort, panelPort int, client netip.Addr) {
 			}
 		}
 	}
+}
+
+// markTools marks the rules for the database tools' port. The ones the
+// panel keeps (ToolsComment) follow the panel port's rules (SyncToolsRules)
+// and are always protected; any other rule for that port that lets TCP in
+// is protected like the panel port's (protect).
+func markTools(rules []Rule, toolsPort int, client netip.Addr) {
+	if toolsPort == 0 {
+		return
+	}
+	for i := range rules {
+		r := &rules[i]
+		if portOf(r.To) != toolsPort {
+			continue
+		}
+		r.Tools = true
+		r.Protected = letsIn(*r)
+		if !r.Protected || r.Comment == ToolsComment || !client.IsValid() {
+			continue
+		}
+		for j, o := range rules {
+			if j != i && letsIn(o) && portIn(o.To, toolsPort) && covers(o, client) {
+				r.Protected = false
+				break
+			}
+		}
+	}
+}
+
+// ToolsComment is the comment of the ufw rules the panel keeps for the
+// database tools' port.
+const ToolsComment = "Nefo DB tools"
+
+// SyncToolsRules makes the database tools' port reachable from exactly the
+// addresses the panel's port is: for each ALLOW or LIMIT rule of the
+// panel's port (as "PORT" or "PORT/tcp"), a rule for the tools port from
+// the same address, with the comment ToolsComment; such rules that no
+// longer match one of the panel port's, or are for an older tools port,
+// go. The administrator's own rules for the tools port stay. It does
+// nothing while ufw is off or missing, and reports how many rules it added
+// and removed.
+func (m *Manager) SyncToolsRules(ctx context.Context) (added, removed int, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.syncTools(ctx)
+}
+
+// ruleKey is what SyncToolsRules compares: the action, the source (any,
+// for IPv4 or IPv6, or an address or network).
+type ruleKey struct {
+	action, from string
+	v6           bool
+}
+
+func keyOf(r Rule) ruleKey {
+	from := trimV6(r.From)
+	if strings.EqualFold(from, "Anywhere") {
+		return ruleKey{r.Action, "any", r.V6}
+	}
+	return ruleKey{r.Action, from, r.V6}
+}
+
+// exactPort reports whether a rule's destination is TCP port p alone.
+func exactPort(to string, p int) bool {
+	n, proto, _ := strings.Cut(trimV6(to), "/")
+	return n == strconv.Itoa(p) && (proto == "" || proto == "tcp")
+}
+
+func (m *Manager) syncTools(ctx context.Context) (added, removed int, err error) {
+	if m.toolsPort == 0 || m.toolsPort == m.panelPort {
+		return 0, 0, nil
+	}
+	out, err := m.run.Output(ctx, "ufw", "status", "numbered")
+	if err != nil || !strings.Contains(out, "Status: active") {
+		return 0, 0, nil
+	}
+	rules := parseRules(out)
+	want := map[ruleKey]bool{}
+	for _, r := range rules {
+		if letsIn(r) && exactPort(r.To, m.panelPort) {
+			want[keyOf(r)] = true
+		}
+	}
+	have := map[ruleKey]bool{}
+	var stale []int
+	for _, r := range rules {
+		switch {
+		case r.Comment == ToolsComment && exactPort(r.To, m.toolsPort) && letsIn(r) && want[keyOf(r)] && !have[keyOf(r)]:
+			have[keyOf(r)] = true
+		case r.Comment == ToolsComment:
+			stale = append(stale, r.Number)
+		case letsIn(r) && exactPort(r.To, m.toolsPort):
+			have[keyOf(r)] = true // the administrator's own
+		}
+	}
+	// The highest number first: the others keep theirs.
+	sort.Sort(sort.Reverse(sort.IntSlice(stale)))
+	for _, n := range stale {
+		if _, err := m.run.Output(ctx, "ufw", "--force", "delete", strconv.Itoa(n)); err != nil {
+			return added, removed, err
+		}
+		removed++
+	}
+	var missing []ruleKey
+	for k := range want {
+		if !have[k] {
+			missing = append(missing, k)
+		}
+	}
+	sort.Slice(missing, func(i, j int) bool {
+		a, b := missing[i], missing[j]
+		if a.from != b.from {
+			return a.from < b.from
+		}
+		if a.action != b.action {
+			return a.action < b.action
+		}
+		return !a.v6 && b.v6
+	})
+	done := map[ruleKey]bool{}
+	for _, k := range missing {
+		// "from any" adds the IPv4 and the IPv6 rule at once (ufw skips
+		// the one that exists).
+		if k.from == "any" && done[ruleKey{k.action, "any", !k.v6}] {
+			continue
+		}
+		done[k] = true
+		_, err := m.run.Output(ctx, "ufw", strings.ToLower(k.action), "from", k.from, "to", "any",
+			"port", strconv.Itoa(m.toolsPort), "proto", "tcp", "comment", ToolsComment)
+		if err != nil {
+			return added, removed, err
+		}
+		added++
+	}
+	return added, removed, nil
 }
 
 // letsIn reports whether a rule lets TCP connections in (ALLOW, or LIMIT,
@@ -291,6 +450,9 @@ func (m *Manager) AddRule(ctx context.Context, r NewRule) error {
 	if r.Action == "deny" && (portOf(r.Port) == m.sshPort(ctx) || portOf(r.Port) == m.panelPort) && r.From == "" {
 		return usererr.New("rule_locks_out", r.Port)
 	}
+	if r.Action == "deny" && m.isToolsPort(portOf(r.Port)) && r.From == "" {
+		return usererr.New("rule_tools_port", r.Port)
+	}
 	from := "any"
 	if r.From != "" {
 		if _, err := netip.ParsePrefix(r.From); err != nil {
@@ -319,16 +481,21 @@ func (m *Manager) AddRule(ctx context.Context, r NewRule) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	_, err := m.run.Output(ctx, "ufw", args...)
-	return err
+	if _, err := m.run.Output(ctx, "ufw", args...); err != nil {
+		return err
+	}
+	m.syncTools(ctx) // best effort: it runs again at the next start
+	return nil
 }
+
+func (m *Manager) isToolsPort(p int) bool { return m.toolsPort != 0 && p == m.toolsPort }
 
 // DeleteAllow deletes the rule "allow from <from> to any port <port> proto
 // <proto>" by what it says rather than by number, which also works while
 // ufw is off (ufw numbers its rules only while it is on). It never deletes
 // a rule for SSH's or the panel's port.
 func (m *Manager) DeleteAllow(ctx context.Context, port int, proto, from string) error {
-	if port == m.sshPort(ctx) || port == m.panelPort {
+	if port == m.sshPort(ctx) || port == m.panelPort || m.isToolsPort(port) {
 		return usererr.New("rule_protected", strconv.Itoa(port))
 	}
 	if port < 1 || port > 65535 || (proto != "tcp" && proto != "udp") {
@@ -370,11 +537,17 @@ func (m *Manager) deleteRule(ctx context.Context, n int, to, from string, client
 		if r.To != to || r.From != from {
 			return usererr.New("rule_changed")
 		}
+		if r.Protected && r.Tools {
+			return usererr.New("rule_tools_port", strconv.Itoa(m.toolsPort))
+		}
 		if r.Protected {
 			return usererr.New("rule_protected", r.To)
 		}
-		_, err := m.run.Output(ctx, "ufw", "--force", "delete", strconv.Itoa(n))
-		return err
+		if _, err := m.run.Output(ctx, "ufw", "--force", "delete", strconv.Itoa(n)); err != nil {
+			return err
+		}
+		m.syncTools(ctx) // best effort: it runs again at the next start
+		return nil
 	}
 	return usererr.New("rule_changed")
 }
@@ -418,7 +591,11 @@ func (m *Manager) EnableFirewall(ctx context.Context) error {
 			return err
 		}
 	}
-	_, err := m.run.Output(ctx, "ufw", "--force", "enable")
+	if _, err := m.run.Output(ctx, "ufw", "--force", "enable"); err != nil {
+		return err
+	}
+	// The database tools' port: from the addresses the panel's port allows.
+	_, _, err := m.syncTools(ctx)
 	return err
 }
 
@@ -775,7 +952,7 @@ func (m *Manager) SetSSH(ctx context.Context, s SSH) error {
 	if !slices.Contains([]string{"yes", "prohibit-password", "no"}, s.PermitRootLogin) {
 		return usererr.New("invalid_ssh_settings")
 	}
-	if s.Port < 1 || s.Port > 65535 || s.Port == m.panelPort || s.Port == 80 || s.Port == 443 {
+	if s.Port < 1 || s.Port > 65535 || s.Port == m.panelPort || m.isToolsPort(s.Port) || s.Port == 80 || s.Port == 443 {
 		return usererr.New("invalid_port", strconv.Itoa(s.Port))
 	}
 	// Locked from the check on, so that removing an SSH key meanwhile
@@ -985,10 +1162,19 @@ port = %d
 
 [panel]
 enabled = true
-port = %d
+port = %s
 filter = panel
 maxretry = 10
-`, sshPort, m.panelPort)
+`, sshPort, m.jailPorts())
+}
+
+// jailPorts are the ports the panel's jail bans an address from: the
+// panel's, and the database tools'.
+func (m *Manager) jailPorts() string {
+	if m.toolsPort == 0 {
+		return strconv.Itoa(m.panelPort)
+	}
+	return strconv.Itoa(m.panelPort) + "," + strconv.Itoa(m.toolsPort)
 }
 
 // writeFail2ban writes the panel's fail2ban filter and jails for SSH on

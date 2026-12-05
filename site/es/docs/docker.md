@@ -15,6 +15,10 @@ Ve a **Software** → **Docker** y selecciona **Instalar**. El panel instala `do
 
 Si más adelante falta el plugin Compose, el panel lo instala la primera vez que inicias un proyecto de Compose.
 
+Debian 12 no trae Compose v2. Allí el panel toma el plugin Compose, y solo ese paquete, del repositorio de Docker (`download.docker.com`). Comprueba la clave de firma del repositorio con la que lleva Nefo y fija apt para que Docker en sí (`docker.io`) siga viniendo de Debian, con las actualizaciones de seguridad de Debian. El plugin se actualiza con tus demás paquetes. Al desinstalar Docker también se quita el repositorio. La pestaña **Compose** muestra la versión del plugin y de dónde viene.
+
+En Debian 13, el comando `docker` viene en un paquete propio, `docker-cli`, y Compose v2 es el paquete `docker-compose` de Debian. El panel instala los dos junto con Docker, desde Debian.
+
 Para desinstalar Docker, consulta [Software](./software#when-an-uninstall-is-refused). Se rechaza mientras existan contenedores, proyectos de Compose o aplicaciones Docker.
 
 ## ¿Por qué los puertos se quedan en 127.0.0.1? {#why-ports-stay-on-127-0-0-1}
@@ -154,7 +158,7 @@ Un sitio web puede reenviar a sus visitantes al puerto de un contenedor en `127.
 6. Deja vacío **Comando de inicio (opcional)**: Docker ejecuta la aplicación.
 7. Selecciona **Crear sitio web**.
 
-El puerto debe estar entre 1024 y 65535, y no ser el puerto del panel, 3306 (MariaDB), 6379 (Redis) ni 7809 (el receptor de webhooks de Git). Dos sitios web de aplicaciones no pueden usar el mismo puerto.
+El puerto debe estar entre 1024 y 65535, y no ser el puerto del panel, 3306 (MariaDB), 6379 (Redis) ni 7809 (donde Nefo 0.25 y anteriores recibían los webhooks de Git). Dos sitios web de aplicaciones no pueden usar el mismo puerto.
 
 Después obtén un certificado para el sitio: consulta [Certificados SSL](./ssl). Consulta [Sitios web](./websites) para los demás ajustes del sitio.
 

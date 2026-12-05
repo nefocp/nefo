@@ -42,11 +42,13 @@ The end of the output looks like this:
 ==> Verifying checksum
 ==> Creating the configuration and the admin account
 ==> Installing the systemd service
-==> Opening port 28443/tcp in ufw
+==> Opening ports 28443/tcp and 28444/tcp in ufw
+==> Starting the panel
 
 Nefo is ready.
 
   URL:      https://203.0.113.10:28443/k3x9p2qa7m1z/
+  DB tools: port 28444 (phpMyAdmin and Adminer open on it)
   Username: admin
   Password: ••••••••••••••••••••
 
@@ -54,7 +56,7 @@ Save this password now: it is stored only as a hash and cannot be shown again.
 After signing in, change it and turn on two-factor authentication.
 The certificate is self-signed, so your browser will warn you the first time.
 
-If your provider has a cloud firewall (security group), allow TCP port 28443 there too.
+If your provider has a cloud firewall (security group), allow TCP ports 28443 (the panel) and 28444 (phpMyAdmin, Adminer) there too.
 Manage the service with: systemctl status|restart nefo   Logs: journalctl -u nefo
 ```
 
@@ -73,9 +75,9 @@ The address uses the first IP address of the server. If your provider gives the 
 3. **Checks the signature** of the checksum list with the project's Ed25519 key, which is built into the installer. A release without a valid signature is refused: "Do not install this file." An installer from a development build has no key, and says that the signature is not checked.
 4. **Checks the SHA-256 checksum** of the download. A mismatch stops the installation.
 5. **Installs** the program as `/usr/local/bin/nefo`, and creates `/etc/nefo` and `/var/lib/nefo`, readable by root only.
-6. **Creates the configuration** in `/etc/nefo/config.json`: a random port from 20000 to 49999, a random 12-character secret path, and HTTPS turned on. It also creates the account `admin` with a random 20-character password.
-7. **Installs the systemd service** `nefo`, starts it, and enables it at boot.
-8. **Opens the panel's port** in ufw if ufw is active, or in firewalld if that is running. If neither is active, it changes no firewall.
+6. **Creates the configuration** in `/etc/nefo/config.json`: a random port from 20000 to 49999, the next port for phpMyAdmin and Adminer, a random 12-character secret path, and HTTPS turned on. It also creates the account `admin` with a random 20-character password.
+7. **Installs the systemd service** `nefo` and its socket units `nefo.socket` and `nefo-tools.socket`, which keep the panel's ports taken while it restarts, starts them, and enables them at boot.
+8. **Opens the panel's port and the database tools' port** in ufw if ufw is active, or in firewalld if that is running. If neither is active, it changes no firewall.
 
 Unless you give it [setup options](#set-the-server-up-in-the-same-run), the installer installs nothing else: no web server, PHP or database. The panel offers to set those up when you first sign in (see [First steps](./first-steps#set-up-the-server)).
 
@@ -97,7 +99,7 @@ If you type `http://` instead of `https://`, the panel answers with an error ins
 
 ## Open the port in your cloud firewall
 
-If your provider has a firewall outside the server (a security group or cloud firewall), allow the panel's TCP port there. The installer can't do this for you. Later, when you host websites, also allow TCP ports 80 and 443. See [Requirements](./requirements#firewalls).
+If your provider has a firewall outside the server (a security group or cloud firewall), allow the panel's TCP port there, and the database tools' port if you use phpMyAdmin or Adminer. The installer can't do this for you. Later, when you host websites, also allow TCP ports 80 and 443. See [Requirements](./requirements#firewalls).
 
 ## Environment variables
 

@@ -50,7 +50,7 @@ Cada servidor tem uma única conta do painel, `admin`. O Nefo não tem logins se
 - Instale e desinstale cada componente (servidor web, versões do PHP e o ionCube Loader, MariaDB ou MySQL, PostgreSQL, Redis, Node.js, Python, Java, Docker e mais). O Nefo se recusa a remover um componente que sites, bancos de dados ou contêineres ainda usam. Veja [Software](./software).
 - Rode contêineres Docker e projetos Compose. O Nefo verifica os arquivos Compose em busca de configurações inseguras, como contêineres privilegiados ou portas abertas para a internet. Veja [Docker](./docker).
 - Controle o firewall (ufw), o fail2ban, as configurações de SSH, um firewall de aplicação web por site e um verificador de malware. Veja [Segurança](./security).
-- Rode a verificação de segurança: 22 verificações rápidas do servidor, cada uma com um link para a correção, quando você pedir ou todo dia. Veja [Verificação de segurança](./security-check).
+- Rode a verificação de segurança: 24 verificações rápidas do servidor, cada uma com um link para a correção, quando você pedir ou todo dia. Veja [Verificação de segurança](./security-check).
 - Use um terminal no navegador e gerencie serviços, processos, programas em segundo plano e tarefas cron. Veja [Ferramentas do sistema](./system).
 - Acompanhe se cada site responde, com o uptime e os tempos de resposta. Veja [Monitoramento](./websites#monitoring).
 - Deixe os sites enviarem e-mail por um relay SMTP, e receba alertas por Telegram, e-mail, Discord, Slack ou um webhook, inclusive quando alguém faz login. Veja [E-mail e alertas](./mail-alerts).

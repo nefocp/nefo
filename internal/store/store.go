@@ -347,6 +347,19 @@ var migrations = []string{
 	// server takes their address from CF-Connecting-IP, trusted only from
 	// Cloudflare's addresses (see hosting/realip.go). Off for every site.
 	`ALTER TABLE site_protect ADD COLUMN cf_real_ip INTEGER NOT NULL DEFAULT 0;`,
+	// 29: each website's own Redis account
+	// (see redis.go and software/redissecure.go): an ACL user limited to
+	// the keys that start with prefix, in its own database db (1 to 15).
+	// The panel's own Redis secrets are settings (redis_*).
+	`CREATE TABLE IF NOT EXISTS redis_users (
+		id         INTEGER PRIMARY KEY,
+		site_id    INTEGER NOT NULL UNIQUE REFERENCES sites(id) ON DELETE CASCADE,
+		username   TEXT    NOT NULL UNIQUE,
+		password   TEXT    NOT NULL,
+		prefix     TEXT    NOT NULL,
+		db         INTEGER NOT NULL UNIQUE,
+		created_at INTEGER NOT NULL
+	);`,
 }
 
 // Open opens (and creates or upgrades) the database in dataDir.

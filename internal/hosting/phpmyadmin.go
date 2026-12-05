@@ -25,11 +25,12 @@ import (
 
 // phpMyAdmin is the second database web UI, next to Adminer and built the
 // same way: the pinned official release, run by the distribution's PHP
-// behind an internal server of the web server that only listens on
-// 127.0.0.1 and answers only requests carrying a secret token, which the
-// panel adds when it forwards /<entrance>/phpmyadmin/ after its own
-// sign-in. It works with MariaDB and MySQL alike (cookie login, as the
-// database's own user, on this server only). Adminer's files are separate.
+// behind an internal server of the web server that is reachable from this
+// server only, where no website's user can listen instead (see dbtools.go),
+// and answers only requests carrying a secret token, which the panel adds
+// when it forwards /<entrance>/phpmyadmin/ after its own sign-in. It works
+// with MariaDB and MySQL alike (cookie login, as the database's own user, on
+// this server only). Adminer's files are separate.
 const (
 	PhpMyAdminVersion = "5.2.3"
 	// phpMyAdminURL is the release of 2025-10-08 listed on
@@ -45,7 +46,7 @@ const (
 	// phpMyAdminVar holds its temporary files (TempDir: the template
 	// cache, uploads being imported), writable by PHP only.
 	phpMyAdminVar      = "/var/lib/nefo-phpmyadmin"
-	phpMyAdminPortKey  = "phpmyadmin_port"
+	phpMyAdminPortKey  = "phpmyadmin_port" // its port under OpenLiteSpeed only (dbtools.go)
 	phpMyAdminTokenKey = "phpmyadmin_token"
 	// phpMyAdminSecretKey is the setting with the cookie encryption key
 	// (blowfish_secret), so config.inc.php can be written again.
@@ -54,45 +55,38 @@ const (
 	PhpMyAdminTokenHeader = "X-Panel-Phpmyadmin"
 )
 
-func (m *Manager) phpMyAdminConf() string {
-	return filepath.Join(m.web().sitesDir(), "_phpmyadmin.conf")
-}
+func (m *Manager) phpMyAdminConf() string { return m.dbToolConf(phpMyAdminTool) }
 
 // PhpMyAdminInstalled reports whether phpMyAdmin is installed.
 func (m *Manager) PhpMyAdminInstalled() bool {
 	return fileExists(filepath.Join(phpMyAdminDir, "index.php")) && fileExists(m.phpMyAdminConf())
 }
 
-// PhpMyAdminTarget returns the internal address phpMyAdmin listens on and
-// the token to send with each request, or empty strings if it is not
-// installed.
+// PhpMyAdminTarget returns the internal address phpMyAdmin listens on, for
+// DialDBTool, and the token to send with each request, or empty strings if
+// it is not installed.
 func (m *Manager) PhpMyAdminTarget(ctx context.Context) (addr, token string) {
-	if !m.PhpMyAdminInstalled() {
-		return "", ""
-	}
-	p, _ := m.store.Setting(ctx, phpMyAdminPortKey)
-	t, _ := m.store.Setting(ctx, phpMyAdminTokenKey)
-	if p == "" || t == "" {
-		return "", ""
-	}
-	return "127.0.0.1:" + p, t
+	return m.dbToolTarget(ctx, phpMyAdminTool, m.PhpMyAdminInstalled())
 }
 
 // phpMyAdminConfBytes renders phpMyAdmin's internal server, or nil before
 // it is set up. It runs on the PHP version Adminer would use.
 func (m *Manager) phpMyAdminConfBytes(ctx context.Context) ([]byte, error) {
-	port, _ := m.store.Setting(ctx, phpMyAdminPortKey)
 	token, _ := m.store.Setting(ctx, phpMyAdminTokenKey)
-	if port == "" || token == "" {
+	if token == "" {
 		return nil, nil
+	}
+	addr := m.dbToolAddr(ctx, phpMyAdminTool)
+	if addr == "" {
+		return nil, errors.New("phpMyAdmin has no internal address yet")
 	}
 	php := m.adminerPHP(ctx)
 	if php == "" {
 		return nil, errors.New("PHP is not installed")
 	}
-	conf := m.web().phpMyAdminConf(port, token, php)
+	conf := m.web().phpMyAdminConf(addr, token, php)
 	if conf == nil {
-		return nil, fmt.Errorf("refusing to render phpMyAdmin's server for port %q", port)
+		return nil, fmt.Errorf("refusing to render phpMyAdmin's server for %q", addr)
 	}
 	return conf, nil
 }
@@ -356,10 +350,8 @@ func (m *Manager) InstallPhpMyAdmin(ctx context.Context, lg Logger) error {
 		return err
 	}
 
-	if p, _ := m.store.Setting(ctx, phpMyAdminPortKey); p == "" {
-		if err := m.store.SetSetting(ctx, phpMyAdminPortKey, strconv.Itoa(freePort())); err != nil {
-			return err
-		}
+	if err := m.prepareDBTool(ctx, phpMyAdminTool); err != nil {
+		return err
 	}
 	if t, _ := m.store.Setting(ctx, phpMyAdminTokenKey); t == "" {
 		if err := m.store.SetSetting(ctx, phpMyAdminTokenKey, hex.EncodeToString(secure.Bytes(24))); err != nil {
@@ -373,7 +365,11 @@ func (m *Manager) InstallPhpMyAdmin(ctx context.Context, lg Logger) error {
 	if err := writeFile(m.phpMyAdminConf(), sconf, 0o600); err != nil {
 		return err
 	}
-	if err := m.reloadWeb(ctx); err != nil {
+	err = m.reloadWeb(ctx)
+	if err == nil {
+		err = m.checkDBTool(ctx, phpMyAdminTool)
+	}
+	if err != nil {
 		removeIfExists(m.phpMyAdminConf())
 		m.reloadWeb(context.WithoutCancel(ctx))
 		return err
@@ -430,17 +426,19 @@ func (m *Manager) removePhpMyAdmin(ctx context.Context) error {
 // phpmyadmin/<file> (the entrance is one segment of a-z and 0-9), so
 // phpMyAdmin sees the address the browser uses. Only its three entry
 // points run as PHP, and only its scripts, styles and images are served
-// as files; everything else is 404. The token is a secret: the files are
-// readable by root only.
+// as files; everything else is 404. With the token, /.nefo-check answers
+// 410 (see checkDBTool). The token is a secret: the files are readable by
+// root only.
 
 // phpMyAdminConf is the internal Nginx server for phpMyAdmin.
-func (n nginxServer) phpMyAdminConf(port, token, php string) []byte {
-	if !adminerTokenRe.MatchString(token) || !adminerPortRe.MatchString(port) || validate.PHPVersion(php) != nil {
+func (n nginxServer) phpMyAdminConf(addr, token, php string) []byte {
+	sock, ok := nginxDBToolListen(addr)
+	if !ok || !adminerTokenRe.MatchString(token) || validate.PHPVersion(php) != nil {
 		return nil
 	}
 	return []byte(fmt.Sprintf(`# Managed by %[1]s. phpMyAdmin, reachable only through the panel.
 server {
-    listen 127.0.0.1:%[2]s;
+    listen unix:%[2]s;
     server_name _;
     access_log off;
     server_tokens off;
@@ -451,6 +449,10 @@ server {
         return 404;
     }
     rewrite ^(/[a-z0-9]+/phpmyadmin/)$ $1index.php last;
+
+    location = /.nefo-check {
+        return 410;
+    }
 
     location ~ ^/[a-z0-9]+/phpmyadmin/(?<pma_script>index\.php|url\.php|js/messages\.php)$ {
         include fastcgi_params;
@@ -471,12 +473,13 @@ memory_limit=256M";
         return 404;
     }
 }
-`, version.AppName, port, token, phpMyAdminDir, php))
+`, version.AppName, sock, token, phpMyAdminDir, php))
 }
 
 var apachePhpMyAdminTmpl = mustApacheTemplate("apache-phpmyadmin", `# Managed by {{app}}. phpMyAdmin, reachable only through the panel.
-Listen 127.0.0.1:{{.Port}}
-<VirtualHost 127.0.0.1:{{.Port}}>
+# Its own loopback address on port 80, which Apache listens on anyway: no
+# port of its own that could fail to open and stop Apache.
+<VirtualHost {{.Addr}}>
     ServerName phpmyadmin.invalid
     DocumentRoot {{.Dir}}
     ProxyTimeout 600
@@ -487,6 +490,7 @@ Listen 127.0.0.1:{{.Port}}
     RewriteRule ^ - [R=404,L]
     RewriteCond expr "%{HTTP:Content-Length} -gt 268435456"
     RewriteRule ^ - [R=413,L]
+    RewriteRule ^/\.nefo-check$ - [G]
     RewriteRule \.\. - [R=404,L]
     RewriteRule ^/[a-z0-9]+/phpmyadmin/$ {{.Dir}}/index.php [L]
     RewriteRule ^/[a-z0-9]+/phpmyadmin/(index\.php|url\.php|js/messages\.php)$ {{.Dir}}/$1 [L]
@@ -505,11 +509,11 @@ Listen 127.0.0.1:{{.Port}}
 </VirtualHost>
 `)
 
-func (a apacheServer) phpMyAdminConf(port, token, php string) []byte {
-	if !adminerTokenRe.MatchString(token) || !adminerPortRe.MatchString(port) || validate.PHPVersion(php) != nil {
+func (a apacheServer) phpMyAdminConf(addr, token, php string) []byte {
+	if !apacheDBToolAddr(addr) || !adminerTokenRe.MatchString(token) || validate.PHPVersion(php) != nil {
 		return nil
 	}
-	out, err := render(apachePhpMyAdminTmpl, struct{ Port, Token, Dir, PHP string }{port, token, phpMyAdminDir, php})
+	out, err := render(apachePhpMyAdminTmpl, struct{ Addr, Token, Dir, PHP string }{addr, token, phpMyAdminDir, php})
 	if err != nil {
 		return nil
 	}
@@ -518,7 +522,7 @@ func (a apacheServer) phpMyAdminConf(port, token, php string) []byte {
 
 var olsPhpMyAdminTmpl = mustOLSTemplate("ols-phpmyadmin", `# Managed by {{app}}. phpMyAdmin, reachable only through the panel.
 listener panel_phpmyadmin {
-  address                 127.0.0.1:{{.Port}}
+  address                 {{.Addr}}
   secure                  0
   map                     _phpmyadmin *
 }
@@ -558,6 +562,7 @@ RewriteCond %{HTTP:X-Panel-Phpmyadmin} !={{.Token}}
 RewriteRule ^ - [R=404,L]
 RewriteCond %{HTTP:Content-Length} -gt268435456
 RewriteRule ^ - [R=413,L]
+RewriteRule ^/?\.nefo-check$ - [G]
 RewriteRule \.\. - [R=404,L]
 RewriteRule ^/?[a-z0-9]+/phpmyadmin/$ /index.php [L]
 RewriteRule ^/?[a-z0-9]+/phpmyadmin/(index\.php|url\.php|js/messages\.php)$ /$1 [L]
@@ -568,11 +573,11 @@ END_rules
 }
 `)
 
-func (o olsServer) phpMyAdminConf(port, token, php string) []byte {
-	if !adminerTokenRe.MatchString(token) || !adminerPortRe.MatchString(port) || validate.PHPVersion(php) != nil {
+func (o olsServer) phpMyAdminConf(addr, token, php string) []byte {
+	if !olsDBToolAddr(addr) || !adminerTokenRe.MatchString(token) || validate.PHPVersion(php) != nil {
 		return nil
 	}
-	out, err := render(olsPhpMyAdminTmpl, struct{ Port, Token, Dir, PHP string }{port, token, phpMyAdminDir, php})
+	out, err := render(olsPhpMyAdminTmpl, struct{ Addr, Token, Dir, PHP string }{addr, token, phpMyAdminDir, php})
 	if err != nil {
 		return nil
 	}

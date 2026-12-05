@@ -176,6 +176,7 @@
     "invalid_ip": "{detail} 不是 IP 地址或地址范围。",
     "invalid_comment": "备注最多 60 个字符，且不能包含引号。",
     "rule_locks_out": "对所有人拒绝端口 {detail}，会让你无法再访问 SSH 或面板。",
+    "rule_tools_port": "端口 {detail} 是 phpMyAdmin 和 Adminer 打开的端口。它的规则跟随面板端口的规则：请改为修改面板端口的规则。",
     "rule_changed": "规则在此期间已发生变化。请重新加载页面后重试。",
     "rule_protected": "{detail} 的规则是你从当前地址访问 SSH 或面板的最后一条途径，因此不能在这里删除。请先为你的地址添加一条规则。",
     "invalid_ssh_settings": "这些 SSH 设置无效。",
@@ -368,6 +369,15 @@
     "redis_invalid_cursor": "扫描位置无效。请重新开始搜索。",
     "redis_key_not_found": "此键已不存在。",
     "redis_flush_confirm": "请输入数据库编号以确认。",
+    "redis_untrusted": "面板没有发送 Redis 的密码：它无法确认连接的另一端是 Redis（{detail}）。",
+    "redis_panel_auth_failed": "Redis 拒绝了面板自己的账户（{detail}）。请在“服务”页面重启 Redis：它会读取面板写入的用户。",
+    "redis_not_secured": "面板尚未管理 Redis 的用户：请先在 Redis 标签页中保护 Redis。",
+    "redis_too_old": "Redis {detail} 没有用户功能：从 Redis 6 起网站才能拥有自己的访问权限。",
+    "redis_acl_custom": "Redis 有手动设置的用户（{detail}）：面板不会改动它们。",
+    "redis_name_reserved": "{detail} 不能用作 Redis 用户名。",
+    "redis_access_exists": "{detail} 已经有自己的 Redis 访问权限。",
+    "redis_no_free_db": "没有空闲的 Redis 数据库：最多 {detail} 个网站可以拥有自己的访问权限，而且存有键的数据库不会分配给网站。",
+    "redis_access_not_found": "此 Redis 访问权限已不存在。",
     "invalid_project": "{detail} 不是有效的项目名称。请使用小写字母、数字和连字符，最多 40 个字符。",
     "project_exists": "名为 {detail} 的项目已存在。",
     "compose_empty": "compose.yaml 为空。",
@@ -520,6 +530,7 @@
     "openlitespeed_config_invalid": "OpenLiteSpeed 拒绝了该配置，因此未做任何更改：\n{detail}",
     "reboot_confirm_mismatch": "输入的名称不是这台服务器的名称。",
     "panel_not_service": "面板没有作为 systemd 服务运行，因此无法自行重启。",
+    "dbtools_port_closed": "无法打开 phpMyAdmin 和 Adminer：面板无法在它们的端口 {detail} 上监听。可能有其他程序正在使用该端口（参见 journalctl -u nefo）。",
     "import_path_invalid": "{detail} 不是完整路径：路径必须以 / 开头。",
     "import_path_denied": "Nefo 不会从系统文件夹（/etc、/proc、/dev…）或它自己的数据中读取压缩包：{detail}",
     "import_not_file": "{detail} 不是普通文件。",
@@ -840,6 +851,9 @@
     "process_killed": "停止了进程",
     "redis_flushed": "清空了 Redis 数据库",
     "redis_key_deleted": "删除了 Redis 键",
+    "redis_secured": "保护了 Redis",
+    "redis_access_created": "为网站创建了自己的 Redis 访问权限",
+    "redis_access_removed": "移除了网站的 Redis 访问权限",
     "sftp_changed": "更改了 SFTP 账户",
     "sftp_disabled": "关闭了 SFTP 账户",
     "site_expired_suspended": "暂停了已到期的网站",
@@ -859,6 +873,7 @@
     "db_upgraded": "升级了 MariaDB",
     "db_switched": "在 MariaDB 和 MySQL 之间进行了切换",
     "db_dump_deleted": "删除了数据库服务器升级或切换时保留的转储",
+    "db_definers_fixed": "修改了存储程序和视图的运行账户",
     "pg_dump_deleted": "删除了 PostgreSQL 升级时保留的转储",
     "import_analysed": "分析了要导入的网站",
     "import_stopped": "停止了网站导入",
@@ -1006,6 +1021,7 @@
     "system_cleanup": "正在清理磁盘空间",
     "install_software": "正在安装 {target}",
     "remove_software": "正在移除 {target}",
+    "redis_secure": "正在保护 Redis",
     "update_software": "正在更新 {target}",
     "docker_run": "正在启动容器 {target}",
     "malware_scan": "{target} 的恶意软件扫描",
@@ -1047,6 +1063,7 @@
     "remove_web": "正在移除 Web 服务器",
     "import_analyse": "正在读取 {target}",
     "import_run": "正在导入 {target}",
+    "fix_db_definers": "正在修改存储程序的运行账户",
     "site_delete": "正在备份并删除 {target}",
     "pg_upgrade": "正在升级 PostgreSQL"
   },
@@ -1091,6 +1108,27 @@
     "import_reset": "先清空数据库（删除其中的所有表）",
     "importing": "正在导入…",
     "imported": "文件已导入到 {name}。",
+    "definers_title": "以其他账户运行的存储程序",
+    "definers_intro": "下列存储过程、函数、触发器、事件和视图以其数据库之外的账户（通常是 root）的权限运行。网站可以调用它们，并借此读取或修改其他数据库。这是用 Nefo 0.24.1 或更早版本导入时留下的。",
+    "definers_fix_note": "Nefo 会让每个对象改以其数据库的导入账户运行，该账户只能使用这个数据库。使用其他数据库的对象之后将无法工作，与重新导入其转储的结果相同。Nefo 会先把原始语句保存到 /var/backups/panel/db-server。标为“手动处理”的对象保持不变：请参阅安全检查的帮助。",
+    "definers_none": "面板中各数据库的存储程序和视图都以其所属数据库的账户运行。",
+    "definers_col_object": "对象",
+    "definers_col_definer": "运行账户",
+    "definers_col_action": "处理方式",
+    "definers_changed": "由 Nefo 修改",
+    "definers_manual": {
+      "trigger_order": "手动处理：该表另有触发器在同一时机运行",
+      "function_binlog": "手动处理：开启二进制日志时需要 DETERMINISTIC",
+      "kind": "手动处理"
+    },
+    "definers_fix": "修改 {n} 个对象",
+    "definer_kind": {
+      "procedure": "存储过程",
+      "function": "函数",
+      "trigger": "触发器",
+      "event": "事件",
+      "view": "视图"
+    },
     "subtitle": "MariaDB 或 MySQL 数据库，每个数据库都有自己的用户。",
     "open_adminer": "在 Adminer 中打开",
     "remote": "远程访问",
@@ -1147,6 +1185,13 @@
     "install_mysql": "改为安装 MySQL 8.4",
     "install_choice": "MariaDB 占用内存更少，适合 WordPress 和大多数 PHP 应用；应用需要 MySQL 时请选择 MySQL 8.4 LTS。一台服务器只安装其中一个；以后可以在“软件”页面连同数据库一起切换到另一个。",
     "open_phpmyadmin": "在 phpMyAdmin 中打开",
+    "dbtool_moved": "{tool} 现在在新标签页中、在它自己的端口上打开。请从此页面打开它。",
+    "dbtool_blocked_title": "你的浏览器无法连接端口 {port}",
+    "dbtool_blocked_timeout": "phpMyAdmin 和 Adminer 在端口 {port} 上打开（面板端口 {panel} 旁边），但你的浏览器在那里得不到响应。请在服务商的防火墙（安全组）中为与端口 {panel} 相同的地址放行 TCP 端口 {port}，然后重试。",
+    "dbtool_blocked_refused": "你的浏览器无法连接端口 {port}。如果浏览器在下面的地址显示证书警告，请打开它一次并接受，就像你对面板所做的那样。否则请在服务商的防火墙（安全组）中放行 TCP 端口 {port}，与端口 {panel} 相同。",
+    "dbtool_popup_title": "浏览器阻止了新标签页",
+    "dbtool_popup": "请在 30 秒内通过此链接打开 {tool}，或允许面板弹出窗口。",
+    "dbtool_popup_open": "打开 {tool}",
     "slow_rotation": "达到 {mb} MB 或最早的记录已有 {days} 天时轮转，无需重启；之前的 {keep} 个日志会压缩保存在旁边。",
     "slow_rotated": "保留了 {n} 个旧日志文件（{size}）。"
   },
@@ -1475,6 +1520,7 @@
     "enable": "开启防火墙",
     "enable_confirm": "开启防火墙？SSH（端口 {ssh}）和面板（端口 {panel}）保持开放。其他端口除非有规则允许，否则都会关闭。",
     "enable_confirm_web": "开启防火墙？SSH（端口 {ssh}）、面板（端口 {panel}）和你的网站（{web}）保持开放。其他端口除非有规则允许，否则都会关闭。",
+    "enable_confirm_tools": "phpMyAdmin 和 Adminer（端口 {port}）对与面板相同的地址保持开放。",
     "enabled": "防火墙已开启。",
     "your_ip": "你的 IP 地址：{ip}",
     "add_rule": "添加规则",
@@ -1495,6 +1541,7 @@
     "from": "来源",
     "protected": "受保护",
     "protected_hint": "这条规则是你从当前地址（{ip}）访问 SSH 或面板的最后一条通道，因此不能在这里删除。如需替换，请先添加新规则。",
+    "tools_hint": "端口 {port} 是 phpMyAdmin 和 Adminer 打开的端口。面板会让它的规则与面板端口 {panel} 的规则保持一致：要更改谁可以访问它，请修改端口 {panel} 的规则。",
     "added_hint": "这些规则会在你开启防火墙时生效。开启防火墙也会向所有人开放 SSH、面板和网站。要删除规则，请先开启防火墙：ufw 只在开启时为规则编号。",
     "added_rule": "规则（ufw 命令）",
     "added_none": "还没有规则。在开启防火墙之前，请添加这台服务器上其他程序需要的端口。",
@@ -1615,7 +1662,8 @@
     "mail_testing": "正在等待服务商响应…",
     "mail_result_sent": "已发送。服务商响应：{detail}",
     "mail_result_deferred": "尚未投递：Postfix 会继续尝试。服务商响应：{detail}",
-    "mail_result_bounced": "服务商拒收了这封邮件：{detail}"
+    "mail_result_bounced": "服务商拒收了这封邮件：{detail}",
+    "tools_port": "phpMyAdmin、Adminer：端口 {port}"
   },
   "software": {
     "setup_again": "重新运行配置",
@@ -1846,6 +1894,8 @@
     "compose_intro": "一个项目就是一个 compose.yaml，它把多个容器一起运行。每次启动前面板都会检查它。",
     "compose_none": "还没有 Compose 项目。",
     "compose_missing": "未安装 Docker Compose 插件。启动项目时面板会安装它。",
+    "compose_version": "Docker Compose {version}。",
+    "compose_version_docker": "Docker Compose {version}，来自 Docker 的软件源（download.docker.com）。面板只从那里获取这个插件：Docker 本身仍来自你的发行版。",
     "col_project": "项目",
     "col_state": "状态",
     "col_containers": "容器",
@@ -2697,7 +2747,58 @@
     "seconds": "{n} 秒",
     "delete_confirm": "从数据库 {db} 中删除键 {name}？",
     "deleted": "{name} 已删除。",
-    "flushed": "数据库 {db} 已清空。"
+    "flushed": "数据库 {db} 已清空。",
+    "access_title": "谁可以使用 Redis",
+    "open_title": "Redis 没有密码",
+    "open_text": "这台服务器上的每个程序（包括每个网站的代码）都可以读取和修改 Redis 中的内容：一个网站可以读取并修改另一个网站的缓存数据（WordPress 选项、会话）。",
+    "has_password_title": "所有网站共用一个密码",
+    "has_password_text": "Redis 设置了密码（requirepass），知道它的每个网站都可以读取和修改其他网站的数据。让面板管理 Redis 的用户，就能为每个网站创建自己的访问权限：当前密码仍然有效。",
+    "secure_button": "保护 Redis…",
+    "manage_button": "为网站创建各自的访问权限…",
+    "secure_title": "保护 Redis？",
+    "manage_title": "让面板管理 Redis 的用户？",
+    "secure_what": "面板会：",
+    "secure_1": "为 Redis 设置一个共用密码和面板自己的账户，并禁止网站使用管理命令（CONFIG、MODULE、DEBUG、REPLICAOF…）；",
+    "secure_2": "开启 Redis 的 Unix 套接字，只有 root 和 Redis 可以使用：面板的键浏览器通过它连接；",
+    "secure_3": "重启 Redis（几秒钟没有缓存）。",
+    "secure_change_none": "现在不带密码使用 Redis 的网站将无法再连接它。装有 Redis Object Cache 插件的 WordPress 会显示 “Error establishing a Redis connection” 而不是页面，直到填入新的设置。若想在此期间保持网站可用（没有缓存，稍慢一些），请先在它的 wp-config.php 中加入 define( 'WP_REDIS_GRACEFUL', true );。之后请在这里为每个网站创建自己的访问权限并粘贴其设置，或使用共用密码。",
+    "secure_change_kept": "使用当前密码的网站会继续正常工作。之后请在这里为每个网站创建自己的访问权限，并把设置粘贴到网站中。",
+    "secure_confirm": "保护 Redis",
+    "secure_done": "Redis 已受保护。请在下方为每个使用它的网站创建自己的访问权限。",
+    "blocked_custom": "Redis 有手动设置的用户（{detail}），所以面板不会改动它的用户。",
+    "blocked_old": "Redis {detail} 没有用户功能（Redis 6 才引入），所以网站无法拥有自己的访问权限。",
+    "managed_text": "Redis 需要密码。拥有自己访问权限的网站只能看到自己数据库中自己的键，也不能使用管理命令。",
+    "managed_text_anydb": "Redis 需要密码。拥有自己访问权限的网站只能看到以其前缀开头的键。在这个 Redis 版本中它不能清空数据库：请保持 WP_REDIS_SELECTIVE_FLUSH 开启。",
+    "socket": "面板通过 Unix 套接字 {path} 连接，从不通过 TCP。",
+    "shared_label": "共用密码",
+    "shared_show": "显示",
+    "shared_unknown": "Redis 保留了原来的密码：面板只知道它的指纹（哈希）。",
+    "shared_hint": "供你手动配置的软件使用：可以访问所有键，但不能使用管理命令。为每个网站创建访问权限更安全。",
+    "access_count": "{n} / {max} 个访问权限",
+    "col_site": "网站",
+    "col_user": "用户",
+    "col_db": "数据库",
+    "col_prefix": "键前缀",
+    "no_access": "还没有网站拥有自己的访问权限。",
+    "access_add": "为网站创建访问权限",
+    "access_add_title": "网站的 Redis 访问权限",
+    "access_add_text": "网站会得到一个以其 Linux 用户命名的 Redis 用户、一个新密码、一个自己的数据库和一个键前缀。它无法查看或修改其他键。",
+    "access_site": "网站",
+    "access_create": "创建访问权限",
+    "access_none_left": "每个网站都已经有自己的访问权限。",
+    "access_created": "{domain} 已有自己的 Redis 访问权限。请把设置填入网站。",
+    "access_settings": "设置",
+    "access_settings_title": "{domain} 的 Redis 访问权限",
+    "access_server": "服务器",
+    "access_user": "用户名",
+    "access_password": "密码",
+    "access_db": "数据库",
+    "access_prefix": "键前缀",
+    "access_wp": "使用 Redis Object Cache 插件的 WordPress：把这些行放进 wp-config.php，位于 “That's all, stop editing!” 一行之上，并替换已有的 WP_REDIS_ 行。然后在“设置 → Redis”中开启对象缓存。 有了 WP_REDIS_GRACEFUL，连不上 Redis 时网站仍能工作，只是没有缓存。",
+    "access_other": "其他应用：用用户名和密码登录（AUTH user password），选择数据库，并让每个键都以前缀开头；Redis 会拒绝其他键。",
+    "access_remove": "移除",
+    "access_remove_confirm": "移除 {domain} 的 Redis 访问权限？数据库 {db} 会被清空，网站也无法再用它登录 Redis：请同时把 WP_REDIS_ 行从 wp-config.php 中删掉。",
+    "access_removed": "已移除 {domain} 的 Redis 访问权限。"
   },
   "git": {
     "button": "Git",
@@ -3520,7 +3621,8 @@
     "evictions": "已丢弃 {n} 个条目以腾出空间：已达到内存上限。",
     "restart_confirm": "重启 Memcached？其中保存的所有内容都会丢失。",
     "restarted": "Memcached 已重启，内容已清空。",
-    "php_hint": "PHP 通过 memcached 扩展连接 127.0.0.1 的 11211 端口。安装 Memcached 会为所有已安装的 PHP 版本以及之后安装的版本添加此扩展。"
+    "php_hint": "PHP 通过 memcached 扩展连接 127.0.0.1 的 11211 端口。安装 Memcached 会为所有已安装的 PHP 版本以及之后安装的版本添加此扩展。",
+    "shared_note": "Memcached 没有密码：这台服务器上的每个网站都可以读取和修改其他网站存放在其中的内容。有多个网站时，请使用 Redis，并为每个网站创建自己的访问权限。"
   },
   "pg": {
     "no_match": "没有符合筛选条件的内容。",
@@ -3915,7 +4017,12 @@
       "redis_no_password": {
         "title": "Redis 没有密码",
         "text_public": "Redis 在公网地址上监听且没有密码：任何能访问它的人都可以读取和修改其数据，往往还能接管服务器。",
-        "text_local": "只有这台服务器上的程序可以访问它，但其中任何程序（包括每个网站）都可以读取和修改其数据。"
+        "text_local": "只有这台服务器上的程序可以访问它，但其中任何程序（包括每个网站）都可以读取和修改其数据。",
+        "text_shared": "这台服务器上有 {sites} 个运行代码的网站，每个网站都可以读取和修改其他网站存放在 Redis 中的内容（WordPress 选项、会话）。请在 Redis 标签页中保护 Redis，并为每个网站创建自己的访问权限。"
+      },
+      "memcached_shared": {
+        "title": "Memcached 由 {sites} 个网站共用",
+        "text": "Memcached 没有密码：每个网站的代码都可以读取和修改其他网站存放在其中的内容。请改用 Redis 并为每个网站创建访问权限，或只让一个网站使用 Memcached。"
       },
       "docker_public": {
         "title": "Docker 发布了 {container} 的端口",
@@ -3963,6 +4070,10 @@
       "wp_debug": {
         "title": "{domain} 的 WordPress 调试模式已开启",
         "text": "开启 WP_DEBUG 时，WordPress 可能会向访客显示 PHP 错误和路径。用完后请关闭。"
+      },
+      "db_foreign_definer": {
+        "title": "{db} 有 {n} 个存储程序或视图以其他账户运行",
+        "text": "{objects}。它们以数据库之外的账户（通常是 root）的权限运行：网站可以借此访问其他数据库。这是用 Nefo 0.24.1 或更早版本导入时留下的。"
       }
     },
     "ok": {
@@ -3980,6 +4091,7 @@
       "accounts_empty_password": "没有密码为空的账户",
       "public_services": "数据库和缓存只监听本服务器",
       "redis_password": "Redis 设有密码",
+      "memcached_shared": "Memcached 没有被多个网站共用",
       "docker_ports": "没有容器在所有地址上发布端口",
       "site_https": "所有网站都使用 HTTPS",
       "site_certs": "没有已过期或即将过期的证书",
@@ -3987,7 +4099,8 @@
       "site_permissions": "网站中没有所有人可写的文件",
       "php_display_errors": "PHP 不向访客显示错误",
       "php_expose": "PHP 不公开自己的版本",
-      "wordpress": "上次检查时，WordPress 网站都是最新的"
+      "wordpress": "上次检查时，WordPress 网站都是最新的",
+      "db_definers": "存储程序和视图都以所属数据库的账户运行"
     },
     "name": {
       "ssh_root": "SSH root 登录",
@@ -4004,6 +4117,7 @@
       "accounts_empty_password": "空密码",
       "public_services": "公网地址上的数据库",
       "redis_password": "Redis 密码",
+      "memcached_shared": "Memcached 共用",
       "docker_ports": "Docker 端口",
       "site_https": "网站 HTTPS",
       "site_certs": "证书",
@@ -4011,7 +4125,8 @@
       "site_permissions": "文件权限",
       "php_display_errors": "PHP 错误",
       "php_expose": "PHP 版本响应头",
-      "wordpress": "WordPress 更新"
+      "wordpress": "WordPress 更新",
+      "db_definers": "存储程序的运行账户"
     },
     "wp_hint": "WordPress 更新信息来自“WordPress”页面对每个网站的上次检查；安全检查从不运行 wp-cli。"
   },

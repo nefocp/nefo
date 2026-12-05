@@ -19,6 +19,7 @@ Trang này liệt kê các lệnh, rồi hướng dẫn quản lý dịch vụ `
 | `nefo setup` | Cài web server, các phiên bản PHP, máy chủ cơ sở dữ liệu và các thành phần thêm |
 | `nefo unlock-files` | Trả lại tệp cho các website đang bị khóa (trước khi bạn gỡ panel) |
 | `nefo decrypt-backup` | Giải mã một bản sao lưu đã được kho lưu trữ từ xa mã hóa |
+| `nefo sockets` | In ra (`show`), ghi (`install`) hoặc chuyển panel sang (`switch`) các socket unit giữ cổng của nó; xem [Bảo mật](./security#socket-activation) |
 | `nefo version` | Hiện phiên bản |
 | `nefo init` | Tạo tệp cấu hình và tài khoản quản trị đầu tiên |
 | `nefo serve` | Chạy panel (systemd làm việc này cho bạn) |
@@ -39,6 +40,7 @@ nefo info
 ```
 URL:    https://panel.example.com:28443/k3x9p2qa7m1z/
 URL:    https://203.0.113.10:28443/k3x9p2qa7m1z/
+Tools:  port 28444 (phpMyAdmin and Adminer)
 Config: /etc/nefo/config.json
 Data:   /var/lib/nefo
 ```
@@ -53,6 +55,7 @@ nefo info --host 203.0.113.10
 |---|---|
 | `--host` | Tên máy hoặc địa chỉ IP hiện trong URL |
 | `--port` | Chỉ in số cổng, tiện cho script |
+| `--tools-port` | Chỉ in cổng của công cụ database, tiện cho script |
 | `--config` | Tệp cấu hình cần đọc |
 
 ## nefo reset-password
@@ -167,7 +170,7 @@ Trình cài đặt nhận đúng các tùy chọn này để thiết lập máy 
 Trả lại tệp cho mọi website đang bị khóa tệp (**Website** → (website) → **Khóa file**, xem [Chặn quốc gia và khóa file](./website-protection#lock-a-website-s-files)), với đúng chủ sở hữu, nhóm và quyền mà từng tệp có trước khi khóa, rồi xóa các nhóm khóa của website. Hãy chạy lệnh bằng root, khi panel đã dừng, trước khi gỡ Nefo (xem [Gỡ cài đặt](./uninstall#unlock-the-websites-files)).
 
 ```sh
-systemctl stop nefo
+systemctl stop nefo.socket nefo-tools.socket nefo
 nefo unlock-files
 ```
 
@@ -242,12 +245,14 @@ Chạy panel. Dịch vụ `nefo` khởi động nó bằng `nefo serve --config 
 |---|---|
 | `systemctl status nefo` | Xem panel có đang chạy không, kèm các dòng log mới nhất |
 | `systemctl restart nefo` | Khởi động lại panel |
-| `systemctl stop nefo` | Dừng panel |
-| `systemctl start nefo` | Bật panel |
+| `systemctl stop nefo.socket nefo-tools.socket nefo` | Dừng panel |
+| `systemctl start nefo.socket nefo-tools.socket nefo` | Bật panel |
 | `journalctl -u nefo` | Xem log của panel |
 | `journalctl -u nefo -f` | Theo dõi log khi có dòng mới |
 | `journalctl -u nefo -n 100 --no-pager` | Xem 100 dòng cuối |
 | `journalctl -u nefo --since "1 hour ago"` | Xem log trong một giờ qua |
+
+systemd giữ các cổng của panel trong lúc panel khởi động lại, bằng các socket unit `nefo.socket` và `nefo-tools.socket` (xem [Bảo mật](./security#socket-activation)). Nếu chỉ chạy `systemctl stop nefo`, kết nối tiếp theo tới cổng của panel sẽ khởi động lại nó.
 
 Khởi động lại panel không làm dừng website, database hay các dịch vụ khác. Bạn cũng có thể khởi động lại từ **Cài đặt** → **Panel** → **Nguồn** → **Khởi động lại panel**.
 
@@ -261,6 +266,7 @@ Description=Nefo server control panel
 Documentation=https://nefo.io
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -283,6 +289,7 @@ Chỉ root đọc được `/etc/nefo/config.json`. Trình cài đặt ghi tệp
 ```json
 {
   "listen": ":28443",
+  "tools_port": 28444,
   "entrance": "k3x9p2qa7m1z",
   "data_dir": "/var/lib/nefo",
   "tls": {
@@ -294,6 +301,7 @@ Chỉ root đọc được `/etc/nefo/config.json`. Trình cài đặt ghi tệp
 | Trường | Ý nghĩa |
 |---|---|
 | `listen` | Địa chỉ và cổng panel lắng nghe. `:28443` nghĩa là cổng 28443 trên mọi địa chỉ. |
+| `tools_port` | [Cổng của công cụ database](./databases#tools-port), trên cùng các địa chỉ với `listen`. Panel tự chọn một cổng khi mục này không có. |
 | `entrance` | Đường dẫn bí mật, gồm 8 đến 32 chữ thường hoặc chữ số. Mọi đường dẫn khác trả về `404`. |
 | `data_dir` | Thư mục dữ liệu: database `nefo.db` của panel, chứng chỉ và khóa. |
 | `tls.enabled` | HTTPS cho panel. Hãy luôn bật. |
@@ -305,5 +313,5 @@ Chỉ root đọc được `/etc/nefo/config.json`. Trình cài đặt ghi tệp
 Sau khi sửa tệp, khởi động lại panel bằng `systemctl restart nefo`. Nếu tệp có lỗi, panel không khởi động được: `journalctl -u nefo` cho biết lý do.
 
 ::: warning Đổi cổng
-Nếu bạn đổi cổng trong `listen`, hãy mở cổng mới trước, cả trên ufw (ví dụ `ufw allow 31234/tcp`) lẫn trên tường lửa cloud của nhà cung cấp. Nếu không, bạn sẽ không vào được panel sau khi khởi động lại.
+Nếu bạn đổi cổng trong `listen`, hãy mở cổng mới trước, cả trên ufw (ví dụ `ufw allow 31234/tcp`) lẫn trên tường lửa cloud của nhà cung cấp. Nếu không, bạn sẽ không vào được panel sau khi khởi động lại. Khi khởi động lại, panel chuyển `nefo.socket` sang cổng mới. Nếu một chương trình khác đang giữ cổng mới, panel ở lại cổng cũ và ghi lý do trong `journalctl -u nefo`.
 :::

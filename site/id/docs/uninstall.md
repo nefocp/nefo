@@ -5,7 +5,7 @@ description: Hapus Nefo dari server secara manual, dan tentukan dulu apa yang te
 
 # Mencopot Nefo
 
-Nefo tidak punya perintah untuk mencopot dirinya: Anda menghapusnya secara manual, sebagai root, dalam beberapa langkah. Buka kunci situs web yang terkunci dengan `nefo unlock-files`, hentikan dan hapus layanan `nefo` dan `/usr/local/bin/nefo`, tutup port panel, lalu hapus `/etc/nefo` dan `/var/lib/nefo`. Situs web, basis data, dan perangkat lunak Anda tetap berjalan kecuali Anda menghapusnya terlebih dahulu.
+Nefo tidak punya perintah untuk mencopot dirinya: Anda menghapusnya secara manual, sebagai root, dalam beberapa langkah. Buka kunci situs web yang terkunci dengan `nefo unlock-files`, hentikan dan hapus layanan `nefo`, unit socket-nya, dan `/usr/local/bin/nefo`, tutup port-port panel, lalu hapus `/etc/nefo` dan `/var/lib/nefo`. Situs web, basis data, dan perangkat lunak Anda tetap berjalan kecuali Anda menghapusnya terlebih dahulu.
 
 Halaman ini menunjukkan setiap langkahnya. Halaman ini juga menjelaskan apa yang tetap ada di server, karena menghapus panel tidak menghapus situs web dan perangkat lunak yang Anda siapkan dengannya.
 
@@ -44,10 +44,11 @@ Versi PHP terakhir tetap ada, karena penyiapan server web membutuhkannya. Jika t
 
 ## 3. Catat port panel {#_3-note-the-panel-s-port}
 
-Anda membutuhkan port ini untuk menutupnya di firewall nanti:
+Anda membutuhkan port panel dan port alat basis data untuk menutupnya di firewall nanti:
 
 ```sh
 nefo info --port
+nefo info --tools-port
 ```
 
 ## 4. Buka kunci file situs web {#unlock-the-websites-files}
@@ -55,7 +56,7 @@ nefo info --port
 Jika Anda mengunci file beberapa situs web (**Situs web** → (situs) → **Penguncian file**, lihat [Pemblokiran negara dan penguncian file](./website-protection#lock-a-website-s-files)), file-filenya dimiliki root selama terkunci. Kembalikan file itu ke situs webnya sebelum Anda menghapus panel, kalau tidak, file tetap menjadi milik root:
 
 ```sh
-systemctl stop nefo
+systemctl stop nefo.socket nefo-tools.socket nefo
 nefo unlock-files
 ```
 
@@ -71,15 +72,15 @@ Setiap file dan folder mendapatkan kembali pemilik, grup, dan izin yang persis s
 ## 5. Hentikan dan hapus layanan dan programnya {#_5-stop-and-remove-the-service-and-the-program}
 
 ```sh
-systemctl disable --now nefo
-rm /etc/systemd/system/nefo.service
+systemctl disable --now nefo.socket nefo-tools.socket nefo
+rm -r /etc/systemd/system/nefo.service /etc/systemd/system/nefo.socket /etc/systemd/system/nefo-tools.socket /etc/systemd/system/nefo.service.d
 systemctl daemon-reload
 rm /usr/local/bin/nefo
 ```
 
 ## 6. Tutup port panel {#_6-close-the-panel-s-port}
 
-Jika ufw aktif, hapus aturan untuk port panel. Penginstal menambahkannya dengan komentar `Nefo`.
+Jika ufw aktif, hapus aturan untuk port panel dan port alat basis data. Aturan itu berkomentar `Nefo` dan `Nefo DB tools`.
 
 1. Tampilkan daftar aturan beserta nomornya:
 
@@ -95,10 +96,11 @@ Jika ufw aktif, hapus aturan untuk port panel. Penginstal menambahkannya dengan 
 
 3. ufw biasanya punya aturan kedua untuk IPv6, yang ditandai `(v6)`. Nomornya berubah setelah setiap penghapusan, jadi tampilkan lagi daftar aturannya dan hapus juga aturan itu.
 
-Jika Anda memakai firewalld, dengan port 28443 sebagai contoh:
+Jika Anda memakai firewalld, dengan port 28443 dan 28444 sebagai contoh:
 
 ```sh
 firewall-cmd --permanent --remove-port=28443/tcp
+firewall-cmd --permanent --remove-port=28444/tcp
 firewall-cmd --reload
 ```
 

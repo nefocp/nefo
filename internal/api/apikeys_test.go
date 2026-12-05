@@ -685,7 +685,7 @@ func TestSessionOnlyRoutes(t *testing.T) {
 		"POST /api/auth/logout", "GET /api/auth/me", "POST /api/auth/password",
 		"POST /api/auth/2fa/setup", "POST /api/auth/2fa/enable", "POST /api/auth/2fa/disable",
 		"GET /api/settings/api-keys", "POST /api/settings/api-keys", "DELETE /api/settings/api-keys/{id}",
-		"GET /api/terminal", "GET /api/docker/containers/{id}/terminal", "/adminer/",
+		"GET /api/terminal", "GET /api/docker/containers/{id}/terminal", "POST /api/dbtools/ticket",
 	} {
 		found := false
 		for _, rt := range only {

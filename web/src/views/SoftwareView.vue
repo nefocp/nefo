@@ -18,6 +18,8 @@ import DbEngineCard from '../components/DbEngineCard.vue'
 import SoftwareRemoveModal from '../components/SoftwareRemoveModal.vue'
 import WebServerCard from '../components/WebServerCard.vue'
 import AppLogo from '../components/AppLogo.vue'
+import DbToolBlocked from '../components/DbToolBlocked.vue'
+import { openDBTool } from '../dbtools.js'
 import { usePageMeta } from '../page.js'
 
 // Everything optional the server can run, grouped, each with Install and
@@ -29,6 +31,15 @@ const supported = ref(true)
 const sites = ref(0)
 const loaded = ref(false)
 const error = ref('')
+// phpMyAdmin and Adminer open in a new tab on their own port (dbtools.js).
+async function openTool(tool) {
+  error.value = ''
+  try {
+    await openDBTool(tool)
+  } catch (e) {
+    error.value = errorMessage(e)
+  }
+}
 const managePHP = ref('')
 const removing = ref(null) // item whose uninstall is being confirmed
 const thirdParty = ref(null) // PHP version from an extra repository, confirming the install
@@ -238,6 +249,7 @@ function phpActions(p) {
       <RouterLink v-if="supported" class="btn" :to="{ name: 'setup' }"><Icon name="rocket" :size="15" />{{ t('software.setup_again') }}</RouterLink>
     </Teleport>
     <p v-if="error" class="alert alert-crit pre-wrap" role="alert">{{ error }}</p>
+    <DbToolBlocked />
     <p v-if="!supported" class="alert alert-warn">{{ t('websites.unsupported') }}</p>
     <JobLog v-if="job && !jobGroup" id="sw-job" :job="job" @close="closeJob" />
 
@@ -378,12 +390,12 @@ function phpActions(p) {
               <RouterLink v-else-if="it.kind === 'postgresql'" class="btn btn-sm" :to="{ name: 'databases', query: { tab: 'postgres' } }">{{ t('software.open_postgresql') }}</RouterLink>
               <RouterLink v-else-if="it.kind === 'redis'" class="btn btn-sm" :to="{ name: 'databases', query: { tab: 'redis' } }">{{ t('software.open_redis') }}</RouterLink>
               <RouterLink v-else-if="it.kind === 'memcached'" class="btn btn-sm" :to="{ name: 'databases', query: { tab: 'memcached' } }">{{ t('software.open_memcached') }}</RouterLink>
-              <a v-else-if="it.kind === 'adminer'" class="btn btn-sm" href="adminer/" target="_blank" rel="noopener">
+              <button v-else-if="it.kind === 'adminer'" type="button" class="btn btn-sm" @click="openTool('adminer')">
                 <Icon name="external" :size="15" />{{ t('software.open_adminer') }}
-              </a>
-              <a v-else-if="it.kind === 'phpmyadmin'" class="btn btn-sm" href="phpmyadmin/" target="_blank" rel="noopener">
+              </button>
+              <button v-else-if="it.kind === 'phpmyadmin'" type="button" class="btn btn-sm" @click="openTool('phpmyadmin')">
                 <Icon name="external" :size="15" />{{ t('software.open_phpmyadmin') }}
-              </a>
+              </button>
               <RouterLink v-else-if="it.kind === 'docker'" class="btn btn-sm" :to="{ name: 'docker' }">{{ t('software.open_docker') }}</RouterLink>
             </template>
           </SoftwareCard>

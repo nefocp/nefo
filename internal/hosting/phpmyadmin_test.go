@@ -138,19 +138,22 @@ func TestPhpMyAdminConfig(t *testing.T) {
 func TestPhpMyAdminServerConfs(t *testing.T) {
 	m := newTestManager(t)
 	const token = "0123456789abcdef0123456789abcdef"
-	n := nginxServer{m}.phpMyAdminConf("46001", token, "8.3")
-	mustContain(t, string(n), "listen 127.0.0.1:46001;", `if ($http_x_panel_phpmyadmin != "`+token+`")`,
+	sock := "unix:" + phpMyAdminTool.socket()
+	n := nginxServer{m}.phpMyAdminConf(sock, token, "8.3")
+	mustContain(t, string(n), "listen "+sock+";", `if ($http_x_panel_phpmyadmin != "`+token+`")`,
 		"root /usr/share/nefo-phpmyadmin;", "fastcgi_param SCRIPT_FILENAME /usr/share/nefo-phpmyadmin/$pma_script;",
 		`fastcgi_param HTTP_X_PANEL_PHPMYADMIN "" if_not_empty;`, "fastcgi_pass unix:/run/php/php8.3-fpm.sock;",
-		"(?<pma_script>index\\.php|url\\.php|js/messages\\.php)$", "location / {\n        return 404;")
-	a := apacheServer{m}.phpMyAdminConf("46001", token, "8.3")
-	mustContain(t, string(a), "Listen 127.0.0.1:46001", "<VirtualHost 127.0.0.1:46001>",
+		"(?<pma_script>index\\.php|url\\.php|js/messages\\.php)$", "location / {\n        return 404;",
+		"location = /.nefo-check {\n        return 410;")
+	a := apacheServer{m}.phpMyAdminConf("127.0.0.3:80", token, "8.3")
+	mustContain(t, string(a), "<VirtualHost 127.0.0.3:80>",
 		"RewriteCond %{HTTP:X-Panel-Phpmyadmin} !="+token, "RequestHeader unset X-Panel-Phpmyadmin",
-		"RewriteRule \\.\\. - [R=404,L]", `SetHandler "proxy:unix:/run/php/php8.3-fpm.sock|fcgi://localhost"`)
-	o := olsServer{m}.phpMyAdminConf("46001", token, "8.3")
-	mustContain(t, string(o), "address                 127.0.0.1:46001", "map                     _phpmyadmin *",
+		"RewriteRule ^/\\.nefo-check$ - [G]", "RewriteRule \\.\\. - [R=404,L]", `SetHandler "proxy:unix:/run/php/php8.3-fpm.sock|fcgi://localhost"`)
+	mustNotContain(t, string(a), "Listen")
+	o := olsServer{m}.phpMyAdminConf("127.0.0.1:226", token, "8.3")
+	mustContain(t, string(o), "address                 127.0.0.1:226", "map                     _phpmyadmin *",
 		"RewriteCond %{HTTP:X-Panel-Phpmyadmin} !="+token, "uds://run/php/php8.3-fpm.sock",
-		"docRoot                 /usr/share/nefo-phpmyadmin/")
+		"RewriteRule ^/?\\.nefo-check$ - [G]", "docRoot                 /usr/share/nefo-phpmyadmin/")
 	for name, conf := range map[string][]byte{"nginx": n, "apache": a, "ols": o} {
 		s := string(conf)
 		// Adminer's files are never touched, and no setup script is reachable.
@@ -163,14 +166,30 @@ func TestPhpMyAdminServerConfs(t *testing.T) {
 		}
 	}
 	// OpenLiteSpeed's listener check finds phpMyAdmin's address.
-	if mm := olsAdminerAddrRe.FindSubmatch(o); mm == nil || string(mm[1]) != "127.0.0.1:46001" {
+	if mm := olsAdminerAddrRe.FindSubmatch(o); mm == nil || string(mm[1]) != "127.0.0.1:226" {
 		t.Errorf("listener address: %q", mm)
 	}
-	for _, bad := range [][3]string{{"46001", "x\nListen 80", "8.3"}, {"80 443", "abcdefabcdefabcd", "8.3"}, {"46001", "abcdefabcdefabcd", "8.3;"}} {
-		ng, ap, ol := nginxServer{m}, apacheServer{m}, olsServer{m}
+	ng, ap, ol := nginxServer{m}, apacheServer{m}, olsServer{m}
+	for _, bad := range [][3]string{{sock, "x\nListen 80", "8.3"}, {"80 443", "abcdefabcdefabcd", "8.3"}, {"127.0.0.3:80", "abcdefabcdefabcd", "8.3;"}} {
 		if ng.phpMyAdminConf(bad[0], bad[1], bad[2]) != nil || ap.phpMyAdminConf(bad[0], bad[1], bad[2]) != nil ||
 			ol.phpMyAdminConf(bad[0], bad[1], bad[2]) != nil {
 			t.Errorf("rendered %q", bad)
+		}
+	}
+	// Each web server takes only its own kind of address.
+	for _, addr := range []string{"127.0.0.3:80", "127.0.0.1:226", "unix:/tmp/x.sock"} {
+		if ng.phpMyAdminConf(addr, token, "8.3") != nil {
+			t.Errorf("nginx rendered %q", addr)
+		}
+	}
+	for _, addr := range []string{sock, "127.0.0.1:80", "127.0.0.1:226"} {
+		if ap.phpMyAdminConf(addr, token, "8.3") != nil {
+			t.Errorf("apache rendered %q", addr)
+		}
+	}
+	for _, addr := range []string{sock, "127.0.0.3:80", "127.0.0.1:1023"} {
+		if ol.phpMyAdminConf(addr, token, "8.3") != nil {
+			t.Errorf("openlitespeed rendered %q", addr)
 		}
 	}
 }

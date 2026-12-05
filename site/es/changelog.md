@@ -8,8 +8,42 @@ description: Lo que cambió en cada versión de Nefo, de la más reciente a la m
 Todas las versiones de Nefo, de la más reciente a la más antigua, con lo nuevo, lo que cambió y lo que se corrigió, y lo que conviene saber antes de actualizar. Cada una enlaza a su página en GitHub, que tiene los programas para amd64 y arm64, el instalador, las sumas de verificación y su firma. Para actualizar, consulta [Actualizar](./docs/update).
 
 ::: warning Volver atrás después de una actualización
-La v0.21.0, la v0.22.0, la v0.23.0, la v0.24.0 y la v0.25.0 cambian cada una el formato de la base de datos del panel la primera vez que se inician. Después, una versión anterior se niega a iniciarse con esos datos. Si es posible que quieras volver atrás, copia `/var/lib/nefo` antes de actualizar, como muestra [Actualizar](./docs/update#if-an-update-fails).
+La v0.21.0, la v0.22.0, la v0.23.0, la v0.24.0, la v0.25.0 y la v0.26.0 cambian cada una el formato de la base de datos del panel la primera vez que se inician. Después, una versión anterior se niega a iniciarse con esos datos. Si es posible que quieras volver atrás, copia `/var/lib/nefo` antes de actualizar, como muestra [Actualizar](./docs/update#if-an-update-fails).
 :::
+
+## v0.26.0 {#v0-26-0}
+
+6 de diciembre de 2026 · [Versión en GitHub](https://github.com/nefocp/nefo/releases/tag/v0.26.0)
+
+phpMyAdmin y Adminer en su propio puerto, un acceso a Redis para cada sitio web y la segunda parte de la revisión del panel: el usuario de un sitio web ya no puede quedarse con un puerto que el panel o el servidor web dejan libre, ni llegar a otros sitios web a través de un Redis compartido. Lee antes **Antes de actualizar**.
+
+**Novedades**
+
+- **phpMyAdmin y Adminer en su propio puerto:** ahora se abren en el puerto de las herramientas de bases de datos (el puerto del panel + 1, u otro puerto libre), bajo `/dbtools/`, y nunca en la dirección del propio panel, así que una página que muestren no puede actuar como el panel. El panel los abre con un ticket de un solo uso ligado a tu sesión, y al cerrar sesión se cierran. ufw deja entrar a ese puerto a quien deja entrar al puerto del panel, y **Configuración** lo muestra. Los marcadores antiguos llevan a **Bases de datos**. Consulta [El puerto de las herramientas de bases de datos](./docs/databases#tools-port).
+- **Un acceso a Redis para cada sitio web:** **Proteger Redis…** le pone una contraseña a Redis y rechaza sus comandos de administración. Después, **Dar a un sitio web su propio acceso** crea un usuario de Redis que solo llega a sus propias claves, en su propia base de datos, con las líneas que hay que pegar en `wp-config.php`. El Redis que se instale a partir de ahora queda protegido desde el principio. Consulta [Quién puede usar Redis](./docs/databases#redis-access).
+- **Revisión de seguridad: programas almacenados que se ejecutan como otra cuenta.** Los procedimientos, funciones, triggers, eventos y vistas importados antes de la v0.25.0 todavía pueden ejecutarse como `root` y llegar a otras bases de datos. La revisión los lista, y el panel puede pasarlos a la cuenta de importación propia de la base de datos, uno por uno, conservando el original si falla. Para los que no puede cambiar con seguridad, la documentación explica cómo hacerlo a mano. Consulta [Programas almacenados que se ejecutan como otra cuenta](./docs/security-check#db-definers).
+- **Revisión de seguridad:** un aviso cuando dos o más sitios web que ejecutan código comparten un Redis sin contraseña, o Memcached. La revisión tiene ahora 24 comprobaciones.
+
+**Seguridad**
+
+- **Los puertos del panel siguen ocupados:** systemd mantiene ahora el puerto del panel y el puerto de las herramientas de bases de datos (unidades `nefo.socket` y `nefo-tools.socket`), así que ningún otro programa del servidor puede ocuparlos mientras el panel se reinicia o se actualiza. Consulta [Los puertos del panel siguen ocupados](./docs/security#socket-activation).
+- **Los servidores internos de phpMyAdmin y Adminer** escuchaban en un puerto aleatorio de 127.0.0.1. Cuando quedaba libre, por ejemplo mientras el servidor web se recargaba, el usuario de un sitio web podía ocuparlo, recibir las peticiones con el token secreto de las herramientas o impedir que el servidor web arrancara. Ahora escuchan en un socket Unix dentro de una carpeta que solo root puede usar (Nginx), en el puerto 80 de 127.0.0.2 y 127.0.0.3 (Apache) o en un puerto por debajo de 1024 (OpenLiteSpeed), y el panel no les envía nada hasta comprobar que quien escucha ahí es el propio servidor web.
+- **Webhooks de los despliegues desde Git:** el receptor del panel pasó de 127.0.0.1:7809 a un socket Unix, así que el usuario de un sitio web ya no puede recibir los webhooks de otros sitios web (GitLab envía el secreto tal cual), ni lanzar sus despliegues ni impedirlos. Un webhook que llega mientras el panel está detenido recibe un error, y el sitio web sigue funcionando.
+- **Redis:** la página de Redis del panel solo se conecta a Redis por su socket Unix, y nunca envía una contraseña por TCP a un programa que no se ejecute como Redis.
+- **Moodle y Drupal** creaban algunos de los archivos que generan al funcionar (PHP compilado en la caché de Moodle, plantillas compiladas de Drupal) con permiso de escritura para todos los usuarios del servidor, así que el usuario de otro sitio web podía cambiar el PHP que ejecuta el sitio. Ahora el panel añade unas líneas a su `config.php` o `settings.php` para que dejen de hacerlo, y corrige los archivos de los sitios que ya existen.
+
+**Correcciones**
+
+- Docker Compose no se podía instalar en Debian 12, así que las aplicaciones Docker fallaban allí. Ahora el panel toma el plugin Compose del repositorio del propio Docker, limitado a ese único paquete y verificado con la clave de firma de Docker; Docker en sí sigue viniendo de Debian. En Debian 13 faltaba el comando `docker` después de instalar Docker.
+- La cabecera de la revisión de seguridad decía "Todavía no se revisó" junto a la hora de la última revisión.
+
+**Antes de actualizar**
+
+- La v0.26.0 cambia el formato de la base de datos del panel (consulta el aviso de arriba).
+- La actualización desde la v0.25.0 es la última que deja libre el puerto del panel unos segundos mientras el panel se reinicia, como hacían todas las actualizaciones hasta ahora: la v0.25.0 no puede traspasarlo. Unos segundos después de iniciarse, la v0.26.0 se reinicia una vez por sí sola para pasar a sus unidades de socket, y a partir de entonces systemd mantiene el puerto ocupado.
+- phpMyAdmin y Adminer necesitan el puerto nuevo abierto en tu firewall. El panel lo abre en ufw por su cuenta. Con firewalld o el firewall de tu proveedor, ábrelo tú: `nefo info` lo muestra en la línea **Tools:**, y **Abrir en phpMyAdmin** indica el puerto cuando tu navegador no llega a él.
+- El Redis que ya está instalado no cambia: sigue sin contraseña hasta que elijas **Proteger Redis…**. Entonces, los sitios web de WordPress que lo usan necesitan las líneas nuevas en `wp-config.php`. Añade primero `define( 'WP_REDIS_GRACEFUL', true );`, para que sigan funcionando mientras tanto.
+- No hay que cambiar nada en GitHub, GitLab ni Gitea: la configuración de los sitios web apunta al nuevo receptor de webhooks después del primer inicio de la v0.26.0.
 
 ## v0.25.0 {#v0-25-0}
 

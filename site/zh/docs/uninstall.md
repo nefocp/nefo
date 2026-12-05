@@ -5,7 +5,7 @@ description: 手动从服务器上移除 Nefo，并事先决定它配置的网�
 
 # 卸载
 
-Nefo 没有卸载命令：你需要以 root 身份手动移除它，只要几步。先用 `nefo unlock-files` 解锁所有被锁定的网站，停止并移除 `nefo` 服务和 `/usr/local/bin/nefo`，关闭面板的端口，然后删除 `/etc/nefo` 和 `/var/lib/nefo`。除非你事先移除，否则网站、数据库和软件会继续运行。
+Nefo 没有卸载命令：你需要以 root 身份手动移除它，只要几步。先用 `nefo unlock-files` 解锁所有被锁定的网站，停止并移除 `nefo` 服务、它的 socket 单元和 `/usr/local/bin/nefo`，关闭面板的端口，然后删除 `/etc/nefo` 和 `/var/lib/nefo`。除非你事先移除，否则网站、数据库和软件会继续运行。
 
 本页逐步说明每一步。它还会说明哪些东西会留在服务器上，因为移除面板并不会移除你用它配置的网站和软件。
 
@@ -44,10 +44,11 @@ Nefo 没有卸载命令：你需要以 root 身份手动移除它，只要几步
 
 ## 3. 记下面板的端口 {#_3-note-the-panel-s-port}
 
-稍后在防火墙中关闭端口时需要它：
+稍后在防火墙中关闭面板的端口和数据库工具的端口时需要它们：
 
 ```sh
 nefo info --port
+nefo info --tools-port
 ```
 
 ## 4. 解锁网站的文件 {#unlock-the-websites-files}
@@ -55,7 +56,7 @@ nefo info --port
 如果你锁定了某些网站的文件（**网站** → 你的网站 → **文件锁定**，见 [国家/地区拦截与文件锁定](./website-protection#lock-a-website-s-files)），锁定期间它们的文件属于 root。在移除面板之前把文件交还给网站，否则它们会一直属于 root：
 
 ```sh
-systemctl stop nefo
+systemctl stop nefo.socket nefo-tools.socket nefo
 nefo unlock-files
 ```
 
@@ -71,15 +72,15 @@ Unlocked the files of blog.example.com
 ## 5. 停止并移除服务和程序 {#_5-stop-and-remove-the-service-and-the-program}
 
 ```sh
-systemctl disable --now nefo
-rm /etc/systemd/system/nefo.service
+systemctl disable --now nefo.socket nefo-tools.socket nefo
+rm -r /etc/systemd/system/nefo.service /etc/systemd/system/nefo.socket /etc/systemd/system/nefo-tools.socket /etc/systemd/system/nefo.service.d
 systemctl daemon-reload
 rm /usr/local/bin/nefo
 ```
 
 ## 6. 关闭面板的端口 {#_6-close-the-panel-s-port}
 
-如果 ufw 已开启，删除面板端口的规则。安装程序添加这些规则时带有注释 `Nefo`。
+如果 ufw 已开启，删除面板端口和数据库工具端口的规则。它们带有注释 `Nefo` 和 `Nefo DB tools`。
 
 1. 列出带编号的规则：
 
@@ -95,10 +96,11 @@ rm /usr/local/bin/nefo
 
 3. ufw 通常还有一条 IPv6 的规则，标有 `(v6)`。每次删除后编号都会变化，所以请再列一次规则，把这条也删除。
 
-如果你用的是 firewalld，以 28443 端口为例：
+如果你用的是 firewalld，以 28443 和 28444 端口为例：
 
 ```sh
 firewall-cmd --permanent --remove-port=28443/tcp
+firewall-cmd --permanent --remove-port=28444/tcp
 firewall-cmd --reload
 ```
 

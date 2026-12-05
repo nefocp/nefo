@@ -42,11 +42,13 @@ El final de la salida se ve así:
 ==> Verifying checksum
 ==> Creating the configuration and the admin account
 ==> Installing the systemd service
-==> Opening port 28443/tcp in ufw
+==> Opening ports 28443/tcp and 28444/tcp in ufw
+==> Starting the panel
 
 Nefo is ready.
 
   URL:      https://203.0.113.10:28443/k3x9p2qa7m1z/
+  DB tools: port 28444 (phpMyAdmin and Adminer open on it)
   Username: admin
   Password: ••••••••••••••••••••
 
@@ -54,7 +56,7 @@ Save this password now: it is stored only as a hash and cannot be shown again.
 After signing in, change it and turn on two-factor authentication.
 The certificate is self-signed, so your browser will warn you the first time.
 
-If your provider has a cloud firewall (security group), allow TCP port 28443 there too.
+If your provider has a cloud firewall (security group), allow TCP ports 28443 (the panel) and 28444 (phpMyAdmin, Adminer) there too.
 Manage the service with: systemctl status|restart nefo   Logs: journalctl -u nefo
 ```
 
@@ -73,9 +75,9 @@ La dirección usa la primera dirección IP del servidor. Si tu proveedor le da a
 3. **Comprueba la firma** de la lista de sumas de verificación con la clave Ed25519 del proyecto, que viene integrada en el instalador. Una versión sin una firma válida se rechaza con el aviso "Do not install this file.", es decir, que no instales ese archivo. Un instalador de una compilación de desarrollo no tiene clave, y avisa de que la firma no se comprueba.
 4. **Comprueba la suma de verificación SHA-256** de la descarga. Si no coincide, la instalación se detiene.
 5. **Instala** el programa como `/usr/local/bin/nefo` y crea `/etc/nefo` y `/var/lib/nefo`, que solo puede leer root.
-6. **Crea la configuración** en `/etc/nefo/config.json`: un puerto aleatorio entre 20000 y 49999, una ruta secreta aleatoria de 12 caracteres y HTTPS activado. También crea la cuenta `admin` con una contraseña aleatoria de 20 caracteres.
-7. **Instala el servicio de systemd** `nefo`, lo inicia y lo habilita al arrancar.
-8. **Abre el puerto del panel** en ufw si ufw está activo, o en firewalld si es el que se está ejecutando. Si ninguno está activo, no modifica ningún firewall.
+6. **Crea la configuración** en `/etc/nefo/config.json`: un puerto aleatorio entre 20000 y 49999, el siguiente puerto para phpMyAdmin y Adminer, una ruta secreta aleatoria de 12 caracteres y HTTPS activado. También crea la cuenta `admin` con una contraseña aleatoria de 20 caracteres.
+7. **Instala el servicio de systemd** `nefo` y sus unidades de socket `nefo.socket` y `nefo-tools.socket`, que mantienen ocupados los puertos del panel mientras se reinicia, los inicia y los habilita al arrancar.
+8. **Abre el puerto del panel y el puerto de las herramientas de bases de datos** en ufw si ufw está activo, o en firewalld si es el que se está ejecutando. Si ninguno está activo, no modifica ningún firewall.
 
 A menos que le pases [opciones de configuración inicial](#set-the-server-up-in-the-same-run), el instalador no instala nada más: ni servidor web, ni PHP, ni base de datos. El panel ofrece configurarlos la primera vez que inicias sesión (consulta [Primeros pasos](./first-steps#set-up-the-server)).
 
@@ -97,7 +99,7 @@ Si escribes `http://` en lugar de `https://`, el panel responde con un error en 
 
 ## Abrir el puerto en el firewall en la nube {#open-the-port-in-your-cloud-firewall}
 
-Si tu proveedor tiene un firewall fuera del servidor (un grupo de seguridad o firewall en la nube), permite allí el puerto TCP del panel. El instalador no puede hacerlo por ti. Más adelante, cuando alojes sitios web, permite también los puertos TCP 80 y 443. Consulta [Requisitos](./requirements#firewalls).
+Si tu proveedor tiene un firewall fuera del servidor (un grupo de seguridad o firewall en la nube), permite allí el puerto TCP del panel, y el puerto de las herramientas de bases de datos si usas phpMyAdmin o Adminer. El instalador no puede hacerlo por ti. Más adelante, cuando alojes sitios web, permite también los puertos TCP 80 y 443. Consulta [Requisitos](./requirements#firewalls).
 
 ## Variables de entorno {#environment-variables}
 

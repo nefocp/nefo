@@ -128,6 +128,7 @@ onMounted(async () => {
               <span><Icon name="server" :size="14" />{{ server.info?.hostname }}</span>
               <span v-if="server.info?.os"><Icon name="monitor" :size="14" />{{ server.info.os }}</span>
               <span><Icon name="link" :size="14" />{{ t('pg.set_port', { port: data.port }) }}</span>
+              <span v-if="data.tools_port" :class="{ 'text-crit': !data.tools_up }" :title="data.tools_up ? undefined : t('errors.dbtools_port_closed', { detail: data.tools_port })"><Icon name="database" :size="14" />{{ t('settings.tools_port', { port: data.tools_port }) }}</span>
             </div>
           </div>
           <div class="svc-actions">

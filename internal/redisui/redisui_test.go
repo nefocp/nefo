@@ -25,7 +25,8 @@ import (
 type fakeRedis struct {
 	ln       net.Listener
 	password string
-	silent   bool // accept connections but never answer
+	user     string // "": AUTH <password> (the default user); else AUTH <user> <password>
+	silent   bool   // accept connections but never answer
 
 	mu   sync.Mutex
 	cmds []string                  // every command received, "SELECT 2"
@@ -64,7 +65,8 @@ func newFake(t *testing.T) *fakeRedis {
 func (f *fakeRedis) client(t *testing.T) *Client {
 	bin := filepath.Join(t.TempDir(), "redis-server")
 	os.WriteFile(bin, nil, 0o600)
-	return &Client{Addr: f.ln.Addr().String(), ConfPath: filepath.Join(t.TempDir(), "none.conf"), Binary: bin, Timeout: 2 * time.Second}
+	return &Client{Addr: f.ln.Addr().String(), ConfPath: filepath.Join(t.TempDir(), "none.conf"), Binary: bin, Timeout: 2 * time.Second,
+		checkSocket: func(string) error { return nil }, checkPeer: func(net.Conn) error { return nil }}
 }
 
 func (f *fakeRedis) commands() []string {
@@ -135,7 +137,7 @@ func (f *fakeRedis) serve(c net.Conn) {
 		cmd := strings.ToUpper(args[0])
 		switch {
 		case cmd == "AUTH":
-			if args[1] == f.password {
+			if (f.user == "" && len(args) == 2 && args[1] == f.password) || (f.user != "" && len(args) == 3 && args[1] == f.user && args[2] == f.password) {
 				authed, reply = true, "+OK\r\n"
 			} else {
 				reply = "-WRONGPASS invalid username-password pair or user is disabled.\r\n"
@@ -280,6 +282,10 @@ func (f *fakeRedis) answer(db int, cmd string, a []string) string {
 		return ":0\r\n"
 	case "FLUSHDB":
 		f.data[db] = map[string]any{}
+		return "+OK\r\n"
+	case "PING":
+		return "+PONG\r\n"
+	case "ACL":
 		return "+OK\r\n"
 	}
 	return "-ERR unknown command '" + cmd + "'\r\n"
@@ -503,7 +509,7 @@ func TestDeleteAndFlush(t *testing.T) {
 
 func TestOnlyAllowedCommands(t *testing.T) {
 	f := newFake(t)
-	cn, err := dial(context.Background(), f.ln.Addr().String(), time.Second)
+	cn, err := dial(context.Background(), "tcp", f.ln.Addr().String(), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

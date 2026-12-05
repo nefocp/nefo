@@ -58,9 +58,11 @@ type webServer interface {
 	baseFiles(ctx context.Context) (map[string][]byte, error)
 	// vhost renders a site from the server-neutral fields of d.
 	vhost(ctx context.Context, d vhostData, rewrite string) ([]byte, error)
-	adminerConf(port, token, php string) []byte
-	// phpMyAdminConf is phpMyAdmin's internal server (see phpmyadmin.go).
-	phpMyAdminConf(port, token, php string) []byte
+	// adminerConf and phpMyAdminConf are the database tools' internal
+	// servers at addr (see dbtools.go), or nil if addr is not one for this
+	// web server.
+	adminerConf(addr, token, php string) []byte
+	phpMyAdminConf(addr, token, php string) []byte
 	// customBytes is the file with the administrator's own directives.
 	customBytes(site *store.Site) []byte
 

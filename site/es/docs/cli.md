@@ -19,6 +19,7 @@ Esta página enumera los comandos y luego muestra cómo administrar el servicio 
 | `nefo setup` | Instala un servidor web, versiones de PHP, un servidor de bases de datos y extras |
 | `nefo unlock-files` | Devuelve sus archivos a los sitios web bloqueados (antes de quitar el panel) |
 | `nefo decrypt-backup` | Descifra una copia de seguridad que cifró el almacenamiento remoto |
+| `nefo sockets` | Muestra (`show`), escribe (`install`) o pasa el panel a (`switch`) las unidades de socket que mantienen sus puertos; consulta [Seguridad](./security#socket-activation) |
 | `nefo version` | Muestra la versión |
 | `nefo init` | Crea el archivo de configuración y la primera cuenta de administrador |
 | `nefo serve` | Ejecuta el panel (systemd lo hace por ti) |
@@ -39,6 +40,7 @@ nefo info
 ```
 URL:    https://panel.example.com:28443/k3x9p2qa7m1z/
 URL:    https://203.0.113.10:28443/k3x9p2qa7m1z/
+Tools:  port 28444 (phpMyAdmin and Adminer)
 Config: /etc/nefo/config.json
 Data:   /var/lib/nefo
 ```
@@ -53,6 +55,7 @@ nefo info --host 203.0.113.10
 |---|---|
 | `--host` | El nombre de host o la dirección IP que se muestra en la URL |
 | `--port` | Muestra solo el número de puerto, para scripts |
+| `--tools-port` | Muestra solo el puerto de las herramientas de bases de datos, para scripts |
 | `--config` | El archivo de configuración que se lee |
 
 ## nefo reset-password {#nefo-reset-password}
@@ -167,7 +170,7 @@ El instalador acepta las mismas opciones, para configurar el servidor en la mism
 Devuelve sus archivos a cada sitio web que tiene los archivos bloqueados (**Sitios web** → (sitio) → **Bloqueo de archivos**, consulta [Bloqueo por país y bloqueo de archivos](./website-protection#lock-a-website-s-files)), con exactamente el propietario, el grupo y los permisos que tenía cada uno antes del bloqueo, y quita los grupos de bloqueo de los sitios web. Ejecútalo como root, con el panel detenido, antes de quitar Nefo (consulta [Desinstalar](./uninstall#unlock-the-websites-files)).
 
 ```sh
-systemctl stop nefo
+systemctl stop nefo.socket nefo-tools.socket nefo
 nefo unlock-files
 ```
 
@@ -242,12 +245,14 @@ Ejecuta el panel. El servicio `nefo` lo inicia con `nefo serve --config /etc/nef
 |---|---|
 | `systemctl status nefo` | Muestra si el panel está en ejecución y sus últimas líneas de registro |
 | `systemctl restart nefo` | Reinicia el panel |
-| `systemctl stop nefo` | Detiene el panel |
-| `systemctl start nefo` | Inicia el panel |
+| `systemctl stop nefo.socket nefo-tools.socket nefo` | Detiene el panel |
+| `systemctl start nefo.socket nefo-tools.socket nefo` | Inicia el panel |
 | `journalctl -u nefo` | Muestra el registro del panel |
 | `journalctl -u nefo -f` | Sigue el registro a medida que llegan líneas nuevas |
 | `journalctl -u nefo -n 100 --no-pager` | Muestra las últimas 100 líneas |
 | `journalctl -u nefo --since "1 hour ago"` | Muestra el registro de la última hora |
+
+systemd mantiene ocupados los puertos del panel mientras se reinicia, con las unidades de socket `nefo.socket` y `nefo-tools.socket` (consulta [Seguridad](./security#socket-activation)). Con solo `systemctl stop nefo`, la siguiente conexión al puerto del panel lo vuelve a iniciar.
 
 Reiniciar el panel no detiene tus sitios web, bases de datos ni otros servicios. También puedes reiniciarlo desde **Configuración** → **Panel** → **Energía** → **Reiniciar el panel**.
 
@@ -261,6 +266,7 @@ Description=Nefo server control panel
 Documentation=https://nefo.io
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -283,6 +289,7 @@ Solo root puede leer `/etc/nefo/config.json`. Lo escribe el instalador, por ejem
 ```json
 {
   "listen": ":28443",
+  "tools_port": 28444,
   "entrance": "k3x9p2qa7m1z",
   "data_dir": "/var/lib/nefo",
   "tls": {
@@ -294,6 +301,7 @@ Solo root puede leer `/etc/nefo/config.json`. Lo escribe el instalador, por ejem
 | Campo | Qué significa |
 |---|---|
 | `listen` | La dirección y el puerto en los que escucha el panel. `:28443` significa el puerto 28443 en todas las direcciones. |
+| `tools_port` | El [puerto de las herramientas de bases de datos](./databases#tools-port), en las mismas direcciones que `listen`. El panel elige uno cuando falta. |
 | `entrance` | La ruta secreta. De 8 a 32 letras minúsculas o dígitos. Cualquier otra ruta responde `404`. |
 | `data_dir` | La carpeta de datos: la base de datos del panel `nefo.db`, los certificados y las claves. |
 | `tls.enabled` | HTTPS para el panel. Mantenlo activado. |
@@ -305,5 +313,5 @@ Solo root puede leer `/etc/nefo/config.json`. Lo escribe el instalador, por ejem
 Después de editar el archivo, reinicia el panel con `systemctl restart nefo`. Si el archivo tiene un error, el panel no se inicia: `journalctl -u nefo` muestra el motivo.
 
 ::: warning Cambiar el puerto
-Si cambias el puerto en `listen`, abre primero el puerto nuevo, tanto en ufw (por ejemplo `ufw allow 31234/tcp`) como en el firewall en la nube de tu proveedor. Si no, no podrás acceder al panel después del reinicio.
+Si cambias el puerto en `listen`, abre primero el puerto nuevo, tanto en ufw (por ejemplo `ufw allow 31234/tcp`) como en el firewall en la nube de tu proveedor. Si no, no podrás acceder al panel después del reinicio. Al reiniciarse, el panel pasa `nefo.socket` al puerto nuevo. Si otro programa ocupa el puerto nuevo, el panel se queda en el anterior y explica el motivo en `journalctl -u nefo`.
 :::

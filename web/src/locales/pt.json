@@ -176,6 +176,7 @@
     "invalid_ip": "{detail} não é um endereço IP nem uma faixa.",
     "invalid_comment": "O comentário pode ter no máximo 60 caracteres e nenhuma aspa.",
     "rule_locks_out": "Negar a porta {detail} para todos bloquearia o seu acesso ao SSH ou ao painel.",
+    "rule_tools_port": "A porta {detail} é onde o phpMyAdmin e o Adminer abrem. As regras dela seguem as da porta do painel: altere essas em vez disso.",
     "rule_changed": "As regras mudaram nesse meio-tempo. Recarregue a página e tente de novo.",
     "rule_protected": "A regra de {detail} é o seu último acesso ao SSH ou ao painel a partir do seu endereço, então não pode ser excluída aqui. Adicione antes uma regra para o seu endereço.",
     "invalid_ssh_settings": "Estas configurações do SSH não são válidas.",
@@ -368,6 +369,15 @@
     "redis_invalid_cursor": "A posição da varredura não é válida. Comece a pesquisa de novo.",
     "redis_key_not_found": "A chave não existe mais.",
     "redis_flush_confirm": "Digite o número do banco de dados para confirmar.",
+    "redis_untrusted": "O painel não enviou a senha do Redis: não conseguiu confirmar que é o Redis do outro lado ({detail}).",
+    "redis_panel_auth_failed": "O Redis recusou a conta própria do painel ({detail}). Reinicie o Redis na página Serviços: assim ele lê os usuários que o painel gravou.",
+    "redis_not_secured": "O painel ainda não gerencia os usuários do Redis: primeiro proteja o Redis na aba Redis.",
+    "redis_too_old": "O Redis {detail} não tem usuários: os sites só podem ter o próprio acesso a partir do Redis 6.",
+    "redis_acl_custom": "O Redis tem usuários configurados à mão ({detail}): o painel não mexe neles.",
+    "redis_name_reserved": "{detail} não pode ser um nome de usuário do Redis.",
+    "redis_access_exists": "{detail} já tem o próprio acesso ao Redis.",
+    "redis_no_free_db": "Nenhum banco de dados do Redis está livre: no máximo {detail} sites podem ter o próprio acesso, e um banco de dados que contém chaves não é dado a um site.",
+    "redis_access_not_found": "Este acesso ao Redis não existe mais.",
     "invalid_project": "{detail} não é um nome de projeto válido. Use letras minúsculas, dígitos e hifens, até 40 caracteres.",
     "project_exists": "Já existe um projeto chamado {detail}.",
     "compose_empty": "O compose.yaml está vazio.",
@@ -520,6 +530,7 @@
     "openlitespeed_config_invalid": "O OpenLiteSpeed recusou a configuração, então nada foi alterado:\n{detail}",
     "reboot_confirm_mismatch": "O nome digitado não é o nome deste servidor.",
     "panel_not_service": "O painel não roda como um serviço do systemd, então não consegue reiniciar a si mesmo.",
+    "dbtools_port_closed": "O phpMyAdmin e o Adminer não podem abrir: o painel não conseguiu escutar na porta deles, {detail}. Outro programa pode estar usando essa porta (veja journalctl -u nefo).",
     "import_path_invalid": "{detail} não é um caminho completo: ele precisa começar com /.",
     "import_path_denied": "O Nefo não lê arquivos compactados de pastas do sistema (/etc, /proc, /dev…) nem dos próprios dados: {detail}",
     "import_not_file": "{detail} não é um arquivo comum.",
@@ -840,6 +851,9 @@
     "process_killed": "Processo parado",
     "redis_flushed": "Banco de dados do Redis esvaziado",
     "redis_key_deleted": "Chave do Redis excluída",
+    "redis_secured": "Redis protegido",
+    "redis_access_created": "Acesso próprio ao Redis dado a um site",
+    "redis_access_removed": "Acesso de um site ao Redis removido",
     "sftp_changed": "Conta SFTP alterada",
     "sftp_disabled": "Conta SFTP desativada",
     "site_expired_suspended": "Site expirado suspenso",
@@ -859,6 +873,7 @@
     "db_upgraded": "MariaDB atualizado",
     "db_switched": "Troca entre MariaDB e MySQL",
     "db_dump_deleted": "Dumps guardados por uma atualização ou troca de servidor de banco de dados excluídos",
+    "db_definers_fixed": "Alterou a conta com que programas armazenados e views rodam",
     "pg_dump_deleted": "Dump guardado por uma atualização do PostgreSQL excluído",
     "import_analysed": "Site a importar analisado",
     "import_stopped": "Importação de site interrompida",
@@ -1006,6 +1021,7 @@
     "system_cleanup": "Liberando espaço em disco",
     "install_software": "Instalando {target}",
     "remove_software": "Removendo {target}",
+    "redis_secure": "Protegendo o Redis",
     "update_software": "Atualizando {target}",
     "docker_run": "Iniciando o contêiner {target}",
     "malware_scan": "Verificação de malware de {target}",
@@ -1047,6 +1063,7 @@
     "remove_web": "Removendo o servidor web",
     "import_analyse": "Lendo {target}",
     "import_run": "Importando {target}",
+    "fix_db_definers": "Alterando a conta com que os programas armazenados rodam",
     "site_delete": "Fazendo backup e excluindo {target}",
     "pg_upgrade": "Atualizando a versão do PostgreSQL"
   },
@@ -1091,6 +1108,27 @@
     "import_reset": "Esvaziar o banco de dados antes (excluir todas as tabelas dele)",
     "importing": "Importando…",
     "imported": "O arquivo foi importado para {name}.",
+    "definers_title": "Programas armazenados que rodam com outra conta",
+    "definers_intro": "Estes procedimentos, funções, triggers, eventos e views rodam com os privilégios de uma conta de fora do banco de dados, geralmente root. Um site pode chamá-los e, por meio deles, ler ou alterar outros bancos de dados. Eles ficaram assim após importações feitas com o Nefo 0.24.1 ou anterior.",
+    "definers_fix_note": "O Nefo faz cada objeto rodar com a conta de importação do seu banco de dados, que só pode usar esse banco. Um objeto que usa outro banco de dados para de funcionar, como depois de importar o dump de novo. Antes, o Nefo salva os comandos originais em /var/backups/panel/db-server. Os objetos marcados Manual ficam como estão: veja a ajuda da verificação de segurança.",
+    "definers_none": "Todos os programas armazenados e views dos bancos de dados do painel rodam com uma conta do próprio banco.",
+    "definers_col_object": "Objeto",
+    "definers_col_definer": "Roda como",
+    "definers_col_action": "Correção",
+    "definers_changed": "O Nefo altera",
+    "definers_manual": {
+      "trigger_order": "Manual: outro trigger da tabela roda no mesmo momento",
+      "function_binlog": "Manual: precisa de DETERMINISTIC com o log binário ligado",
+      "kind": "Manual"
+    },
+    "definers_fix": "Alterar {n} objeto | Alterar {n} objetos",
+    "definer_kind": {
+      "procedure": "procedimento",
+      "function": "função",
+      "trigger": "trigger",
+      "event": "evento",
+      "view": "view"
+    },
     "subtitle": "Bancos de dados MariaDB ou MySQL, cada um com o próprio usuário.",
     "open_adminer": "Abrir no Adminer",
     "remote": "Acesso remoto",
@@ -1147,6 +1185,13 @@
     "install_mysql": "Instalar o MySQL 8.4 em vez disso",
     "install_choice": "O MariaDB usa menos memória e serve para o WordPress e para a maioria das aplicações PHP; escolha o MySQL 8.4 LTS quando uma aplicação precisar do MySQL. Um servidor tem um deles; a página Software pode trocar de um para o outro depois, com os bancos de dados.",
     "open_phpmyadmin": "Abrir no phpMyAdmin",
+    "dbtool_moved": "O {tool} agora abre em uma nova aba, em uma porta própria. Abra-o a partir desta página.",
+    "dbtool_blocked_title": "O seu navegador não consegue acessar a porta {port}",
+    "dbtool_blocked_timeout": "O phpMyAdmin e o Adminer abrem na porta {port}, ao lado da porta {panel} do painel, e o seu navegador não recebe resposta ali. Libere a porta TCP {port} no firewall do seu provedor (grupo de segurança) para os mesmos endereços da porta {panel} e tente de novo.",
+    "dbtool_blocked_refused": "O seu navegador não conseguiu se conectar à porta {port}. Se ele mostrar um aviso de certificado no endereço abaixo, abra-o uma vez e aceite, como fez para o painel. Caso contrário, libere a porta TCP {port} no firewall do seu provedor (grupo de segurança), como a porta {panel}.",
+    "dbtool_popup_title": "O seu navegador bloqueou a nova aba",
+    "dbtool_popup": "Abra o {tool} com este link em até 30 segundos, ou permita pop-ups para o painel.",
+    "dbtool_popup_open": "Abrir o {tool}",
     "slow_rotation": "Rotacionado ao chegar a {mb} MB, ou quando a entrada mais antiga tiver {days} dias, sem reiniciar; os {keep} logs anteriores ficam guardados compactados ao lado dele.",
     "slow_rotated": "{n} arquivo de log antigo guardado ({size}). | {n} arquivos de log antigos guardados ({size})."
   },
@@ -1475,6 +1520,7 @@
     "enable": "Ativar o firewall",
     "enable_confirm": "Ativar o firewall? O SSH (porta {ssh}) e o painel (porta {panel}) continuam abertos. As outras portas são fechadas, a menos que uma regra as permita.",
     "enable_confirm_web": "Ativar o firewall? O SSH (porta {ssh}), o painel (porta {panel}) e os seus sites ({web}) continuam abertos. As outras portas são fechadas, a menos que uma regra as permita.",
+    "enable_confirm_tools": "O phpMyAdmin e o Adminer (porta {port}) continuam abertos para os mesmos endereços do painel.",
     "enabled": "O firewall está ativado.",
     "your_ip": "O seu endereço IP: {ip}",
     "add_rule": "Adicionar regra",
@@ -1495,6 +1541,7 @@
     "from": "Origem",
     "protected": "protegida",
     "protected_hint": "Esta regra é o seu último acesso ao SSH ou ao painel a partir do seu endereço ({ip}), então não pode ser excluída aqui. Para substituí-la, adicione primeiro a nova regra.",
+    "tools_hint": "A porta {port} é onde o phpMyAdmin e o Adminer abrem. O painel mantém as regras dela em sintonia com as da porta {panel} do painel: para mudar quem pode acessá-la, altere as regras da porta {panel}.",
     "added_hint": "Estas regras passam a valer quando você ativa o firewall. Ativá-lo também abre o SSH, o painel e os sites para todos. Para excluir uma regra, ative o firewall primeiro: o ufw só numera as regras enquanto está ativado.",
     "added_rule": "Regra (comando do ufw)",
     "added_none": "Nenhuma regra ainda. Adicione as portas de que outros programas neste servidor precisam antes de ativar o firewall.",
@@ -1615,7 +1662,8 @@
     "mail_testing": "Aguardando o provedor…",
     "mail_result_sent": "Enviada. O provedor respondeu: {detail}",
     "mail_result_deferred": "Ainda não entregue: o Postfix continua tentando. O provedor respondeu: {detail}",
-    "mail_result_bounced": "O provedor recusou a mensagem: {detail}"
+    "mail_result_bounced": "O provedor recusou a mensagem: {detail}",
+    "tools_port": "phpMyAdmin, Adminer: porta {port}"
   },
   "software": {
     "setup_again": "Executar a configuração novamente",
@@ -1846,6 +1894,8 @@
     "compose_intro": "Um projeto é um compose.yaml que roda vários contêineres juntos. O painel o verifica antes de cada início.",
     "compose_none": "Nenhum projeto Compose ainda.",
     "compose_missing": "O plugin Docker Compose não está instalado. O painel o instala quando você inicia um projeto.",
+    "compose_version": "Docker Compose {version}.",
+    "compose_version_docker": "Docker Compose {version}, do repositório do Docker (download.docker.com). O painel só pega este plugin de lá: o próprio Docker vem da sua distribuição.",
     "col_project": "Projeto",
     "col_state": "Estado",
     "col_containers": "Contêineres",
@@ -2697,7 +2747,58 @@
     "seconds": "{n} s",
     "delete_confirm": "Excluir a chave {name} do banco de dados {db}?",
     "deleted": "{name} foi excluída.",
-    "flushed": "O banco de dados {db} está vazio."
+    "flushed": "O banco de dados {db} está vazio.",
+    "access_title": "Quem pode usar o Redis",
+    "open_title": "O Redis não tem senha",
+    "open_text": "Qualquer programa neste servidor pode ler e alterar o que o Redis guarda, inclusive o código de cada site: um site pode ler os dados em cache de outro e alterá-los (opções do WordPress, sessões).",
+    "has_password_title": "Uma senha para todos os sites",
+    "has_password_text": "O Redis tem senha (requirepass), e cada site que a conhece pode ler e alterar os dados dos outros. Deixe o painel gerenciar os usuários do Redis para dar a cada site o próprio acesso: a senha atual continua funcionando.",
+    "secure_button": "Proteger o Redis…",
+    "manage_button": "Dar aos sites o próprio acesso…",
+    "secure_title": "Proteger o Redis?",
+    "manage_title": "Deixar o painel gerenciar os usuários do Redis?",
+    "secure_what": "O painel:",
+    "secure_1": "dá ao Redis uma senha compartilhada e uma conta própria do painel, e deixa os comandos de administração (CONFIG, MODULE, DEBUG, REPLICAOF…) fora do alcance dos sites;",
+    "secure_2": "ativa o socket Unix do Redis, que só o root e o Redis podem usar: o navegador de chaves do painel se conecta por ele;",
+    "secure_3": "reinicia o Redis (alguns segundos sem cache).",
+    "secure_change_none": "Os sites que hoje usam o Redis sem senha não conseguem mais se conectar a ele. O WordPress com o plugin Redis Object Cache passa a mostrar “Error establishing a Redis connection” no lugar das páginas até receber as novas configurações. Para mantê-lo no ar enquanto isso (sem cache, um pouco mais lento), adicione antes define( 'WP_REDIS_GRACEFUL', true ); ao wp-config.php dele. Depois, dê a cada site o próprio acesso aqui e cole as configurações dele, ou use a senha compartilhada.",
+    "secure_change_kept": "Os sites que usam a senha atual continuam funcionando. Depois, dê a cada site o próprio acesso aqui e cole as configurações dele no site.",
+    "secure_confirm": "Proteger o Redis",
+    "secure_done": "O Redis está protegido. Dê o próprio acesso a cada site que o usa, aqui embaixo.",
+    "blocked_custom": "O Redis tem usuários configurados à mão ({detail}), então o painel não mexe nos usuários dele.",
+    "blocked_old": "O Redis {detail} não tem usuários (eles vieram com o Redis 6), então os sites não podem ter o próprio acesso.",
+    "managed_text": "O Redis pede senha. Um site com o próprio acesso só vê as próprias chaves, no próprio banco de dados, sem os comandos de administração.",
+    "managed_text_anydb": "O Redis pede senha. Um site com o próprio acesso só vê as chaves que começam com o prefixo dele. Nesta versão do Redis ele não pode esvaziar um banco de dados: mantenha WP_REDIS_SELECTIVE_FLUSH ativado.",
+    "socket": "O painel se conecta pelo socket Unix {path}, nunca por TCP.",
+    "shared_label": "Senha compartilhada",
+    "shared_show": "Mostrar",
+    "shared_unknown": "O Redis manteve a senha que tinha: o painel só conhece a impressão digital (hash) dela.",
+    "shared_hint": "Para o software que você configura à mão: alcança todas as chaves, sem os comandos de administração. Um acesso por site é mais seguro.",
+    "access_count": "{n} de {max} acessos",
+    "col_site": "Site",
+    "col_user": "Usuário",
+    "col_db": "Banco de dados",
+    "col_prefix": "Prefixo das chaves",
+    "no_access": "Nenhum site tem o próprio acesso ainda.",
+    "access_add": "Dar a um site o próprio acesso",
+    "access_add_title": "Acesso ao Redis para um site",
+    "access_add_text": "O site recebe um usuário do Redis com o nome do usuário Linux dele, uma senha nova, um banco de dados próprio e um prefixo de chaves. Ele não pode ver nem alterar outras chaves.",
+    "access_site": "Site",
+    "access_create": "Criar o acesso",
+    "access_none_left": "Todos os sites já têm o próprio acesso.",
+    "access_created": "{domain} tem o próprio acesso ao Redis. Coloque as configurações no site.",
+    "access_settings": "Configurações",
+    "access_settings_title": "Acesso ao Redis de {domain}",
+    "access_server": "Servidor",
+    "access_user": "Nome de usuário",
+    "access_password": "Senha",
+    "access_db": "Banco de dados",
+    "access_prefix": "Prefixo das chaves",
+    "access_wp": "WordPress com o plugin Redis Object Cache: coloque estas linhas no wp-config.php, acima da linha “That's all, stop editing!”, no lugar das linhas WP_REDIS_ que já existirem. Depois ative o cache de objetos em Configurações → Redis. Com WP_REDIS_GRACEFUL, o site continua funcionando, sem cache, quando não consegue se conectar ao Redis.",
+    "access_other": "Outras aplicações: entre com o nome de usuário e a senha (AUTH usuário senha), selecione o banco de dados e comece cada chave com o prefixo; o Redis recusa as outras chaves.",
+    "access_remove": "Remover",
+    "access_remove_confirm": "Remover o acesso ao Redis de {domain}? O banco de dados {db} é esvaziado e o site não consegue mais entrar no Redis com ele: tire também as linhas WP_REDIS_ do wp-config.php.",
+    "access_removed": "O acesso ao Redis de {domain} foi removido."
   },
   "git": {
     "button": "Git",
@@ -3520,7 +3621,8 @@
     "evictions": "{n} itens foram descartados para abrir espaço: o limite de memória foi atingido.",
     "restart_confirm": "Reiniciar o Memcached? Tudo o que ele guarda se perde.",
     "restarted": "O Memcached reiniciou e está vazio.",
-    "php_hint": "O PHP se conecta a 127.0.0.1, porta 11211, com a extensão memcached. Instalar o Memcached adiciona a extensão a todas as versões do PHP instaladas e às versões do PHP instaladas depois."
+    "php_hint": "O PHP se conecta a 127.0.0.1, porta 11211, com a extensão memcached. Instalar o Memcached adiciona a extensão a todas as versões do PHP instaladas e às versões do PHP instaladas depois.",
+    "shared_note": "O Memcached não tem senhas: cada site neste servidor pode ler e alterar o que os outros guardam nele. Para vários sites, use o Redis com um acesso para cada um."
   },
   "pg": {
     "no_match": "Nada corresponde ao filtro.",
@@ -3915,7 +4017,12 @@
       "redis_no_password": {
         "title": "O Redis não tem senha",
         "text_public": "O Redis escuta em um endereço público sem senha: quem o alcançar pode ler e alterar os dados dele e, muitas vezes, tomar o servidor.",
-        "text_local": "Só programas neste servidor conseguem acessá-lo, mas qualquer um deles, inclusive todos os sites, pode ler e alterar os dados dele."
+        "text_local": "Só programas neste servidor conseguem acessá-lo, mas qualquer um deles, inclusive todos os sites, pode ler e alterar os dados dele.",
+        "text_shared": "{sites} sites neste servidor executam código, e cada um pode ler e alterar o que os outros guardam no Redis (opções do WordPress, sessões). Proteja o Redis na aba Redis e dê a cada site o próprio acesso."
+      },
+      "memcached_shared": {
+        "title": "{sites} sites compartilham o Memcached",
+        "text": "O Memcached não tem senhas: o código de cada site pode ler e alterar o que os outros guardam nele. Use o Redis com um acesso para cada site, ou deixe o Memcached para um só site."
       },
       "docker_public": {
         "title": "O Docker publica portas de {container}",
@@ -3963,6 +4070,10 @@
       "wp_debug": {
         "title": "O modo de depuração do WordPress está ativado em {domain}",
         "text": "Com o WP_DEBUG ativado, o WordPress pode mostrar erros do PHP e caminhos aos visitantes. Desative-o quando terminar."
+      },
+      "db_foreign_definer": {
+        "title": "{n} programa armazenado ou view de {db} roda com outra conta | {n} programas armazenados ou views de {db} rodam com outra conta",
+        "text": "{objects}. Eles rodam com os privilégios de uma conta de fora do banco de dados, muitas vezes root: o site pode chegar a outros bancos de dados por meio deles. Eles ficaram assim após importações feitas com o Nefo 0.24.1 ou anterior."
       }
     },
     "ok": {
@@ -3980,6 +4091,7 @@
       "accounts_empty_password": "Nenhuma conta tem senha vazia",
       "public_services": "Os bancos de dados e caches só escutam neste servidor",
       "redis_password": "O Redis tem senha",
+      "memcached_shared": "O Memcached não é compartilhado por vários sites",
       "docker_ports": "Nenhum contêiner publica portas em todos os endereços",
       "site_https": "Todos os sites usam HTTPS",
       "site_certs": "Nenhum certificado expirou ou está para expirar",
@@ -3987,7 +4099,8 @@
       "site_permissions": "Nenhum arquivo gravável por todos nos sites",
       "php_display_errors": "O PHP não mostra erros aos visitantes",
       "php_expose": "O PHP não anuncia a própria versão",
-      "wordpress": "Os sites WordPress estavam atualizados na última verificação"
+      "wordpress": "Os sites WordPress estavam atualizados na última verificação",
+      "db_definers": "Programas armazenados e views rodam com contas do próprio banco de dados"
     },
     "name": {
       "ssh_root": "login do root por SSH",
@@ -4004,6 +4117,7 @@
       "accounts_empty_password": "senhas vazias",
       "public_services": "bancos de dados em endereços públicos",
       "redis_password": "senha do Redis",
+      "memcached_shared": "Memcached compartilhado",
       "docker_ports": "portas do Docker",
       "site_https": "HTTPS dos sites",
       "site_certs": "certificados",
@@ -4011,7 +4125,8 @@
       "site_permissions": "permissões de arquivos",
       "php_display_errors": "erros do PHP",
       "php_expose": "cabeçalho de versão do PHP",
-      "wordpress": "atualizações do WordPress"
+      "wordpress": "atualizações do WordPress",
+      "db_definers": "contas dos programas armazenados"
     },
     "wp_hint": "As atualizações do WordPress vêm da última verificação de cada site feita pela página WordPress; a verificação de segurança nunca executa o wp-cli."
   },

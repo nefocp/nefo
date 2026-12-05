@@ -14,6 +14,7 @@ import { formatBytesL, formatDateTime } from '../format.js'
 import { list } from '../data.js'
 import { toast } from '../toast.js'
 import { useJob } from '../composables/useJob.js'
+import { openDBTool } from '../dbtools.js'
 
 // DbPostgres is the PostgreSQL tab of the Databases page: databases, each
 // owned by a role of the same name, with their logins, import and export,
@@ -76,7 +77,16 @@ const remoteCount = computed(() => databases.value.filter((d) => list(d.remote_h
 const totalSize = computed(() => databases.value.reduce((a, d) => a + (d.size || 0), 0))
 const maxSize = computed(() => Math.max(1, ...databases.value.map((d) => d.size || 0)))
 const formatDate = (v) => new Date(v).toLocaleDateString(locale.value, { year: 'numeric', month: 'short', day: 'numeric' })
-const adminerURL = (d) => `adminer/?${new URLSearchParams({ pgsql: 'localhost', username: d.username, db: d.name, ns: 'public' })}`
+// Adminer opens in a new tab on the database tools' port (dbtools.js).
+const adminerPath = (d) => `?${new URLSearchParams({ pgsql: 'localhost', username: d.username, db: d.name, ns: 'public' })}`
+async function openAdminer(path) {
+  error.value = ''
+  try {
+    await openDBTool('adminer', path)
+  } catch (e) {
+    error.value = errorMessage(e)
+  }
+}
 
 async function restart() {
   clearMessages()
@@ -291,7 +301,7 @@ const filtered = computed(() => {
 function actions(d, adminer) {
   return [
     { label: t('databases.show'), icon: 'key', inline: true, onClick: () => showCredentials(d) },
-    adminer ? { label: t('databases.open_adminer'), icon: 'external', href: adminerURL(d) } : null,
+    adminer ? { label: t('databases.open_adminer'), icon: 'external', onClick: () => openAdminer(adminerPath(d)) } : null,
     { label: t('postgres.export'), icon: 'download', href: `api/postgres/databases/${d.id}/export` },
     { label: t('databases.import'), icon: 'upload', onClick: () => openImport(d) },
     { label: t('databases.change_password'), icon: 'refresh', onClick: () => newPassword(d) },
@@ -339,7 +349,7 @@ onMounted(async () => {
             </div>
           </div>
           <div class="svc-actions">
-            <a v-if="adminer" class="btn" href="adminer/?pgsql=localhost" target="_blank" rel="noopener"><AppLogo name="adminer" size="xs" />{{ t('databases.open_adminer') }}</a>
+            <button v-if="adminer" type="button" class="btn" @click="openAdminer('?pgsql=localhost')"><AppLogo name="adminer" size="xs" />{{ t('databases.open_adminer') }}</button>
             <button v-if="ready && list(versions?.upgrades).length" type="button" class="btn" :disabled="jobRunning" @click="openUpgrade">
               <Icon name="upload" :size="15" />{{ t('pgv.upgrade') }}
             </button>
@@ -384,7 +394,7 @@ onMounted(async () => {
           </div>
           <p class="muted small">{{ t('postgres.connect_hint', { port: creds.port }) }}</p>
           <p v-if="adminer" class="note">
-            <a class="btn btn-sm" :href="adminerURL(creds)" target="_blank" rel="noopener"><Icon name="external" :size="15" />{{ t('databases.open_adminer') }}</a>
+            <button type="button" class="btn btn-sm" @click="openAdminer(adminerPath(creds))"><Icon name="external" :size="15" />{{ t('databases.open_adminer') }}</button>
           </p>
         </section>
 

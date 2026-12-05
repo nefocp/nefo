@@ -8,8 +8,42 @@ description: Mỗi bản phát hành của Nefo thay đổi những gì, từ m�
 Mọi bản phát hành của Nefo, bản mới nhất ở trên cùng, kèm những gì mới, những gì thay đổi, những gì đã sửa, và những điều cần biết trước khi cập nhật. Mỗi bản có liên kết tới trang của nó trên GitHub, nơi có chương trình cho amd64 và arm64, trình cài đặt, danh sách checksum và chữ ký. Cách cập nhật xem ở trang [Cập nhật](./docs/update).
 
 ::: warning Quay về bản cũ sau khi cập nhật
-v0.21.0, v0.22.0, v0.23.0, v0.24.0 và v0.25.0 đều đổi định dạng cơ sở dữ liệu của panel ở lần chạy đầu tiên. Sau đó, bản cũ hơn sẽ không chịu chạy với dữ liệu này nữa. Nếu muốn giữ đường lui, hãy chép thư mục `/var/lib/nefo` trước khi cập nhật, như hướng dẫn ở trang [Cập nhật](./docs/update#if-an-update-fails).
+v0.21.0, v0.22.0, v0.23.0, v0.24.0, v0.25.0 và v0.26.0 đều đổi định dạng cơ sở dữ liệu của panel ở lần chạy đầu tiên. Sau đó, bản cũ hơn sẽ không chịu chạy với dữ liệu này nữa. Nếu muốn giữ đường lui, hãy chép thư mục `/var/lib/nefo` trước khi cập nhật, như hướng dẫn ở trang [Cập nhật](./docs/update#if-an-update-fails).
 :::
+
+## v0.26.0
+
+Ngày 6/12/2026 · [Bản phát hành trên GitHub](https://github.com/nefocp/nefo/releases/tag/v0.26.0)
+
+phpMyAdmin và Adminer có cổng riêng, mỗi website có quyền truy cập Redis riêng, và phần thứ hai của đợt rà soát bảo mật: người dùng của một website không còn chiếm được cổng mà panel hay web server vừa nhả ra, cũng không còn với tới website khác qua một Redis dùng chung. Hãy đọc mục **Trước khi cập nhật** trước.
+
+**Mới**
+
+- **phpMyAdmin và Adminer có cổng riêng:** giờ chúng mở trên cổng của công cụ database (cổng panel + 1, hoặc một cổng trống khác), dưới đường dẫn `/dbtools/`, không bao giờ ở địa chỉ của panel, nên trang chúng hiển thị không thể đóng vai panel. Panel mở chúng bằng một vé dùng một lần gắn với phiên đăng nhập của bạn, và đăng xuất là chúng đóng theo. ufw cho vào cổng này đúng những ai nó cho vào cổng panel, và trang **Cài đặt** có ghi cổng. Dấu trang cũ sẽ dẫn tới **Cơ sở dữ liệu**. Xem [Cổng của công cụ database](./docs/databases#tools-port).
+- **Mỗi website một quyền truy cập Redis:** **Bảo mật Redis…** đặt mật khẩu cho Redis và chặn các lệnh quản trị của nó. Sau đó **Cấp quyền truy cập riêng cho website** tạo một user Redis chỉ với tới được key của chính nó, trong database riêng của nó, kèm các dòng để dán vào `wp-config.php`. Redis cài từ bây giờ được bảo mật ngay từ đầu. Xem [Ai được dùng Redis](./docs/databases#redis-access).
+- **Kiểm tra bảo mật: chương trình lưu trữ chạy dưới tài khoản khác.** Procedure, function, trigger, event và view được nhập trước v0.25.0 có thể vẫn chạy bằng `root` và với tới các database khác. Bước kiểm tra liệt kê chúng, và panel có thể giao chúng cho tài khoản nhập dữ liệu của chính database đó, từng đối tượng một, giữ nguyên bản gốc nếu việc đó thất bại. Những đối tượng không đổi an toàn được thì tài liệu hướng dẫn cách sửa tay. Xem [Chương trình lưu trữ chạy dưới tài khoản khác](./docs/security-check#db-definers).
+- **Kiểm tra bảo mật:** cảnh báo khi Redis không có mật khẩu, hoặc Memcached, được dùng chung bởi từ hai website chạy code trở lên. Giờ có 24 mục kiểm tra.
+
+**Bảo mật**
+
+- **Các cổng của panel luôn được giữ:** giờ systemd giữ cổng panel và cổng của công cụ database (unit `nefo.socket` và `nefo-tools.socket`), nên không chương trình nào khác trên máy chiếm được chúng khi panel khởi động lại hay cập nhật. Xem [Các cổng của panel luôn được giữ](./docs/security#socket-activation).
+- **Máy chủ nội bộ của phpMyAdmin và Adminer** từng nghe trên một cổng ngẫu nhiên của 127.0.0.1. Khi cổng đó trống, chẳng hạn lúc web server tải lại cấu hình, người dùng của một website có thể chiếm nó, nhận các yêu cầu kèm token bí mật của công cụ, hoặc làm web server không khởi động được. Giờ chúng nghe trên một Unix socket trong thư mục chỉ root dùng được (Nginx), trên cổng 80 của 127.0.0.2 và 127.0.0.3 (Apache), hoặc trên một cổng dưới 1024 (OpenLiteSpeed), và panel không gửi gì tới chúng trước khi kiểm tra rằng đầu bên kia đúng là web server.
+- **Webhook của Git deploy:** bộ nghe webhook của panel chuyển từ 127.0.0.1:7809 sang một Unix socket, nên người dùng của một website không còn nhận được webhook của website khác (GitLab gửi kèm chính chuỗi bí mật), cũng không kích hoạt hay chặn được việc deploy của chúng. Webhook tới lúc panel đang dừng sẽ nhận lỗi, còn website vẫn chạy bình thường.
+- **Redis:** trang Redis của panel chỉ kết nối tới Redis qua Unix socket của nó, và không bao giờ gửi mật khẩu qua TCP cho một chương trình không chạy dưới user của Redis.
+- **Moodle và Drupal** từng tạo một số tệp lúc chạy (PHP đã biên dịch trong bộ nhớ đệm của Moodle, template đã biên dịch của Drupal) mà mọi user trên máy đều ghi được, nên người dùng của website khác có thể sửa mã PHP mà website đó chạy. Giờ panel thêm vài dòng vào `config.php` hoặc `settings.php` của chúng để chuyện đó không xảy ra nữa, và sửa lại quyền tệp của các website đã có.
+
+**Đã sửa**
+
+- Docker Compose không cài được trên Debian 12, nên các app Docker không chạy được ở đó. Giờ panel lấy plugin Compose từ kho của chính Docker, chỉ đúng gói đó và được kiểm tra bằng khóa ký của Docker; bản thân Docker vẫn lấy từ Debian. Trên Debian 13, sau khi cài Docker thì không có lệnh `docker`.
+- Đầu trang kiểm tra bảo mật ghi "Chưa kiểm tra lần nào" ngay cạnh thời điểm của lần kiểm tra trước.
+
+**Trước khi cập nhật**
+
+- v0.26.0 đổi định dạng cơ sở dữ liệu của panel (xem cảnh báo ở trên).
+- Lần cập nhật từ v0.25.0 là lần cuối cổng panel bị bỏ trống vài giây lúc panel khởi động lại, như mọi lần cập nhật trước đây: v0.25.0 không thể bàn giao cổng. Vài giây sau khi chạy, v0.26.0 tự khởi động lại một lần để chuyển sang các socket unit, và từ đó systemd luôn giữ cổng.
+- phpMyAdmin và Adminer cần cổng mới được mở trên tường lửa. Panel tự mở cổng này trong ufw. Nếu dùng firewalld hoặc tường lửa của nhà cung cấp, bạn tự mở: `nefo info` ghi cổng ở dòng **Tools:**, và **Mở bằng phpMyAdmin** sẽ nêu tên cổng khi trình duyệt không kết nối được.
+- Redis đã cài sẵn không bị thay đổi: nó vẫn không có mật khẩu cho tới khi bạn chọn **Bảo mật Redis…**. Khi đó các website WordPress đang dùng nó cần các dòng mới trong `wp-config.php`. Hãy thêm `define( 'WP_REDIS_GRACEFUL', true );` trước, để chúng vẫn chạy trong lúc chuyển.
+- Không cần đổi gì ở GitHub, GitLab hay Gitea: cấu hình của các website sẽ trỏ tới bộ nghe webhook mới sau lần chạy đầu tiên của v0.26.0.
 
 ## v0.25.0
 

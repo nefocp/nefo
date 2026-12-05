@@ -114,6 +114,7 @@ onMounted(load)
             <li v-else><Icon name="shield" :size="14" />{{ t('memcached.udp_off') }}</li>
             <li><Icon name="link" :size="14" />{{ t('memcached.connections', { n: formatNumber(info.connections, locale), max: formatNumber(info.max_conns, locale) }) }}</li>
             <li v-if="info.evictions"><Icon name="alert" :size="14" />{{ t('memcached.evictions', { n: formatNumber(info.evictions, locale) }) }}</li>
+            <li><Icon name="lockOpen" :size="14" />{{ t('memcached.shared_note') }}</li>
           </ul>
           <p class="muted small" style="margin: 0">{{ t('memcached.php_hint') }}</p>
         </section>

@@ -7,6 +7,7 @@ import { api } from '../api.js'
 import { errorMessage } from '../errors.js'
 import { formatBytes, formatUptime } from '../format.js'
 import AppLogo from '../components/AppLogo.vue'
+import RedisAccess from '../components/RedisAccess.vue'
 
 // Redis: find keys, see their values, delete keys. A tab of the Databases
 // page (embedded).
@@ -138,6 +139,13 @@ const typeClass = (type) => ({ string: 'tag-info', hash: 'tag-ok', list: 'tag-wa
 const dbKeys = (i) => info.value?.databases?.[i]?.keys ?? 0
 const memPct = computed(() => (info.value?.max_memory ? Math.min(100, (info.value.used_memory / info.value.max_memory) * 100) : null))
 
+// After Redis was secured or an access changed: the browser signs in
+// differently, and a removed access emptied its database.
+async function refresh() {
+  await loadInfo()
+  if (ready.value) scan()
+}
+
 onMounted(async () => {
   await loadInfo()
   if (ready.value) {
@@ -157,6 +165,9 @@ onMounted(async () => {
     <p v-if="notice" class="alert alert-ok" role="status">{{ notice }}</p>
 
     <span v-if="loading" class="skel" style="height: 220px; border-radius: 14px"></span>
+
+    <!-- Who may use Redis: its password and each website's own access. -->
+    <RedisAccess v-if="!loading" @changed="refresh" />
 
     <template v-if="info && !loading">
       <div v-if="!info.installed" class="card empty">

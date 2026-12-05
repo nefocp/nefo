@@ -5,7 +5,7 @@ description: Quita Nefo de un servidor a mano, y decide primero qué pasa con lo
 
 # Desinstalar
 
-Nefo no tiene un comando de desinstalación: lo quitas a mano, como root, en unos pocos pasos. Desbloquea los sitios web bloqueados con `nefo unlock-files`, detén y quita el servicio `nefo` y `/usr/local/bin/nefo`, cierra el puerto del panel y elimina `/etc/nefo` y `/var/lib/nefo`. Tus sitios web, bases de datos y software siguen funcionando, salvo que los quites antes.
+Nefo no tiene un comando de desinstalación: lo quitas a mano, como root, en unos pocos pasos. Desbloquea los sitios web bloqueados con `nefo unlock-files`, detén y quita el servicio `nefo`, sus unidades de socket y `/usr/local/bin/nefo`, cierra los puertos del panel y elimina `/etc/nefo` y `/var/lib/nefo`. Tus sitios web, bases de datos y software siguen funcionando, salvo que los quites antes.
 
 Esta página muestra cada paso. También explica qué queda en el servidor, porque quitar el panel no quita los sitios web ni el software que configuraste con él.
 
@@ -44,10 +44,11 @@ La última versión de PHP se queda, porque la configuración del servidor web n
 
 ## 3. Anota el puerto del panel {#_3-note-the-panel-s-port}
 
-Necesitas el puerto para cerrarlo después en el firewall:
+Necesitas el puerto del panel y el de las herramientas de bases de datos para cerrarlos después en el firewall:
 
 ```sh
 nefo info --port
+nefo info --tools-port
 ```
 
 ## 4. Desbloquea los archivos de los sitios web {#unlock-the-websites-files}
@@ -55,7 +56,7 @@ nefo info --port
 Si bloqueaste los archivos de algunos sitios web (**Sitios web** → (sitio) → **Bloqueo de archivos**, consulta [Bloqueo por país y bloqueo de archivos](./website-protection#lock-a-website-s-files)), sus archivos pertenecen a root mientras están bloqueados. Devuélveselos a los sitios web antes de quitar el panel, o seguirán siendo de root:
 
 ```sh
-systemctl stop nefo
+systemctl stop nefo.socket nefo-tools.socket nefo
 nefo unlock-files
 ```
 
@@ -71,15 +72,15 @@ Cada archivo y cada carpeta recuperan exactamente el propietario, el grupo y los
 ## 5. Detén y quita el servicio y el programa {#_5-stop-and-remove-the-service-and-the-program}
 
 ```sh
-systemctl disable --now nefo
-rm /etc/systemd/system/nefo.service
+systemctl disable --now nefo.socket nefo-tools.socket nefo
+rm -r /etc/systemd/system/nefo.service /etc/systemd/system/nefo.socket /etc/systemd/system/nefo-tools.socket /etc/systemd/system/nefo.service.d
 systemctl daemon-reload
 rm /usr/local/bin/nefo
 ```
 
 ## 6. Cierra el puerto del panel {#_6-close-the-panel-s-port}
 
-Si ufw está activado, elimina las reglas del puerto del panel. El instalador las agregó con el comentario `Nefo`.
+Si ufw está activado, elimina las reglas del puerto del panel y del puerto de las herramientas de bases de datos. Tienen los comentarios `Nefo` y `Nefo DB tools`.
 
 1. Muestra las reglas con sus números:
 
@@ -95,10 +96,11 @@ Si ufw está activado, elimina las reglas del puerto del panel. El instalador la
 
 3. ufw suele tener una segunda regla para IPv6, marcada con `(v6)`. Los números cambian después de cada eliminación, así que vuelve a mostrar las reglas y elimina también esa.
 
-Si usas firewalld, con el puerto 28443 como ejemplo:
+Si usas firewalld, con los puertos 28443 y 28444 como ejemplo:
 
 ```sh
 firewall-cmd --permanent --remove-port=28443/tcp
+firewall-cmd --permanent --remove-port=28444/tcp
 firewall-cmd --reload
 ```
 

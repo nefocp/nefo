@@ -1,11 +1,20 @@
 # Reference copy of the unit that scripts/install.sh writes, for distribution
 # packages. The panel manages the whole server, so it runs as root; the attack
 # surface is kept small in the code instead (see CONTRIBUTING.md).
+#
+# systemd holds the panel's ports through two socket units, nefo.socket and
+# nefo-tools.socket (see nefo.socket here), so that they stay taken while the
+# panel restarts. The panel writes them from /etc/nefo/config.json: a package
+# runs "nefo sockets install --config /etc/nefo/config.json" after "nefo
+# init" and before starting this unit. Without them the panel listens itself.
 [Unit]
 Description=Nefo server control panel
 Documentation=https://nefo.io
 After=network-online.target
 Wants=network-online.target
+# systemd never gives up restarting the panel: that would also close its
+# socket units and free its ports.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple

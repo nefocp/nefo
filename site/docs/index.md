@@ -50,7 +50,7 @@ Each server has one panel account, `admin`. Nefo has no separate logins for cust
 - Install and uninstall each component (web server, PHP versions and the ionCube Loader, MariaDB or MySQL, PostgreSQL, Redis, Node.js, Python, Java, Docker and more). Nefo refuses to remove one that websites, databases or containers still use. See [Software](./software).
 - Run Docker containers and Compose projects. Nefo checks Compose files for unsafe settings, such as privileged containers or ports open to the internet. See [Docker](./docker).
 - Control the firewall (ufw), fail2ban, SSH settings, a web application firewall per website and a malware scanner. See [Security](./security).
-- Run the security check: 22 quick checks of the server, each with a link to the fix, on demand or daily. See [Security check](./security-check).
+- Run the security check: 24 quick checks of the server, each with a link to the fix, on demand or daily. See [Security check](./security-check).
 - Use a terminal in the browser, and manage services, processes, background programs and cron jobs. See [System tools](./system).
 - Watch that each website answers, with its uptime and response times. See [Monitoring](./websites#monitoring).
 - Let websites send e-mail through an SMTP relay, and get alerts by Telegram, e-mail, Discord, Slack or a webhook, also when someone signs in. See [Mail and alerts](./mail-alerts).

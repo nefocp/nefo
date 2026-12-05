@@ -42,11 +42,13 @@ Nefo 可以安装在 x86-64 或 ARM64 上的 Ubuntu 22.04、24.04 和 26.04，�
 ==> Verifying checksum
 ==> Creating the configuration and the admin account
 ==> Installing the systemd service
-==> Opening port 28443/tcp in ufw
+==> Opening ports 28443/tcp and 28444/tcp in ufw
+==> Starting the panel
 
 Nefo is ready.
 
   URL:      https://203.0.113.10:28443/k3x9p2qa7m1z/
+  DB tools: port 28444 (phpMyAdmin and Adminer open on it)
   Username: admin
   Password: ••••••••••••••••••••
 
@@ -54,7 +56,7 @@ Save this password now: it is stored only as a hash and cannot be shown again.
 After signing in, change it and turn on two-factor authentication.
 The certificate is self-signed, so your browser will warn you the first time.
 
-If your provider has a cloud firewall (security group), allow TCP port 28443 there too.
+If your provider has a cloud firewall (security group), allow TCP ports 28443 (the panel) and 28444 (phpMyAdmin, Adminer) there too.
 Manage the service with: systemctl status|restart nefo   Logs: journalctl -u nefo
 ```
 
@@ -73,9 +75,9 @@ Manage the service with: systemctl status|restart nefo   Logs: journalctl -u nef
 3. **检查校验和列表的签名**，使用内置在安装程序中的项目 Ed25519 密钥。没有有效签名的发布版本会被拒绝：“Do not install this file.”（不要安装此文件。）开发版本的安装程序没有密钥，它会说明不检查签名。
 4. **检查下载文件的 SHA-256 校验和。** 不匹配时安装会停止。
 5. **安装** 程序为 `/usr/local/bin/nefo`，并创建只有 root 能读取的 `/etc/nefo` 和 `/var/lib/nefo`。
-6. **创建配置** `/etc/nefo/config.json`：20000 到 49999 之间的随机端口、随机的 12 个字符的秘密路径，并开启 HTTPS。它还会创建账户 `admin`，带一个随机的 20 个字符的密码。
-7. **安装 systemd 服务** `nefo`，启动它，并设置为开机启动。
-8. **开放面板的端口**：ufw 处于启用状态时在 ufw 中开放，firewalld 正在运行时在 firewalld 中开放。两者都没有启用时，它不改动任何防火墙。
+6. **创建配置** `/etc/nefo/config.json`：20000 到 49999 之间的随机端口、供 phpMyAdmin 和 Adminer 使用的下一个端口、随机的 12 个字符的秘密路径，并开启 HTTPS。它还会创建账户 `admin`，带一个随机的 20 个字符的密码。
+7. **安装 systemd 服务** `nefo` 及其 socket 单元 `nefo.socket` 和 `nefo-tools.socket`（它们在面板重启时占住面板的端口），启动它们，并设置为开机启动。
+8. **开放面板的端口和数据库工具的端口**：ufw 处于启用状态时在 ufw 中开放，firewalld 正在运行时在 firewalld 中开放。两者都没有启用时，它不改动任何防火墙。
 
 除非你给出 [配置选项](#set-the-server-up-in-the-same-run)，安装程序不会再安装其他东西：没有 Web 服务器、PHP 或数据库。你第一次登录时，面板会提出帮你配置这些（见 [入门步骤](./first-steps#set-up-the-server)）。
 
@@ -97,7 +99,7 @@ Manage the service with: systemctl status|restart nefo   Logs: journalctl -u nef
 
 ## 在云防火墙中开放端口 {#open-the-port-in-your-cloud-firewall}
 
-如果服务商在服务器之外还有防火墙（安全组或云防火墙），请在那里放行面板的 TCP 端口。安装程序无法替你完成。以后托管网站时，还要放行 TCP 80 和 443 端口。见 [系统要求](./requirements#firewalls)。
+如果服务商在服务器之外还有防火墙（安全组或云防火墙），请在那里放行面板的 TCP 端口，如果你使用 phpMyAdmin 或 Adminer，还要放行数据库工具的端口。安装程序无法替你完成。以后托管网站时，还要放行 TCP 80 和 443 端口。见 [系统要求](./requirements#firewalls)。
 
 ## 环境变量 {#environment-variables}
 

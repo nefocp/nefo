@@ -42,11 +42,13 @@ Nefo устанавливается на Ubuntu 22.04, 24.04 и 26.04 и Debian 
 ==> Verifying checksum
 ==> Creating the configuration and the admin account
 ==> Installing the systemd service
-==> Opening port 28443/tcp in ufw
+==> Opening ports 28443/tcp and 28444/tcp in ufw
+==> Starting the panel
 
 Nefo is ready.
 
   URL:      https://203.0.113.10:28443/k3x9p2qa7m1z/
+  DB tools: port 28444 (phpMyAdmin and Adminer open on it)
   Username: admin
   Password: ••••••••••••••••••••
 
@@ -54,7 +56,7 @@ Save this password now: it is stored only as a hash and cannot be shown again.
 After signing in, change it and turn on two-factor authentication.
 The certificate is self-signed, so your browser will warn you the first time.
 
-If your provider has a cloud firewall (security group), allow TCP port 28443 there too.
+If your provider has a cloud firewall (security group), allow TCP ports 28443 (the panel) and 28444 (phpMyAdmin, Adminer) there too.
 Manage the service with: systemctl status|restart nefo   Logs: journalctl -u nefo
 ```
 
@@ -73,9 +75,9 @@ Manage the service with: systemctl status|restart nefo   Logs: journalctl -u nef
 3. **Проверяет подпись** списка контрольных сумм ключом Ed25519 проекта, встроенным в установщик. Выпуск без действительной подписи отклоняется с сообщением «Do not install this file.» (Не устанавливайте этот файл). У установщика из сборки для разработки ключа нет, и он сообщает, что подпись не проверяется.
 4. **Проверяет контрольную сумму SHA-256** скачанного файла. При несовпадении установка останавливается.
 5. **Устанавливает** программу как `/usr/local/bin/nefo` и создаёт `/etc/nefo` и `/var/lib/nefo`, доступные для чтения только root.
-6. **Создаёт конфигурацию** в `/etc/nefo/config.json`: случайный порт от 20000 до 49999, случайный секретный путь из 12 символов и включённый HTTPS. Также создаёт учётную запись `admin` со случайным паролем из 20 символов.
-7. **Устанавливает службу systemd** `nefo`, запускает её и включает автозапуск при загрузке.
-8. **Открывает порт панели** в ufw, если ufw активен, или в firewalld, если работает он. Если ни один не активен, никакой брандмауэр не меняется.
+6. **Создаёт конфигурацию** в `/etc/nefo/config.json`: случайный порт от 20000 до 49999, следующий за ним порт для phpMyAdmin и Adminer, случайный секретный путь из 12 символов и включённый HTTPS. Также создаёт учётную запись `admin` со случайным паролем из 20 символов.
+7. **Устанавливает службу systemd** `nefo` и её socket-юниты `nefo.socket` и `nefo-tools.socket`, которые держат порты панели занятыми во время её перезапуска, запускает их и включает автозапуск при загрузке.
+8. **Открывает порт панели и порт инструментов баз данных** в ufw, если ufw активен, или в firewalld, если работает он. Если ни один не активен, никакой брандмауэр не меняется.
 
 Если вы не передали [параметры настройки](#set-the-server-up-in-the-same-run), установщик больше ничего не устанавливает: ни веб-сервера, ни PHP, ни базы данных. Панель предложит установить их при первом входе (см. [Первые шаги](./first-steps#set-up-the-server)).
 
@@ -97,7 +99,7 @@ Manage the service with: systemctl status|restart nefo   Logs: journalctl -u nef
 
 ## Открытие порта в облачном брандмауэре {#open-the-port-in-your-cloud-firewall}
 
-Если у провайдера есть брандмауэр за пределами сервера (группа безопасности или облачный брандмауэр), разрешите в нём TCP-порт панели. Установщик не может сделать это за вас. Позже, когда вы будете размещать сайты, разрешите также TCP-порты 80 и 443. См. [Требования](./requirements#firewalls).
+Если у провайдера есть брандмауэр за пределами сервера (группа безопасности или облачный брандмауэр), разрешите в нём TCP-порт панели, а также порт инструментов баз данных, если вы пользуетесь phpMyAdmin или Adminer. Установщик не может сделать это за вас. Позже, когда вы будете размещать сайты, разрешите также TCP-порты 80 и 443. См. [Требования](./requirements#firewalls).
 
 ## Переменные окружения {#environment-variables}
 

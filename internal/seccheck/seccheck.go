@@ -120,6 +120,10 @@ type Facts struct {
 	// WordPress is the WordPress toolkit's last check of each site, by
 	// domain; sites it never checked are missing.
 	WordPress map[string]WordPress
+	// Definers are the stored programs and views of the panel's databases
+	// that run as another account (definers.go); nil: no MariaDB or MySQL
+	// server running.
+	Definers []Definer
 	// Partial are the checks whose facts could not be read in time (a
 	// program that did not answer, see Gather): they are not run, and the
 	// report lists them as partial.
@@ -153,6 +157,7 @@ type Site struct {
 	Password   bool // the site asks for a password (HTTP basic authentication)
 	Redirect   bool // the site redirects every request elsewhere
 	Proxy      bool // an app the web server forwards requests to
+	PHP        bool // the site runs PHP
 }
 
 // WordPress is the WordPress toolkit's last check of a site.

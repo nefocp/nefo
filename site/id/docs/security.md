@@ -18,7 +18,7 @@ Untuk melaporkan kerentanan, lihat [kebijakan keamanan](../security-policy).
 
 ## Pemeriksaan keamanan {#security-check}
 
-**Pemeriksaan keamanan**, di kelompok **Keamanan** pada menu kiri, menjalankan 22 pemeriksaan cepat pada server, seperti masuk SSH dengan kata sandi, firewall, pembaruan keamanan yang menunggu, basis data yang terbuka ke internet, port Docker, file yang tidak sengaja disajikan situs web, dan sertifikat. Setiap temuan menautkan ke halaman yang memperbaikinya. Pemeriksaan berjalan saat diminta dan sekali sehari. Lihat [Pemeriksaan keamanan](./security-check).
+**Pemeriksaan keamanan**, di kelompok **Keamanan** pada menu kiri, menjalankan 24 pemeriksaan cepat pada server, seperti masuk SSH dengan kata sandi, firewall, pembaruan keamanan yang menunggu, basis data yang terbuka ke internet, port Docker, file yang tidak sengaja disajikan situs web, dan sertifikat. Setiap temuan menautkan ke halaman yang memperbaikinya. Pemeriksaan berjalan saat diminta dan sekali sehari. Lihat [Pemeriksaan keamanan](./security-check).
 
 ## Perlindungan panel itu sendiri {#the-panel-s-own-protection}
 
@@ -35,6 +35,12 @@ nefo info
 Perintah ini mencetak URL dengan alamat IP pertama server, dan juga dengan domain panel setelah panel punya domain (lihat di bawah). Jika server berada di balik alamat publik yang terpisah, jalankan `nefo info --host 203.0.113.10` untuk mencetak URL dengan alamat itu.
 
 Port dan path disimpan sebagai `listen` dan `entrance` di `/etc/nefo/config.json`. Panel tidak punya pengaturan untuk mengubahnya. Untuk mengubah path secara manual, atur `entrance` menjadi 8 sampai 32 huruf kecil dan angka, lalu jalankan `systemctl restart nefo`.
+
+### Port panel tetap terpakai {#socket-activation}
+
+systemd memegang port panel dan [port alat basis data](./databases#tools-port) dengan dua unit socket, `nefo.socket` dan `nefo-tools.socket`, dan menyerahkannya ke panel setiap kali panel berjalan. Selama panel dimulai ulang (pembaruan, **Mulai ulang panel**, `systemctl restart nefo`), port-port itu tetap terpakai, sehingga tidak ada program lain di server, seperti kode sebuah situs web, yang bisa mendengarkan di sana dan menampilkan halaman masuk buatannya sendiri.
+
+Panel menulis kedua unit dari `/etc/nefo/config.json` setiap kali berjalan. Panel yang diperbarui dari 0.25.0 atau lebih lama menulisnya saat pertama kali berjalan dan pindah ke unit-unit itu dengan sendirinya beberapa detik kemudian, tanpa melepas port-nya. Untuk menghentikan panel, hentikan ketiga unit: `systemctl stop nefo.socket nefo-tools.socket nefo`. Dengan `systemctl stop nefo` saja, koneksi berikutnya ke port itu menjalankan panel lagi. Untuk mematikan unit-unit itu seterusnya, jalankan `systemctl disable --now nefo.socket nefo-tools.socket`: panel lalu mendengarkan di port-nya sendiri, seperti sebelumnya, dan port-port itu bebas sesaat setiap kali panel dimulai ulang. Untuk menyalakannya lagi, jalankan `systemctl enable nefo.socket nefo-tools.socket` lalu `nefo sockets switch`, yang memindahkan panel ke unit-unit itu tanpa melepas port-nya.
 
 ### HTTPS sejak pertama dijalankan {#https-from-the-first-start}
 
@@ -146,7 +152,7 @@ apt install ufw
 ### Mengaktifkan firewall {#turn-on-the-firewall}
 
 1. Pilih **Aktifkan firewall** dan konfirmasi.
-2. Panel lebih dulu mengizinkan port SSH (komentar `SSH`) dan port panel (komentar `Nefo`). Jika server web terinstal, panel juga mengizinkan port 80 dan 443 untuk situs web (komentar `Websites`), dan 443/UDP jika OpenLiteSpeed melayani HTTP/3. Lalu panel mengaktifkan ufw. Panel menambahkan aturan-aturan ini meskipun Anda sudah menambahkan aturan untuk salah satu port tersebut selama firewall nonaktif, misalnya aturan yang dibatasi ke alamat Anda, jadi mengaktifkan firewall tidak pernah membuat Anda terkunci. Untuk mempertahankan aturan Anda saja, hapus aturan untuk semua orang sesudahnya (lihat akhir bagian [Apa yang ditolak firewall](#what-the-firewall-refuses)).
+2. Panel lebih dulu mengizinkan port SSH (komentar `SSH`) dan port panel (komentar `Nefo`). Jika server web terinstal, panel juga mengizinkan port 80 dan 443 untuk situs web (komentar `Websites`), dan 443/UDP jika OpenLiteSpeed melayani HTTP/3. [Port alat basis data](./databases#tools-port) mendapat aturan yang sama dengan port panel (komentar `Nefo DB tools`). Lalu panel mengaktifkan ufw. Panel menambahkan aturan-aturan ini meskipun Anda sudah menambahkan aturan untuk salah satu port tersebut selama firewall nonaktif, misalnya aturan yang dibatasi ke alamat Anda, jadi mengaktifkan firewall tidak pernah membuat Anda terkunci. Untuk mempertahankan aturan Anda saja, hapus aturan untuk semua orang sesudahnya (lihat akhir bagian [Apa yang ditolak firewall](#what-the-firewall-refuses)).
 
 Anda bisa [menambahkan aturan](#add-a-rule) sebelum mengaktifkan firewall, misalnya untuk port yang dibutuhkan program lain di server. Selama firewall nonaktif, halaman menampilkan aturan-aturan itu di bawah **Aktifkan firewall** sebagai perintah ufw, seperti `ufw allow 8080/tcp`, di kolom **Aturan (perintah ufw)**, dengan setiap pasangan IPv4 dan IPv6 ditampilkan sekali. Aturan-aturan itu berlaku saat Anda mengaktifkan firewall. ufw hanya memberi nomor pada aturannya selama aktif, jadi untuk menghapus salah satunya, aktifkan firewall lebih dulu.
 
@@ -184,6 +190,7 @@ Pengaman berikut mencegah Anda mengunci diri sendiri:
 
 - Aturan yang mengizinkan port SSH atau port panel menampilkan **dilindungi** jika aturan itu adalah jalan masuk terakhir Anda dari alamat yang Anda pakai sekarang (ditampilkan di atas daftar). Aturan itu tidak bisa dihapus di sini. Jika ada aturan lain yang juga mengizinkan alamat Anda masuk, aturan itu bisa dihapus.
 - Aturan **Tolak** untuk port SSH atau port panel dengan **Dari** kosong ditolak. Aturan **Tolak** untuk satu alamat atau jaringan diizinkan.
+- Aturan untuk port alat basis data yang bertanda `Nefo DB tools` mengikuti aturan port panel: saat Anda menambah atau menghapus aturan untuk port panel, panel melakukan hal yang sama untuk port alat basis data. Aturan itu menampilkan **phpMyAdmin · Adminer** dan **dilindungi**, dan tidak bisa dihapus tersendiri.
 
 Agar hanya alamat Anda sendiri yang bisa menjangkau panel: tambahkan aturan **Izinkan** untuk port panel dengan alamat Anda di **Dari**, lalu hapus aturan yang mengizinkan port itu dari mana saja (beserta salinan IPv6-nya). Jika alamat Anda berubah nanti, gunakan konsol web penyedia Anda untuk menjalankan `ufw allow <port>/tcp`.
 
@@ -205,7 +212,7 @@ Nefo menyiapkan dua jail di `/etc/fail2ban/jail.d/panel.conf`:
 | `sshd` | upaya masuk SSH, termasuk SFTP | 5 kegagalan dalam 10 menit | 1 jam |
 | `panel` | upaya masuk ke panel yang gagal, atau ditolak oleh batas upaya masuk | 10 dalam 10 menit | 1 jam |
 
-Alamat yang diblokir tidak bisa menjangkau port yang dilindungi jail tersebut. Batas upaya masuk milik panel sendiri (5 kegagalan dalam 15 menit) bertindak lebih dulu. Alamat yang terus mencoba selama diblokir kemudian diblokir oleh jail `panel` di firewall.
+Alamat yang diblokir tidak bisa menjangkau port yang dilindungi jail tersebut. Batas upaya masuk milik panel sendiri (5 kegagalan dalam 15 menit) bertindak lebih dulu. Alamat yang terus mencoba selama diblokir kemudian diblokir oleh jail `panel` di firewall, di port panel dan port alat basis data.
 
 Panel menulis ulang file ini, beserta filternya di `/etc/fail2ban/filter.d/panel.conf`, jadi jangan edit keduanya secara manual. Saat Anda mengubah port SSH, jail `sshd` ikut menyesuaikan.
 

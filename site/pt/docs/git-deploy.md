@@ -94,7 +94,7 @@ Em um site de app, o script roda na pasta `app`, por exemplo `npm ci` seguido de
 
 ## Deploy a cada push {#deploy-on-every-push}
 
-Em **Deploy a cada push**, o Nefo mostra a **URL do webhook**, como `https://example.com/.panel/deploy/12`, e o **Segredo** dela. O webhook fica no próprio domínio do site, por isso o host do repositório nunca precisa chegar à porta do painel. O servidor web o repassa a um pequeno receptor do painel em `127.0.0.1:7809`.
+Em **Deploy a cada push**, o Nefo mostra a **URL do webhook**, como `https://example.com/.panel/deploy/12`, e o **Segredo** dela. O webhook fica no próprio domínio do site, por isso o host do repositório nunca precisa chegar à porta do painel. O servidor web o repassa a um pequeno receptor do painel por um socket Unix, `/run/nefo-git/webhook.sock`, que só o root e o servidor web conseguem abrir: os programas dos próprios sites não chegam a ele nem podem tomar o lugar dele.
 
 ::: warning
 Sem HTTPS, a URL do webhook usa `http://`, e o GitLab enviaria o segredo sem criptografia. Ative o HTTPS antes: veja [Certificados SSL](./ssl).
@@ -127,10 +127,11 @@ O Gogs funciona do mesmo jeito: escolha Gogs no passo 1.
 
 ### Como o painel confere um webhook {#how-the-panel-checks-a-webhook}
 
-- O GitHub, o Gitea, o Forgejo e o Gogs assinam cada webhook com o segredo (HMAC-SHA256). O GitLab envia o próprio segredo. Um webhook com assinatura errada ou ausente recebe HTTP 401 e é registrado no log com o endereço de quem enviou.
+- O GitHub, o Gitea, o Forgejo e o Gogs assinam cada webhook com o segredo (HMAC-SHA256). O GitLab envia o próprio segredo. Um webhook com assinatura errada ou ausente recebe HTTP 401 e é registrado no log com o endereço de quem enviou. Com o OpenLiteSpeed, que repassa sem verificar os cabeçalhos de endereço que o próprio remetente envia, o log mostra `local` no lugar.
 - A proteção por senha e o firewall web do site não se aplicam ao caminho do webhook, então você não precisa abrir uma exceção para ele.
 - O Nefo roda uma tarefa por vez. Se outra tarefa estiver rodando quando um push chegar, o deploy espera e é tentado de novo a cada 15 segundos por até uma hora. Vários pushes nesse meio-tempo precisam de um único deploy: ele busca o commit mais novo.
 - **Novo segredo** substitui o segredo. Os pushes são recusados até você colar o novo segredo no webhook do repositório.
+- Enquanto o painel está parado ou reiniciando, por exemplo durante o `nefo update`, um webhook recebe HTTP 502 ou 503 e nada é implantado. O próprio site continua funcionando. Reenvie o push pela lista de entregas recentes do host do repositório, ou clique em **Fazer deploy agora**.
 
 O host do repositório mostra a resposta do painel na lista de entregas recentes: `deploying`, `queued: another task is running`, `ignored: not branch main`, ou um erro como `bad_signature`.
 

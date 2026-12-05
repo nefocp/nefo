@@ -42,11 +42,13 @@ Phần cuối của kết quả trông như sau:
 ==> Verifying checksum
 ==> Creating the configuration and the admin account
 ==> Installing the systemd service
-==> Opening port 28443/tcp in ufw
+==> Opening ports 28443/tcp and 28444/tcp in ufw
+==> Starting the panel
 
 Nefo is ready.
 
   URL:      https://203.0.113.10:28443/k3x9p2qa7m1z/
+  DB tools: port 28444 (phpMyAdmin and Adminer open on it)
   Username: admin
   Password: ••••••••••••••••••••
 
@@ -54,7 +56,7 @@ Save this password now: it is stored only as a hash and cannot be shown again.
 After signing in, change it and turn on two-factor authentication.
 The certificate is self-signed, so your browser will warn you the first time.
 
-If your provider has a cloud firewall (security group), allow TCP port 28443 there too.
+If your provider has a cloud firewall (security group), allow TCP ports 28443 (the panel) and 28444 (phpMyAdmin, Adminer) there too.
 Manage the service with: systemctl status|restart nefo   Logs: journalctl -u nefo
 ```
 
@@ -73,9 +75,9 @@ Mật khẩu chỉ hiện một lần. Panel chỉ lưu bản băm (hash) của 
 3. **Kiểm tra chữ ký** của danh sách checksum bằng khóa Ed25519 của dự án, được gắn sẵn trong trình cài đặt. Bản phát hành không có chữ ký hợp lệ sẽ bị từ chối với thông báo "Do not install this file." Trình cài đặt của bản build phát triển không có khóa, và sẽ báo là chữ ký không được kiểm tra.
 4. **Kiểm tra checksum SHA-256** của tệp tải về. Nếu không khớp, quá trình cài dừng lại.
 5. **Cài** chương trình vào `/usr/local/bin/nefo`, rồi tạo `/etc/nefo` và `/var/lib/nefo`, chỉ root đọc được.
-6. **Tạo cấu hình** trong `/etc/nefo/config.json`: một cổng ngẫu nhiên từ 20000 đến 49999, một đường dẫn bí mật ngẫu nhiên dài 12 ký tự, và bật HTTPS. Trình cài đặt cũng tạo tài khoản `admin` với mật khẩu ngẫu nhiên dài 20 ký tự.
-7. **Cài dịch vụ systemd** `nefo`, khởi động nó và cho nó tự chạy khi máy khởi động.
-8. **Mở cổng của panel** trên ufw nếu ufw đang bật, hoặc trên firewalld nếu máy đang chạy firewalld. Nếu cả hai đều không bật, trình cài đặt không đổi tường lửa nào.
+6. **Tạo cấu hình** trong `/etc/nefo/config.json`: một cổng ngẫu nhiên từ 20000 đến 49999, cổng kế tiếp cho phpMyAdmin và Adminer, một đường dẫn bí mật ngẫu nhiên dài 12 ký tự, và bật HTTPS. Trình cài đặt cũng tạo tài khoản `admin` với mật khẩu ngẫu nhiên dài 20 ký tự.
+7. **Cài dịch vụ systemd** `nefo` cùng các socket unit `nefo.socket` và `nefo-tools.socket`, giúp giữ các cổng của panel trong lúc panel khởi động lại, rồi khởi động chúng và cho chúng tự chạy khi máy khởi động.
+8. **Mở cổng của panel và cổng của công cụ database** trên ufw nếu ufw đang bật, hoặc trên firewalld nếu máy đang chạy firewalld. Nếu cả hai đều không bật, trình cài đặt không đổi tường lửa nào.
 
 Nếu bạn không đưa [tùy chọn thiết lập](#set-the-server-up-in-the-same-run), trình cài đặt không cài gì thêm: không web server, không PHP, không database. Panel sẽ đề nghị thiết lập chúng khi bạn đăng nhập lần đầu (xem [Những việc đầu tiên](./first-steps#set-up-the-server)).
 
@@ -97,7 +99,7 @@ Nếu bạn gõ `http://` thay vì `https://`, panel sẽ trả về lỗi thay 
 
 ## Mở cổng trên tường lửa cloud {#open-the-port-in-your-cloud-firewall}
 
-Nếu nhà cung cấp có tường lửa nằm ngoài máy chủ (security group hoặc cloud firewall), hãy cho phép cổng TCP của panel ở đó. Trình cài đặt không làm việc này thay bạn được. Về sau, khi chạy website, hãy cho phép thêm cổng TCP 80 và 443. Xem [Yêu cầu hệ thống](./requirements#firewalls).
+Nếu nhà cung cấp có tường lửa nằm ngoài máy chủ (security group hoặc cloud firewall), hãy cho phép cổng TCP của panel ở đó, và cổng của công cụ database nếu bạn dùng phpMyAdmin hoặc Adminer. Trình cài đặt không làm việc này thay bạn được. Về sau, khi chạy website, hãy cho phép thêm cổng TCP 80 và 443. Xem [Yêu cầu hệ thống](./requirements#firewalls).
 
 ## Biến môi trường {#environment-variables}
 

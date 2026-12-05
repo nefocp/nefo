@@ -34,10 +34,10 @@ const (
 )
 
 // sessionOnlyPrefixes are refused to API keys whatever their route's
-// wrapper (s.sessionOnly or s.requireAuth): the database tools proxied
-// behind the sign-in, the account's own routes and the API keys. Add a
-// prefix here for a new proxied tool; the routes that are not under one
-// prefix use s.sessionOnly.
+// wrapper (s.sessionOnly or s.requireAuth): the database tools' old
+// addresses (they only lead to the Databases page now: the tools are on
+// their own port, dbtools.go), the account's own routes and the API keys.
+// The routes that are not under one prefix use s.sessionOnly.
 var sessionOnlyPrefixes = []string{"/adminer/", "/phpmyadmin/", "/api/auth/", "/api/settings/api-keys"}
 
 func sessionOnlyPath(path string) bool {

@@ -8,8 +8,42 @@ description: Apa yang berubah di setiap rilis Nefo, yang terbaru lebih dulu, dan
 Setiap rilis Nefo, yang terbaru lebih dulu, dengan apa yang baru, apa yang berubah, dan apa yang diperbaiki, serta apa yang perlu diketahui sebelum Anda memperbarui. Setiap rilis menautkan ke halamannya di GitHub, yang berisi program untuk amd64 dan arm64, penginstal, checksum, dan tanda tangannya. Untuk memperbarui, lihat [Pembaruan](./docs/update).
 
 ::: warning Kembali setelah pembaruan
-v0.21.0, v0.22.0, v0.23.0, v0.24.0, dan v0.25.0 masing-masing mengubah format basis data panel saat pertama kali dijalankan. Setelah itu, versi yang lebih lama menolak berjalan dengan data tersebut. Jika Anda mungkin ingin kembali, salin `/var/lib/nefo` sebelum memperbarui, seperti yang ditunjukkan di [Pembaruan](./docs/update#if-an-update-fails).
+v0.21.0, v0.22.0, v0.23.0, v0.24.0, v0.25.0, dan v0.26.0 masing-masing mengubah format basis data panel saat pertama kali dijalankan. Setelah itu, versi yang lebih lama menolak berjalan dengan data tersebut. Jika Anda mungkin ingin kembali, salin `/var/lib/nefo` sebelum memperbarui, seperti yang ditunjukkan di [Pembaruan](./docs/update#if-an-update-fails).
 :::
+
+## v0.26.0 {#v0-26-0}
+
+6 Desember 2026 · [Rilis di GitHub](https://github.com/nefocp/nefo/releases/tag/v0.26.0)
+
+phpMyAdmin dan Adminer di port tersendiri, akses Redis untuk setiap situs web, dan bagian kedua dari tinjauan keamanan panel: pengguna situs web tidak bisa lagi mengambil port yang dilepas panel atau server web, atau menjangkau situs web lain lewat Redis yang dipakai bersama. Baca **Sebelum memperbarui** terlebih dahulu.
+
+**Baru**
+
+- **phpMyAdmin dan Adminer di port tersendiri:** kini keduanya terbuka di port alat basis data (port panel + 1, atau port bebas lain), di bawah `/dbtools/`, dan tidak pernah di alamat panel itu sendiri, sehingga halaman yang mereka tampilkan tidak bisa bertindak sebagai panel. Panel membukanya dengan tiket sekali pakai yang terikat pada sesi Anda, dan keduanya tertutup saat Anda keluar. ufw mengizinkan masuk ke port itu siapa pun yang diizinkannya masuk ke port panel, dan **Pengaturan** menampilkan port tersebut. Bookmark lama mengarah ke **Basis data**. Lihat [Port alat basis data](./docs/databases#tools-port).
+- **Akses Redis untuk setiap situs web:** **Amankan Redis…** memberi Redis kata sandi dan menolak perintah administrasinya. Lalu **Beri situs web akses sendiri** membuat pengguna Redis yang hanya menjangkau kuncinya sendiri, di basis datanya sendiri, beserta baris yang perlu ditempel ke `wp-config.php`. Redis yang diinstal mulai sekarang sudah diamankan sejak awal. Lihat [Siapa yang bisa memakai Redis](./docs/databases#redis-access).
+- **Pemeriksaan keamanan: program tersimpan yang berjalan sebagai akun lain.** Prosedur, fungsi, trigger, event, dan view yang diimpor sebelum v0.25.0 masih bisa berjalan sebagai `root` dan menjangkau basis data lain. Pemeriksaan ini mencantumkannya, dan panel bisa menyerahkannya ke akun impor milik basis data itu sendiri, satu per satu, dengan mempertahankan yang asli jika gagal. Untuk yang tidak bisa diubah dengan aman, dokumentasi menunjukkan cara melakukannya secara manual. Lihat [Program tersimpan yang berjalan sebagai akun lain](./docs/security-check#db-definers).
+- **Pemeriksaan keamanan:** peringatan saat Redis tanpa kata sandi, atau Memcached, dipakai bersama oleh dua situs web atau lebih yang menjalankan kode. Pemeriksaan kini berisi 24 item.
+
+**Keamanan**
+
+- **Port panel tetap terpakai:** kini systemd memegang port panel dan port alat basis data (unit `nefo.socket` dan `nefo-tools.socket`), sehingga tidak ada program lain di server yang bisa mengambilnya saat panel dimulai ulang atau diperbarui. Lihat [Port panel tetap terpakai](./docs/security#socket-activation).
+- **Server internal phpMyAdmin dan Adminer** dulu mendengarkan di port acak pada 127.0.0.1. Saat port itu kosong, misalnya ketika server web memuat ulang konfigurasinya, pengguna situs web bisa mengambilnya, menerima permintaan yang membawa token rahasia alat-alat itu, atau membuat server web gagal berjalan. Kini keduanya mendengarkan di Unix socket dalam folder yang hanya bisa dipakai root (Nginx), di port 80 pada 127.0.0.2 dan 127.0.0.3 (Apache), atau di port di bawah 1024 (OpenLiteSpeed), dan panel tidak mengirim apa pun ke sana sebelum memastikan bahwa yang mendengarkan di sana memang server web itu sendiri.
+- **Webhook deploy dari Git:** pendengar milik panel pindah dari 127.0.0.1:7809 ke Unix socket, sehingga pengguna situs web tidak bisa lagi menerima webhook situs web lain (GitLab mengirim rahasianya apa adanya), memicu deploy situs-situs itu, atau menghalanginya. Webhook yang datang saat panel berhenti mendapat galat, dan situs web tetap berjalan.
+- **Redis:** halaman Redis di panel menjangkau Redis hanya melalui Unix socket-nya, dan tidak pernah mengirim kata sandi lewat TCP ke program yang tidak berjalan sebagai Redis.
+- **Moodle dan Drupal** membuat sebagian file yang mereka hasilkan saat berjalan (PHP terkompilasi di cache Moodle, template terkompilasi Drupal) bisa ditulis oleh semua pengguna di server, sehingga pengguna situs web lain bisa mengubah PHP yang dijalankan situs itu. Kini panel menambahkan beberapa baris ke `config.php` atau `settings.php` keduanya agar hal itu tidak terjadi lagi, dan memperbaiki file situs yang sudah ada.
+
+**Diperbaiki**
+
+- Docker Compose tidak bisa diinstal di Debian 12, sehingga aplikasi Docker gagal di sana. Kini panel mengambil plugin Compose dari repositori milik Docker sendiri, terbatas pada satu paket itu saja dan diperiksa dengan kunci penandatanganan Docker; Docker sendiri tetap berasal dari Debian. Di Debian 13, perintah `docker` tidak ada setelah Docker diinstal.
+- Bagian atas halaman pemeriksaan keamanan menampilkan "Belum diperiksa" di samping waktu pemeriksaan terakhir.
+
+**Sebelum memperbarui**
+
+- v0.26.0 mengubah format basis data panel (lihat peringatan di atas).
+- Pembaruan dari v0.25.0 adalah yang terakhir yang membiarkan port panel kosong selama beberapa detik saat panel dimulai ulang, seperti setiap pembaruan sebelumnya: v0.25.0 tidak bisa menyerahkannya. Beberapa detik setelah berjalan, v0.26.0 memulai ulang dirinya sendiri sekali untuk pindah ke unit socket-nya, dan sejak itu systemd terus memegang port tersebut.
+- phpMyAdmin dan Adminer memerlukan port baru yang terbuka di firewall Anda. Panel membukanya sendiri di ufw. Jika Anda memakai firewalld atau firewall penyedia, bukalah sendiri: `nefo info` menampilkannya di baris **Tools:**, dan **Buka di phpMyAdmin** menyebutkan port-nya saat browser Anda tidak bisa menjangkaunya.
+- Redis yang sudah terinstal tidak berubah: Redis tetap tanpa kata sandi sampai Anda memilih **Amankan Redis…**. Setelah itu, situs web WordPress yang memakainya memerlukan baris baru di `wp-config.php`. Tambahkan `define( 'WP_REDIS_GRACEFUL', true );` terlebih dahulu, agar situs-situs itu tetap berjalan selama peralihan.
+- Tidak ada yang berubah di GitHub, GitLab, atau Gitea: konfigurasi situs web mengarah ke pendengar webhook yang baru setelah v0.26.0 pertama kali berjalan.
 
 ## v0.25.0 {#v0-25-0}
 

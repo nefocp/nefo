@@ -5,7 +5,7 @@ description: Pemeriksaan keamanan Nefo menemukan pengaturan yang membuat server 
 
 # Pemeriksaan keamanan
 
-Pemeriksaan keamanan, baru di v0.24.0, menjalankan 22 pemeriksaan cepat pada server: SSH yang menerima kata sandi, firewall yang nonaktif, pembaruan keamanan yang menunggu, basis data atau Redis yang terbuka ke internet, port Docker yang melewati ufw, file situs web yang bisa diunduh siapa saja, sertifikat yang akan kedaluwarsa, dan pengaturan PHP. Setiap temuan punya tingkat keparahan dan tombol ke halaman yang memperbaikinya.
+Pemeriksaan keamanan, baru di v0.24.0, menjalankan 24 pemeriksaan cepat pada server: SSH yang menerima kata sandi, firewall yang nonaktif, pembaruan keamanan yang menunggu, basis data atau Redis yang terbuka ke internet, port Docker yang melewati ufw, file situs web yang bisa diunduh siapa saja, sertifikat yang akan kedaluwarsa, dan pengaturan PHP. Setiap temuan punya tingkat keparahan dan tombol ke halaman yang memperbaikinya.
 
 Pemeriksaan berjalan saat Anda memulainya, dan secara bawaan sekali sehari. Pemeriksaan ini tidak mengirim apa pun ke luar server Anda. Buka **Pemeriksaan keamanan** di kelompok **Keamanan** pada menu kiri.
 
@@ -39,8 +39,10 @@ Penghitung di bagian atas menampilkan masalah **Kritis**, **Peringatan**, dan **
 | Akun selain root punya user ID 0 | Kritis | **Terminal** |
 | Sebuah akun punya kata sandi kosong | Kritis | **Terminal** (`passwd -l <account>`) |
 | MariaDB, MySQL, PostgreSQL, Redis, Valkey, Memcached, atau MongoDB mendengarkan di alamat selain 127.0.0.1 | Kritis jika firewall membiarkan semua orang menjangkau port-nya, selain itu Catatan | **Basis data** |
-| Redis tidak punya kata sandi | Kritis di alamat publik yang dilewatkan firewall, Peringatan di alamat publik lain, Catatan jika hanya mendengarkan di server ini | **Basis data** → Redis |
+| Redis tidak punya kata sandi | Kritis di alamat publik yang dilewatkan firewall, Peringatan di alamat publik lain atau jika dua situs web atau lebih menjalankan kode di server ini, selain itu Catatan | **Basis data** → Redis |
+| Memcached berjalan sementara dua situs web atau lebih menjalankan kode | Peringatan | **Basis data** → Memcached |
 | Sebuah kontainer Docker memublikasikan port di semua alamat | Peringatan | **Docker** |
+| Program tersimpan atau view sebuah basis data berjalan sebagai akun lain, misalnya `root@localhost` ([selengkapnya](#db-definers)) | Peringatan | **Basis data** |
 | Sebuah situs web tidak punya HTTPS | Peringatan | **Situs web** → (situs) → **SSL / HTTPS** |
 | Sebuah situs web punya sertifikat tetapi tidak mengalihkan ke HTTPS | Catatan | **Situs web** → (situs) → **SSL / HTTPS** |
 | Sebuah sertifikat sudah kedaluwarsa | Kritis | **Situs web** → (situs) → **SSL / HTTPS** |
@@ -55,12 +57,48 @@ Penghitung di bagian atas menampilkan masalah **Kritis**, **Peringatan**, dan **
 Beberapa detail:
 
 - **Basis data di jaringan**: pemeriksaan membaca alamat mana saja yang didengarkan setiap program. Untuk alamat publik, pemeriksaan melihat firewall: tanpa firewall, atau dengan aturan yang membiarkan semua orang menjangkau port-nya, temuan ini kritis. Port yang oleh firewall hanya dibuka untuk alamat tertentu (seperti **Akses jarak jauh** sebuah basis data), atau tidak dibuka sama sekali, menjadi catatan. Alamat jaringan privat (10.x, 172.16–31.x, 192.168.x) menjadi catatan.
+- **Cache yang dipakai bersama oleh situs web**: kode setiap situs web berjalan sebagai pengguna Linux-nya sendiri, tetapi Redis tanpa kata sandi, dan Memcached selalu, membiarkan situs web mana pun membaca dan mengubah apa yang disimpan situs lain di sana (opsi WordPress, sesi). Situs web PHP dan situs web aplikasi dihitung; situs statis, pengalihan, dan proxy ke server lain tidak. Perbaikannya adalah Redis dengan akses per situs web: lihat [Siapa yang bisa memakai Redis](./databases#redis-access).
 - **Docker** menulis aturan firewall-nya sendiri di depan aturan ufw, jadi ufw tidak memblokir port yang dipublikasikan sebuah kontainer. Publikasikan port di `127.0.0.1` (misalnya `127.0.0.1:8080:80`) jika hanya situs web di server ini yang memakainya.
 - **File yang disajikan situs web**: pemeriksaan mendaftar isi tingkat teratas folder `public` setiap situs web dan meminta ke server web file-file yang tidak boleh publik: file `.env`, folder `.git`, `.svn`, dan `.hg`, `.htpasswd`, dump basis data (`.sql`, `.sql.gz`, `.dump`, `.sqlite`…), salinan `wp-config.php`, salinan cadangan (`.bak`, `.old`, `.orig`, `.save`, `.swp`, nama yang berakhiran `~`), `phpinfo.php` dan `info.php`, serta arsip yang namanya tampak seperti salinan situs (mengandung "backup", "www", "site", "wordpress", atau nama domainnya). Temuan berarti server web menjawab dengan file tersebut. Konfigurasi Nginx milik Nefo menyembunyikan file titik (dot file), jadi di Nginx file `.env` ditemukan tetapi tidak dilaporkan. Situs web yang ditangguhkan, dialihkan ke tempat lain, meminta kata sandi, atau berupa aplikasi di balik proxy tidak ditanyakan.
 - **File yang bisa ditulis siapa saja**: pemeriksaan menelusuri folder situs web (`/var/www/<domain>`) tanpa mengikuti tautan simbolik. Folder dengan sticky bit, seperti `tmp` bersama, tidak masalah. Gunakan 644 untuk file dan 755 untuk folder.
 - **PHP**: pemeriksaan membaca file `php.ini` dan `conf.d` setiap versi PHP, serta pool PHP-FPM yang mengaktifkan `display_errors` untuk satu situs web.
 - **WordPress**: pembaruan diambil dari pemeriksaan terakhir di halaman **WordPress** (atau tab **WordPress** sebuah situs web). Pemeriksaan keamanan tidak pernah menjalankan wp-cli sendiri. Setelah Anda memperbarui sebuah situs, pemeriksaan berikutnya di sana menunjukkan apa yang tersisa.
 - **Panel tanpa HTTPS**: Nefo mengaktifkan HTTPS saat diinstal. Jika HTTPS nonaktif, atur `"enabled": true` di bagian `"tls"` pada `/etc/nefo/config.json` lalu jalankan `systemctl restart nefo`. Panel yang hanya mendengarkan di 127.0.0.1 tidak dilaporkan.
+
+## Program tersimpan yang berjalan sebagai akun lain {#db-definers}
+
+MariaDB dan MySQL menjalankan stored procedure, function, trigger, event, atau view dengan hak akses definer-nya, yaitu akun di klausa `DEFINER`. Procedure, function, atau view yang dideklarasikan `SQL SECURITY INVOKER` berjalan sebagai pemanggilnya, dan tidak dilaporkan. Impor yang dibuat dengan Nefo 0.24.1 atau sebelumnya mempertahankan definer dari dump, sering kali `root@localhost`: pengguna basis data situs web bisa memanggil objek seperti itu dan, melaluinya, membaca atau mengubah semua basis data lain di server. Sejak 0.25.0, impor membuat objek-objek ini berjalan sebagai akun impor basis data, `nefo-import-<database>`, yang hanya boleh memakai basis datanya sendiri.
+
+Pemeriksaan ini mencantumkan, untuk setiap basis data, objek yang definer-nya bukan pengguna basis data itu dan bukan akun impornya. Klik tombol temuan untuk membuka daftar di halaman **Basis data**, lalu klik **Ubah N objek**. Nefo:
+
+1. menyimpan pernyataan aslinya di `/var/backups/panel/db-server/definers-<date>.sql`, yang hanya bisa dibaca root;
+2. membuat setiap objek berjalan sebagai `nefo-import-<database>@localhost`, akun terkunci yang hanya boleh memakai basis data itu, dan membiarkan sisanya seperti semula: isi, mode SQL, set karakter, serta jadwal dan status event. Di MySQL, procedure, function, atau trigger dihapus lalu dibuat lagi; jika server menolak yang baru, yang asli dibuat lagi;
+3. menjalankan pemeriksaan keamanan lagi.
+
+Objek yang memakai basis data lain berhenti bekerja setelahnya, sama seperti setelah dump-nya diimpor lagi. Berikan apa yang dibutuhkannya di dalam basis datanya sendiri.
+
+Ada dua kasus yang Nefo serahkan kepada Anda. Daftar menandainya dengan **Manual**:
+
+- **Trigger yang berbagi tabel, waktu, dan event yang sama**, misalnya dua trigger `AFTER INSERT` pada satu tabel: membuat ulang salah satunya akan mengubah urutan jalannya.
+- **Function yang tidak dideklarasikan `DETERMINISTIC`, `NO SQL`, atau `READS SQL DATA` saat binary log aktif** (MySQL mengaktifkannya secara bawaan): server akan menolak membuatnya lagi.
+
+Untuk mengubahnya sendiri, buka terminal sebagai root dan jalankan klien pada basis data itu: `mariadb shop`, atau `mysql shop` dengan MySQL. Tampilkan setiap pernyataan dengan `SHOW CREATE TRIGGER t_first;` (atau `SHOW CREATE FUNCTION lucky;`), lalu hapus objek-objeknya dan buat lagi sesuai urutannya, dengan pengguna basis data sebagai definer:
+
+```sql
+DROP TRIGGER t_second;
+DROP TRIGGER t_first;
+CREATE DEFINER=`shop`@`localhost` TRIGGER t_first AFTER INSERT ON items FOR EACH ROW INSERT INTO log (msg) VALUES ('first');
+CREATE DEFINER=`shop`@`localhost` TRIGGER t_second AFTER INSERT ON items FOR EACH ROW FOLLOWS t_first INSERT INTO log (msg) VALUES ('second');
+```
+
+Untuk function seperti itu, tambahkan `DETERMINISTIC` atau `READS SQL DATA` jika memang benar demikian. Jika tidak, izinkan hanya selama Anda membuatnya lagi:
+
+```sql
+SET GLOBAL log_bin_trust_function_creators = 1;
+DROP FUNCTION lucky;
+CREATE DEFINER=`shop`@`localhost` FUNCTION lucky() RETURNS INT NOT DETERMINISTIC CONTAINS SQL RETURN FLOOR(RAND() * 100);
+SET GLOBAL log_bin_trust_function_creators = 0;
+```
 
 ## Berapa lama pemeriksaannya? {#limits}
 

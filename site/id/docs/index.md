@@ -50,7 +50,7 @@ Setiap server punya satu akun panel, `admin`. Nefo tidak punya login terpisah un
 - Instal dan copot setiap komponen (server web, versi PHP dan ionCube Loader, MariaDB atau MySQL, PostgreSQL, Redis, Node.js, Python, Java, Docker, dan lainnya). Nefo menolak menghapus komponen yang masih dipakai situs web, basis data, atau kontainer. Lihat [Perangkat lunak](./software).
 - Jalankan kontainer Docker dan proyek Compose. Nefo memeriksa file Compose untuk pengaturan yang tidak aman, seperti kontainer privileged atau port yang terbuka ke internet. Lihat [Docker](./docker).
 - Kendalikan firewall (ufw), fail2ban, pengaturan SSH, firewall aplikasi web per situs web, dan pemindai malware. Lihat [Keamanan](./security).
-- Jalankan pemeriksaan keamanan: 22 pemeriksaan cepat atas server, masing-masing dengan tautan ke perbaikannya, sesuai permintaan atau setiap hari. Lihat [Pemeriksaan keamanan](./security-check).
+- Jalankan pemeriksaan keamanan: 24 pemeriksaan cepat atas server, masing-masing dengan tautan ke perbaikannya, sesuai permintaan atau setiap hari. Lihat [Pemeriksaan keamanan](./security-check).
 - Gunakan terminal di browser, dan kelola layanan, proses, program latar belakang, serta tugas cron. Lihat [Alat sistem](./system).
 - Pantau apakah setiap situs web merespons, lengkap dengan uptime dan waktu responsnya. Lihat [Pemantauan](./websites#monitoring).
 - Biarkan situs web mengirim email lewat relay SMTP, dan terima peringatan lewat Telegram, email, Discord, Slack, atau webhook, juga saat seseorang masuk. Lihat [Email dan peringatan](./mail-alerts).

@@ -121,7 +121,7 @@
     "metaDesc": "Websites, SSL, databases, {apps} one-click apps, backups and a security check for one Linux server. Open source (AGPLv3), about {ram} of RAM, nothing sent home.",
     "ogAlt": "Nefo, a free and open-source control panel for Linux servers, with its dashboard",
     "releaseBar": {
-      "text": "Nefo {version} is out: the visitor's real address behind Cloudflare, and security fixes.",
+      "text": "Nefo {version} is out: phpMyAdmin and Adminer on their own port, a Redis access for each website, and security fixes.",
       "short": "Nefo {version} is out.",
       "link": "Release notes"
     },
@@ -175,8 +175,8 @@
         },
         "security": {
           "label": "Security check",
-          "caption": "<b>22 checks of the server</b>, each with what was found and a link to the fix.",
-          "alt": "The Security check page: 22 checks of the server, each with its result and a link to the fix"
+          "caption": "<b>24 checks of the server</b>, each with what was found and a link to the fix.",
+          "alt": "The Security check page: 24 checks of the server, each with its result and a link to the fix"
         },
         "software": {
           "label": "Software",
@@ -235,7 +235,7 @@
         "sec": {
           "kicker": "Security",
           "h3": "A security check of the whole server",
-          "p": "22 quick checks, on demand or once a day, each with what was found and a link to the fix. Nothing keeps running between checks.",
+          "p": "24 quick checks, on demand or once a day, each with what was found and a link to the fix. Nothing keeps running between checks.",
           "ticks": [
             "SSH, firewall, pending updates, databases or Redis open to the internet, Docker ports that skip ufw",
             "Files reachable over HTTP, certificates, PHP settings",

@@ -116,6 +116,9 @@ defineExpose({ create })
         <h2>{{ t('docker.compose_title') }}</h2>
       </div>
       <p class="muted small">{{ t('docker.compose_intro') }}</p>
+      <p v-if="data.compose_version" class="muted small">
+        {{ t(data.compose_repo ? 'docker.compose_version_docker' : 'docker.compose_version', { version: data.compose_version }) }}
+      </p>
       <div v-if="!data.projects.length" class="empty">
         <p class="empty-lead">{{ t('docker.compose_none') }}</p>
         <button class="btn btn-primary" @click="create"><Icon name="plus" />{{ t('docker.compose_new') }}</button>

@@ -176,6 +176,7 @@
     "invalid_ip": "{detail} không phải địa chỉ hoặc dải IP.",
     "invalid_comment": "Ghi chú tối đa 60 ký tự và không có dấu nháy.",
     "rule_locks_out": "Chặn cổng {detail} với mọi người sẽ khóa bạn khỏi SSH hoặc panel.",
+    "rule_tools_port": "Cổng {detail} là nơi phpMyAdmin và Adminer mở ra. Luật của cổng này đi theo luật của cổng panel: hãy thay đổi các luật đó.",
     "rule_changed": "Danh sách luật vừa thay đổi. Hãy tải lại trang rồi thử lại.",
     "rule_protected": "Luật cho {detail} là đường vào SSH hoặc panel cuối cùng từ địa chỉ của bạn nên không thể xóa ở đây. Hãy thêm luật cho địa chỉ của bạn trước.",
     "invalid_ssh_settings": "Cài đặt SSH không hợp lệ.",
@@ -368,6 +369,15 @@
     "redis_invalid_cursor": "Vị trí quét không hợp lệ. Hãy tìm lại từ đầu.",
     "redis_key_not_found": "Key này không còn tồn tại.",
     "redis_flush_confirm": "Hãy gõ số của database để xác nhận.",
+    "redis_untrusted": "Panel không gửi mật khẩu Redis: nó không xác minh được đầu bên kia đúng là Redis ({detail}).",
+    "redis_panel_auth_failed": "Redis từ chối tài khoản riêng của panel ({detail}). Hãy khởi động lại Redis ở trang Dịch vụ: khi đó Redis đọc lại danh sách user mà panel đã ghi.",
+    "redis_not_secured": "Panel chưa quản lý user của Redis: hãy bảo mật Redis ở thẻ Redis trước.",
+    "redis_too_old": "Redis {detail} chưa có user: website chỉ có quyền truy cập riêng từ Redis 6 trở lên.",
+    "redis_acl_custom": "Redis có user được thiết lập thủ công ({detail}): panel không động đến chúng.",
+    "redis_name_reserved": "{detail} không thể dùng làm tên user Redis.",
+    "redis_access_exists": "{detail} đã có quyền truy cập Redis riêng.",
+    "redis_no_free_db": "Không còn database Redis trống: tối đa {detail} website có quyền truy cập riêng, và database đang chứa key sẽ không được giao cho website.",
+    "redis_access_not_found": "Quyền truy cập Redis này không còn tồn tại.",
     "invalid_project": "{detail} không phải tên dự án hợp lệ. Hãy dùng chữ thường, chữ số và dấu gạch ngang, tối đa 40 ký tự.",
     "project_exists": "Đã có dự án tên {detail}.",
     "compose_empty": "compose.yaml đang trống.",
@@ -520,6 +530,7 @@
     "openlitespeed_config_invalid": "OpenLiteSpeed từ chối cấu hình nên không có gì thay đổi:\n{detail}",
     "reboot_confirm_mismatch": "Tên bạn gõ không phải tên máy chủ này.",
     "panel_not_service": "Panel không chạy dưới dạng dịch vụ systemd nên không tự khởi động lại được.",
+    "dbtools_port_closed": "Không mở được phpMyAdmin và Adminer: panel không lắng nghe được trên cổng của chúng ({detail}). Có thể một chương trình khác đang dùng cổng này (xem journalctl -u nefo).",
     "import_path_invalid": "{detail} không phải đường dẫn đầy đủ: phải bắt đầu bằng /.",
     "import_path_denied": "Nefo không đọc file nén trong thư mục hệ thống (/etc, /proc, /dev…) hay trong dữ liệu của chính nó: {detail}",
     "import_not_file": "{detail} không phải file thường.",
@@ -840,6 +851,9 @@
     "process_killed": "Dừng tiến trình",
     "redis_flushed": "Xóa trống database Redis",
     "redis_key_deleted": "Xóa key Redis",
+    "redis_secured": "Bảo mật Redis",
+    "redis_access_created": "Cấp quyền truy cập Redis riêng cho website",
+    "redis_access_removed": "Xóa quyền truy cập Redis của website",
     "sftp_changed": "Đổi tài khoản SFTP",
     "sftp_disabled": "Tắt tài khoản SFTP",
     "site_expired_suspended": "Tạm ngưng website hết hạn",
@@ -859,6 +873,7 @@
     "db_upgraded": "Nâng cấp MariaDB",
     "db_switched": "Chuyển giữa MariaDB và MySQL",
     "db_dump_deleted": "Xóa bản dump giữ lại sau khi nâng cấp hoặc chuyển máy chủ database",
+    "db_definers_fixed": "Đổi tài khoản chạy của chương trình lưu sẵn và view",
     "pg_dump_deleted": "Xóa bản dump giữ lại sau khi nâng cấp PostgreSQL",
     "import_analysed": "Phân tích website để nhập",
     "import_stopped": "Dừng nhập website",
@@ -1006,6 +1021,7 @@
     "system_cleanup": "Đang dọn dẹp ổ đĩa",
     "install_software": "Đang cài {target}",
     "remove_software": "Đang gỡ {target}",
+    "redis_secure": "Đang bảo mật Redis",
     "update_software": "Đang cập nhật {target}",
     "docker_run": "Đang chạy container {target}",
     "malware_scan": "Quét mã độc {target}",
@@ -1047,6 +1063,7 @@
     "remove_web": "Đang gỡ web server",
     "import_analyse": "Đang đọc {target}",
     "import_run": "Đang nhập {target}",
+    "fix_db_definers": "Đổi tài khoản chạy của chương trình lưu sẵn",
     "site_delete": "Đang sao lưu rồi xóa {target}",
     "pg_upgrade": "Đang nâng cấp PostgreSQL"
   },
@@ -1091,6 +1108,27 @@
     "import_reset": "Xóa trống database trước (xóa toàn bộ bảng)",
     "importing": "Đang nhập…",
     "imported": "Đã nhập file vào {name}.",
+    "definers_title": "Chương trình lưu sẵn chạy bằng tài khoản khác",
+    "definers_intro": "Các procedure, function, trigger, event và view dưới đây chạy với quyền của một tài khoản nằm ngoài database của chúng, thường là root. Website gọi được chúng, và qua chúng đọc hoặc sửa các database khác. Đây là do các lần nhập bằng Nefo 0.24.1 trở về trước để lại.",
+    "definers_fix_note": "Nefo cho mỗi đối tượng chạy bằng tài khoản nhập của chính database đó, tài khoản này chỉ dùng được database đó. Đối tượng nào dùng database khác sẽ không chạy được nữa, giống như khi nhập lại bản dump. Trước khi sửa, Nefo lưu các câu lệnh gốc vào /var/backups/panel/db-server. Các đối tượng ghi Sửa tay được giữ nguyên: xem phần hướng dẫn của Kiểm tra bảo mật.",
+    "definers_none": "Mọi chương trình lưu sẵn và view của các database trong panel đều chạy bằng tài khoản của chính database đó.",
+    "definers_col_object": "Đối tượng",
+    "definers_col_definer": "Chạy bằng",
+    "definers_col_action": "Cách sửa",
+    "definers_changed": "Nefo tự sửa",
+    "definers_manual": {
+      "trigger_order": "Sửa tay: bảng có trigger khác chạy cùng lúc",
+      "function_binlog": "Sửa tay: cần DETERMINISTIC khi bật binary log",
+      "kind": "Sửa tay"
+    },
+    "definers_fix": "Sửa {n} đối tượng",
+    "definer_kind": {
+      "procedure": "procedure",
+      "function": "function",
+      "trigger": "trigger",
+      "event": "event",
+      "view": "view"
+    },
     "subtitle": "Database MariaDB hoặc MySQL, mỗi database có user riêng.",
     "open_adminer": "Mở bằng Adminer",
     "remote": "Truy cập từ xa",
@@ -1147,6 +1185,13 @@
     "install_mysql": "Cài MySQL 8.4 thay thế",
     "install_choice": "MariaDB tốn ít RAM hơn và hợp với WordPress cũng như hầu hết ứng dụng PHP; hãy chọn MySQL 8.4 LTS khi ứng dụng cần MySQL. Mỗi máy chủ chỉ có một trong hai; về sau trang Phần mềm có thể chuyển từ cái này sang cái kia, kèm cả database.",
     "open_phpmyadmin": "Mở bằng phpMyAdmin",
+    "dbtool_moved": "{tool} giờ mở trong một tab mới, trên một cổng riêng. Hãy mở nó từ trang này.",
+    "dbtool_blocked_title": "Trình duyệt của bạn không kết nối được tới cổng {port}",
+    "dbtool_blocked_timeout": "phpMyAdmin và Adminer mở trên cổng {port}, cạnh cổng {panel} của panel, nhưng trình duyệt của bạn không nhận được phản hồi ở đó. Hãy cho phép cổng TCP {port} trong tường lửa của nhà cung cấp (security group) cho cùng các địa chỉ như cổng {panel}, rồi thử lại.",
+    "dbtool_blocked_refused": "Trình duyệt của bạn không kết nối được tới cổng {port}. Nếu trình duyệt cảnh báo chứng chỉ ở địa chỉ bên dưới, hãy mở địa chỉ đó một lần và chấp nhận, như bạn đã làm với panel. Nếu không, hãy cho phép cổng TCP {port} trong tường lửa của nhà cung cấp (security group), giống cổng {panel}.",
+    "dbtool_popup_title": "Trình duyệt đã chặn tab mới",
+    "dbtool_popup": "Mở {tool} bằng liên kết này trong vòng 30 giây, hoặc cho phép cửa sổ bật lên cho panel.",
+    "dbtool_popup_open": "Mở {tool}",
     "slow_rotation": "Nhật ký được xoay vòng khi đạt {mb} MB hoặc khi mục cũ nhất đã {days} ngày, không cần khởi động lại; {keep} nhật ký trước đó được giữ lại dạng nén ngay cạnh.",
     "slow_rotated": "Đang giữ {n} tệp log cũ ({size})."
   },
@@ -1475,6 +1520,7 @@
     "enable": "Bật tường lửa",
     "enable_confirm": "Bật tường lửa? SSH (cổng {ssh}) và panel (cổng {panel}) vẫn mở. Các cổng khác bị đóng trừ khi có luật cho phép.",
     "enable_confirm_web": "Bật tường lửa? SSH (cổng {ssh}), panel (cổng {panel}) và các website ({web}) vẫn mở. Các cổng khác bị đóng trừ khi có luật cho phép.",
+    "enable_confirm_tools": "phpMyAdmin và Adminer (cổng {port}) vẫn mở cho cùng các địa chỉ như panel.",
     "enabled": "Tường lửa đã bật.",
     "your_ip": "IP của bạn: {ip}",
     "add_rule": "Thêm luật",
@@ -1495,6 +1541,7 @@
     "from": "Từ",
     "protected": "được bảo vệ",
     "protected_hint": "Đây là đường vào SSH hoặc panel cuối cùng từ địa chỉ của bạn ({ip}) nên không thể xóa ở đây. Muốn thay luật này, hãy thêm luật mới trước.",
+    "tools_hint": "Cổng {port} là nơi phpMyAdmin và Adminer mở ra. Panel giữ luật của cổng này khớp với luật của cổng panel {panel}: muốn đổi ai được truy cập, hãy đổi luật cho cổng {panel}.",
     "added_hint": "Các luật này có hiệu lực khi bạn bật tường lửa. Khi bật, panel cũng mở SSH, panel và các website cho mọi nơi. Muốn xóa một luật, hãy bật tường lửa trước: ufw chỉ đánh số luật khi đang bật.",
     "added_rule": "Luật (lệnh ufw)",
     "added_none": "Chưa có luật nào. Hãy thêm các cổng mà chương trình khác trên máy chủ cần trước khi bật tường lửa.",
@@ -1615,7 +1662,8 @@
     "mail_testing": "Đang chờ nhà cung cấp trả lời…",
     "mail_result_sent": "Đã gửi. Nhà cung cấp trả lời: {detail}",
     "mail_result_deferred": "Chưa gửi được: Postfix sẽ tiếp tục thử lại. Nhà cung cấp trả lời: {detail}",
-    "mail_result_bounced": "Nhà cung cấp từ chối thư: {detail}"
+    "mail_result_bounced": "Nhà cung cấp từ chối thư: {detail}",
+    "tools_port": "phpMyAdmin, Adminer: cổng {port}"
   },
   "software": {
     "setup_again": "Chạy lại thiết lập máy chủ",
@@ -1846,6 +1894,8 @@
     "compose_intro": "Mỗi dự án là một tệp compose.yaml chạy nhiều container cùng nhau. Panel kiểm tra tệp trước mỗi lần khởi động.",
     "compose_none": "Chưa có dự án Compose nào.",
     "compose_missing": "Plugin Docker Compose chưa được cài. Panel sẽ tự cài khi bạn khởi động một dự án.",
+    "compose_version": "Docker Compose {version}.",
+    "compose_version_docker": "Docker Compose {version}, lấy từ kho của Docker (download.docker.com). Panel chỉ lấy plugin này từ đó: bản thân Docker vẫn lấy từ bản phân phối của bạn.",
     "col_project": "Dự án",
     "col_state": "Trạng thái",
     "col_containers": "Container",
@@ -2697,7 +2747,58 @@
     "seconds": "{n} giây",
     "delete_confirm": "Xóa key {name} khỏi database {db}?",
     "deleted": "Đã xóa {name}.",
-    "flushed": "Database {db} đã trống."
+    "flushed": "Database {db} đã trống.",
+    "access_title": "Ai được dùng Redis",
+    "open_title": "Redis không có mật khẩu",
+    "open_text": "Mọi chương trình trên máy chủ này đều đọc và sửa được dữ liệu trong Redis, kể cả mã của từng website: website này có thể đọc và sửa dữ liệu đệm của website khác (tùy chọn WordPress, phiên đăng nhập).",
+    "has_password_title": "Một mật khẩu cho mọi website",
+    "has_password_text": "Redis có mật khẩu (requirepass), và website nào biết mật khẩu này đều đọc và sửa được dữ liệu của website khác. Hãy để panel quản lý user của Redis để cấp cho mỗi website quyền truy cập riêng: mật khẩu hiện tại vẫn dùng được.",
+    "secure_button": "Bảo mật Redis…",
+    "manage_button": "Cấp quyền truy cập riêng cho website…",
+    "secure_title": "Bảo mật Redis?",
+    "manage_title": "Để panel quản lý user của Redis?",
+    "secure_what": "Panel sẽ:",
+    "secure_1": "đặt cho Redis một mật khẩu dùng chung và một tài khoản riêng cho panel, đồng thời chặn các lệnh quản trị (CONFIG, MODULE, DEBUG, REPLICAOF…) đối với website;",
+    "secure_2": "bật Unix socket của Redis, chỉ root và Redis dùng được: trình duyệt key của panel kết nối qua socket này;",
+    "secure_3": "khởi động lại Redis (vài giây không có bộ nhớ đệm).",
+    "secure_change_none": "Website đang dùng Redis không mật khẩu sẽ không kết nối được Redis nữa. Khi đó WordPress có plugin Redis Object Cache hiện “Error establishing a Redis connection” thay cho các trang, cho đến khi có thiết lập mới. Để website vẫn chạy trong lúc chờ (không có bộ nhớ đệm, chậm hơn một chút), trước tiên hãy thêm define( 'WP_REDIS_GRACEFUL', true ); vào wp-config.php của nó. Sau đó hãy cấp cho mỗi website quyền truy cập riêng tại đây và dán thiết lập của nó, hoặc dùng mật khẩu chung.",
+    "secure_change_kept": "Website đang dùng mật khẩu hiện tại vẫn chạy bình thường. Sau đó hãy cấp cho mỗi website quyền truy cập riêng tại đây và dán thiết lập vào website.",
+    "secure_confirm": "Bảo mật Redis",
+    "secure_done": "Redis đã được bảo mật. Hãy cấp quyền truy cập riêng cho từng website dùng Redis ở bên dưới.",
+    "blocked_custom": "Redis có user được thiết lập thủ công ({detail}), nên panel không động đến user của nó.",
+    "blocked_old": "Redis {detail} chưa có user (có từ Redis 6), nên website không thể có quyền truy cập riêng.",
+    "managed_text": "Redis yêu cầu mật khẩu. Website có quyền truy cập riêng chỉ thấy key của chính nó, trong database riêng, và không dùng được lệnh quản trị.",
+    "managed_text_anydb": "Redis yêu cầu mật khẩu. Website có quyền truy cập riêng chỉ thấy các key bắt đầu bằng tiền tố của nó. Với phiên bản Redis này, website không xóa trống được database: hãy giữ WP_REDIS_SELECTIVE_FLUSH bật.",
+    "socket": "Panel kết nối qua Unix socket {path}, không bao giờ qua TCP.",
+    "shared_label": "Mật khẩu chung",
+    "shared_show": "Hiện",
+    "shared_unknown": "Redis giữ mật khẩu cũ: panel chỉ biết dấu vân tay (hash) của nó.",
+    "shared_hint": "Dành cho phần mềm bạn tự thiết lập: dùng được mọi key nhưng không có lệnh quản trị. Quyền truy cập riêng cho từng website an toàn hơn.",
+    "access_count": "{n} / {max} quyền truy cập",
+    "col_site": "Website",
+    "col_user": "User",
+    "col_db": "Database",
+    "col_prefix": "Tiền tố key",
+    "no_access": "Chưa website nào có quyền truy cập riêng.",
+    "access_add": "Cấp quyền truy cập riêng cho website",
+    "access_add_title": "Quyền truy cập Redis cho website",
+    "access_add_text": "Website sẽ có một user Redis trùng tên với user Linux của nó, một mật khẩu mới, một database riêng và một tiền tố key. Nó không thấy và không sửa được các key khác.",
+    "access_site": "Website",
+    "access_create": "Tạo quyền truy cập",
+    "access_none_left": "Mọi website đều đã có quyền truy cập riêng.",
+    "access_created": "{domain} đã có quyền truy cập Redis riêng. Hãy điền thiết lập vào website.",
+    "access_settings": "Thiết lập",
+    "access_settings_title": "Quyền truy cập Redis của {domain}",
+    "access_server": "Máy chủ",
+    "access_user": "Tên user",
+    "access_password": "Mật khẩu",
+    "access_db": "Database",
+    "access_prefix": "Tiền tố key",
+    "access_wp": "WordPress với plugin Redis Object Cache: đặt các dòng này vào wp-config.php, phía trên dòng “That's all, stop editing!”, thay cho các dòng WP_REDIS_ đã có. Sau đó bật object cache tại Settings → Redis. Nhờ WP_REDIS_GRACEFUL, website vẫn chạy (không có bộ nhớ đệm) khi không kết nối được Redis.",
+    "access_other": "Ứng dụng khác: đăng nhập bằng tên user và mật khẩu (AUTH user password), chọn database và bắt đầu mọi key bằng tiền tố; Redis từ chối các key khác.",
+    "access_remove": "Xóa",
+    "access_remove_confirm": "Xóa quyền truy cập Redis của {domain}? Database {db} sẽ bị xóa trống và website không thể đăng nhập Redis bằng quyền này nữa: hãy bỏ cả các dòng WP_REDIS_ khỏi wp-config.php.",
+    "access_removed": "Đã xóa quyền truy cập Redis của {domain}."
   },
   "git": {
     "button": "Git",
@@ -3520,7 +3621,8 @@
     "evictions": "{n} mục đã bị loại bỏ để lấy chỗ: đã chạm giới hạn bộ nhớ.",
     "restart_confirm": "Khởi động lại Memcached? Mọi dữ liệu trong đó sẽ mất.",
     "restarted": "Memcached đã khởi động lại và đang trống.",
-    "php_hint": "PHP kết nối tới 127.0.0.1, cổng 11211, bằng extension memcached. Khi cài Memcached, extension này được thêm vào mọi phiên bản PHP đã cài, và cả các phiên bản PHP cài sau."
+    "php_hint": "PHP kết nối tới 127.0.0.1, cổng 11211, bằng extension memcached. Khi cài Memcached, extension này được thêm vào mọi phiên bản PHP đã cài, và cả các phiên bản PHP cài sau.",
+    "shared_note": "Memcached không có mật khẩu: mọi website trên máy chủ này đều đọc và sửa được những gì website khác lưu trong đó. Khi có nhiều website, hãy dùng Redis với quyền truy cập riêng cho từng website."
   },
   "pg": {
     "no_match": "Không có mục nào khớp với bộ lọc.",
@@ -3915,7 +4017,12 @@
       "redis_no_password": {
         "title": "Redis không có mật khẩu",
         "text_public": "Redis lắng nghe trên địa chỉ công khai mà không có mật khẩu: ai kết nối được đều đọc và sửa được dữ liệu, thường còn chiếm được cả máy chủ.",
-        "text_local": "Chỉ chương trình trên máy chủ này mới kết nối được, nhưng bất kỳ chương trình nào, kể cả mọi website, đều đọc và sửa được dữ liệu của nó."
+        "text_local": "Chỉ chương trình trên máy chủ này mới kết nối được, nhưng bất kỳ chương trình nào, kể cả mọi website, đều đọc và sửa được dữ liệu của nó.",
+        "text_shared": "Máy chủ này có {sites} website chạy mã, và mỗi website đều đọc và sửa được những gì website khác lưu trong Redis (tùy chọn WordPress, phiên đăng nhập). Hãy bảo mật Redis ở thẻ Redis và cấp cho mỗi website quyền truy cập riêng."
+      },
+      "memcached_shared": {
+        "title": "Memcached được {sites} website dùng chung",
+        "text": "Memcached không có mật khẩu: mã của mỗi website đều đọc và sửa được những gì website khác lưu trong đó. Hãy dùng Redis với quyền truy cập riêng cho từng website, hoặc chỉ dùng Memcached cho một website."
       },
       "docker_public": {
         "title": "Docker mở cổng của {container}",
@@ -3963,6 +4070,10 @@
       "wp_debug": {
         "title": "{domain} đang bật chế độ debug của WordPress",
         "text": "Khi bật WP_DEBUG, WordPress có thể hiện lỗi PHP và đường dẫn cho khách. Dùng xong hãy tắt đi."
+      },
+      "db_foreign_definer": {
+        "title": "{n} chương trình lưu sẵn hoặc view của {db} chạy bằng tài khoản khác",
+        "text": "{objects}. Chúng chạy với quyền của một tài khoản nằm ngoài database, thường là root: website có thể qua chúng mà vào các database khác. Đây là do các lần nhập bằng Nefo 0.24.1 trở về trước để lại."
       }
     },
     "ok": {
@@ -3980,6 +4091,7 @@
       "accounts_empty_password": "Không tài khoản nào để trống mật khẩu",
       "public_services": "Cơ sở dữ liệu và bộ nhớ đệm chỉ lắng nghe trên máy chủ này",
       "redis_password": "Redis có mật khẩu",
+      "memcached_shared": "Memcached không bị nhiều website dùng chung",
       "docker_ports": "Không container nào mở cổng trên mọi địa chỉ",
       "site_https": "Mọi website đều dùng HTTPS",
       "site_certs": "Không chứng chỉ nào hết hạn hoặc sắp hết hạn",
@@ -3987,7 +4099,8 @@
       "site_permissions": "Không có tệp nào ai cũng ghi được trong các website",
       "php_display_errors": "PHP không hiện lỗi cho khách",
       "php_expose": "PHP không để lộ phiên bản",
-      "wordpress": "Các website WordPress đã cập nhật đủ ở lần kiểm tra gần nhất"
+      "wordpress": "Các website WordPress đã cập nhật đủ ở lần kiểm tra gần nhất",
+      "db_definers": "Chương trình lưu sẵn và view chạy bằng tài khoản của chính database"
     },
     "name": {
       "ssh_root": "đăng nhập root qua SSH",
@@ -4004,6 +4117,7 @@
       "accounts_empty_password": "mật khẩu trống",
       "public_services": "cơ sở dữ liệu trên địa chỉ công khai",
       "redis_password": "mật khẩu Redis",
+      "memcached_shared": "Memcached dùng chung",
       "docker_ports": "cổng Docker",
       "site_https": "HTTPS của website",
       "site_certs": "chứng chỉ",
@@ -4011,7 +4125,8 @@
       "site_permissions": "quyền tệp",
       "php_display_errors": "lỗi PHP",
       "php_expose": "header phiên bản PHP",
-      "wordpress": "cập nhật WordPress"
+      "wordpress": "cập nhật WordPress",
+      "db_definers": "tài khoản của chương trình lưu sẵn"
     },
     "wp_hint": "Bản cập nhật WordPress lấy từ lần kiểm tra gần nhất của từng website ở trang WordPress; kiểm tra bảo mật không bao giờ chạy wp-cli."
   },

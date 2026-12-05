@@ -19,6 +19,7 @@ Halaman ini mencantumkan perintah-perintah itu, lalu menunjukkan cara mengelola 
 | `nefo setup` | Menginstal server web, versi PHP, server basis data, dan tambahan |
 | `nefo unlock-files` | Mengembalikan file situs web yang terkunci (sebelum Anda menghapus panel) |
 | `nefo decrypt-backup` | Mendekripsi salinan cadangan yang dienkripsi penyimpanan jarak jauh |
+| `nefo sockets` | Mencetak (`show`), menulis (`install`), atau memindahkan panel ke (`switch`) unit socket yang memegang port-nya; lihat [Keamanan](./security#socket-activation) |
 | `nefo version` | Menampilkan versi |
 | `nefo init` | Membuat file konfigurasi dan akun admin pertama |
 | `nefo serve` | Menjalankan panel (systemd melakukannya untuk Anda) |
@@ -39,6 +40,7 @@ nefo info
 ```
 URL:    https://panel.example.com:28443/k3x9p2qa7m1z/
 URL:    https://203.0.113.10:28443/k3x9p2qa7m1z/
+Tools:  port 28444 (phpMyAdmin and Adminer)
 Config: /etc/nefo/config.json
 Data:   /var/lib/nefo
 ```
@@ -53,6 +55,7 @@ nefo info --host 203.0.113.10
 |---|---|
 | `--host` | Nama host atau alamat IP yang ditampilkan di URL |
 | `--port` | Hanya mencetak nomor port, untuk skrip |
+| `--tools-port` | Hanya mencetak port alat basis data, untuk skrip |
 | `--config` | File konfigurasi yang dibaca |
 
 ## nefo reset-password {#nefo-reset-password}
@@ -167,7 +170,7 @@ Penginstal menerima opsi yang sama, untuk menyiapkan server dalam proses yang sa
 Mengembalikan file setiap situs web yang file-nya dikunci (**Situs web** → (situs) → **Penguncian file**, lihat [Pemblokiran negara dan penguncian file](./website-protection#lock-a-website-s-files)), persis dengan pemilik, grup, dan izin yang dimiliki setiap file sebelum dikunci, lalu menghapus grup kunci situs web tersebut. Jalankan sebagai root, dengan panel dihentikan, sebelum Anda menghapus Nefo (lihat [Mencopot Nefo](./uninstall#unlock-the-websites-files)).
 
 ```sh
-systemctl stop nefo
+systemctl stop nefo.socket nefo-tools.socket nefo
 nefo unlock-files
 ```
 
@@ -242,12 +245,14 @@ Menjalankan panel. Layanan `nefo` menjalankannya dengan `nefo serve --config /et
 |---|---|
 | `systemctl status nefo` | Menampilkan apakah panel berjalan, beserta baris log terbarunya |
 | `systemctl restart nefo` | Memulai ulang panel |
-| `systemctl stop nefo` | Menghentikan panel |
-| `systemctl start nefo` | Menjalankan panel |
+| `systemctl stop nefo.socket nefo-tools.socket nefo` | Menghentikan panel |
+| `systemctl start nefo.socket nefo-tools.socket nefo` | Menjalankan panel |
 | `journalctl -u nefo` | Menampilkan log panel |
 | `journalctl -u nefo -f` | Mengikuti log saat baris baru masuk |
 | `journalctl -u nefo -n 100 --no-pager` | Menampilkan 100 baris terakhir |
 | `journalctl -u nefo --since "1 hour ago"` | Menampilkan log satu jam terakhir |
+
+systemd menjaga port panel tetap terpakai selama panel dimulai ulang, dengan unit socket `nefo.socket` dan `nefo-tools.socket` (lihat [Keamanan](./security#socket-activation)). Dengan `systemctl stop nefo` saja, koneksi berikutnya ke port panel menjalankannya lagi.
 
 Memulai ulang panel tidak menghentikan situs web, basis data, atau layanan lain Anda. Anda juga bisa memulai ulang panel dari **Pengaturan** → **Panel** → **Daya** → **Mulai ulang panel**.
 
@@ -261,6 +266,7 @@ Description=Nefo server control panel
 Documentation=https://nefo.io
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -283,6 +289,7 @@ Panel berjalan sebagai root, karena panel mengelola seluruh server.
 ```json
 {
   "listen": ":28443",
+  "tools_port": 28444,
   "entrance": "k3x9p2qa7m1z",
   "data_dir": "/var/lib/nefo",
   "tls": {
@@ -294,6 +301,7 @@ Panel berjalan sebagai root, karena panel mengelola seluruh server.
 | Kolom | Artinya |
 |---|---|
 | `listen` | Alamat dan port yang didengarkan panel. `:28443` berarti port 28443 di semua alamat. |
+| `tools_port` | [Port alat basis data](./databases#tools-port), di alamat yang sama dengan `listen`. Panel memilih satu jika belum ada. |
 | `entrance` | Path rahasia. 8 sampai 32 huruf kecil atau angka. Setiap path lain menjawab `404`. |
 | `data_dir` | Folder data: basis data panel `nefo.db`, sertifikat, dan kunci. |
 | `tls.enabled` | HTTPS untuk panel. Biarkan aktif. |
@@ -305,5 +313,5 @@ Panel berjalan sebagai root, karena panel mengelola seluruh server.
 Setelah Anda mengedit file ini, mulai ulang panel dengan `systemctl restart nefo`. Jika file berisi kesalahan, panel tidak berjalan: `journalctl -u nefo` menampilkan alasannya.
 
 ::: warning Mengubah port
-Jika Anda mengubah port di `listen`, buka port baru terlebih dahulu, baik di ufw (misalnya `ufw allow 31234/tcp`) maupun di firewall cloud penyedia Anda. Jika tidak, Anda tidak bisa menjangkau panel setelah dimulai ulang.
+Jika Anda mengubah port di `listen`, buka port baru terlebih dahulu, baik di ufw (misalnya `ufw allow 31234/tcp`) maupun di firewall cloud penyedia Anda. Jika tidak, Anda tidak bisa menjangkau panel setelah dimulai ulang. Saat dimulai ulang, panel memindahkan `nefo.socket` ke port baru. Jika program lain memegang port baru itu, panel tetap di port lama dan menjelaskan alasannya di `journalctl -u nefo`.
 :::

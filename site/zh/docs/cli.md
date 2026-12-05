@@ -19,6 +19,7 @@ description: 每个 nefo 命令及其选项（info、reset-password、update、s
 | `nefo setup` | 安装 Web 服务器、PHP 版本、数据库服务器和附加组件 |
 | `nefo unlock-files` | 把被锁定网站的文件交还给它们（在移除面板之前） |
 | `nefo decrypt-backup` | 解密远程存储加密过的备份副本 |
+| `nefo sockets` | 打印（`show`）、写入（`install`）占住面板端口的 socket 单元，或把面板迁移到它们上面（`switch`）；见 [安全](./security#socket-activation) |
 | `nefo version` | 显示版本 |
 | `nefo init` | 创建配置文件和第一个 admin 账户 |
 | `nefo serve` | 运行面板（systemd 会替你运行） |
@@ -39,6 +40,7 @@ nefo info
 ```
 URL:    https://panel.example.com:28443/k3x9p2qa7m1z/
 URL:    https://203.0.113.10:28443/k3x9p2qa7m1z/
+Tools:  port 28444 (phpMyAdmin and Adminer)
 Config: /etc/nefo/config.json
 Data:   /var/lib/nefo
 ```
@@ -53,6 +55,7 @@ nefo info --host 203.0.113.10
 |---|---|
 | `--host` | 在 URL 中显示的主机名或 IP 地址 |
 | `--port` | 只打印端口号，供脚本使用 |
+| `--tools-port` | 只打印数据库工具的端口，供脚本使用 |
 | `--config` | 要读取的配置文件 |
 
 ## nefo reset-password {#nefo-reset-password}
@@ -167,7 +170,7 @@ Install? [y/N]
 把文件交还给每个文件被锁定的网站（**网站** → 你的网站 → **文件锁定**，见 [国家/地区拦截与文件锁定](./website-protection#lock-a-website-s-files)），每个文件都准确恢复锁定前的属主、属组和权限，并移除网站的锁定用户组。请在移除 Nefo 之前，以 root 身份、在面板停止的状态下运行它（见 [卸载](./uninstall#unlock-the-websites-files)）。
 
 ```sh
-systemctl stop nefo
+systemctl stop nefo.socket nefo-tools.socket nefo
 nefo unlock-files
 ```
 
@@ -242,12 +245,14 @@ Nefo v0.1.0 (commit 1a2b3c4)
 |---|---|
 | `systemctl status nefo` | 显示面板是否在运行，以及最新的日志行 |
 | `systemctl restart nefo` | 重启面板 |
-| `systemctl stop nefo` | 停止面板 |
-| `systemctl start nefo` | 启动面板 |
+| `systemctl stop nefo.socket nefo-tools.socket nefo` | 停止面板 |
+| `systemctl start nefo.socket nefo-tools.socket nefo` | 启动面板 |
 | `journalctl -u nefo` | 显示面板的日志 |
 | `journalctl -u nefo -f` | 实时跟踪新的日志行 |
 | `journalctl -u nefo -n 100 --no-pager` | 显示最后 100 行 |
 | `journalctl -u nefo --since "1 hour ago"` | 显示最近一小时的日志 |
+
+面板重启期间，systemd 用 socket 单元 `nefo.socket` 和 `nefo-tools.socket` 占住面板的端口（见 [安全](./security#socket-activation)）。只运行 `systemctl stop nefo` 时，下一个连到面板端口的连接会再次启动它。
 
 重启面板不会停止你的网站、数据库或其他服务。你也可以从 **设置** → **面板** → **电源** → **重启面板** 重启它。
 
@@ -261,6 +266,7 @@ Description=Nefo server control panel
 Documentation=https://nefo.io
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -283,6 +289,7 @@ WantedBy=multi-user.target
 ```json
 {
   "listen": ":28443",
+  "tools_port": 28444,
   "entrance": "k3x9p2qa7m1z",
   "data_dir": "/var/lib/nefo",
   "tls": {
@@ -294,6 +301,7 @@ WantedBy=multi-user.target
 | 字段 | 含义 |
 |---|---|
 | `listen` | 面板监听的地址和端口。`:28443` 表示所有地址上的 28443 端口。 |
+| `tools_port` | [数据库工具的端口](./databases#tools-port)，使用与 `listen` 相同的地址。缺少时由面板选定一个。 |
 | `entrance` | 秘密路径。8 到 32 个小写字母或数字。其他所有路径都返回 `404`。 |
 | `data_dir` | 数据文件夹：面板的数据库 `nefo.db`、证书和密钥。 |
 | `tls.enabled` | 面板的 HTTPS。请保持开启。 |
@@ -305,5 +313,5 @@ WantedBy=multi-user.target
 编辑文件后，用 `systemctl restart nefo` 重启面板。如果文件有错误，面板不会启动：`journalctl -u nefo` 会显示原因。
 
 ::: warning 更改端口
-如果更改了 `listen` 中的端口，请先在 ufw（例如 `ufw allow 31234/tcp`）和服务商的云防火墙中开放新端口。否则重启后你将无法访问面板。
+如果更改了 `listen` 中的端口，请先在 ufw（例如 `ufw allow 31234/tcp`）和服务商的云防火墙中开放新端口。否则重启后你将无法访问面板。重启时，面板会把 `nefo.socket` 迁移到新端口。如果新端口被其他程序占用，面板会留在旧端口上，并在 `journalctl -u nefo` 中说明原因。
 :::

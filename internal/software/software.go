@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nefocp/nefo/internal/docker"
 	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/meminfo"
 	"github.com/nefocp/nefo/internal/run"
@@ -461,15 +462,15 @@ func (m *Manager) installRedis(ctx context.Context, lg Logger) error {
 	}
 	mem := strconv.Itoa(redisMemoryMB()) + "mb"
 	lg.Logf("Limiting Redis to %s of memory, used as a cache (least recently used keys are dropped)", mem)
-	for _, args := range [][]string{{"CONFIG", "SET", "maxmemory", mem}, {"CONFIG", "SET", "maxmemory-policy", "allkeys-lru"}, {"CONFIG", "REWRITE"}} {
-		if _, err := m.run.Output(ctx, "redis-cli", args...); err != nil {
-			return err
-		}
+	// The memory limit, the users and the socket are written into
+	// redis.conf at once, and take effect with one restart (redissecure.go).
+	if err := m.secureRedis(ctx, lg, []string{"maxmemory " + mem, "maxmemory-policy allkeys-lru"}); err != nil {
+		return err
 	}
 	for _, v := range versions {
 		m.run.Output(ctx, "systemctl", "reload", "php"+v+"-fpm")
 	}
-	lg.Logf("Redis is running on 127.0.0.1:6379. WordPress can use it with a Redis object cache plugin.")
+	lg.Logf("Redis is running on 127.0.0.1:6379 and asks for a password. On the Databases page, Redis tab, give each website its own access, or use the shared password shown there.")
 	return nil
 }
 
@@ -574,11 +575,23 @@ func (m *Manager) installDocker(ctx context.Context, lg Logger) error {
 	if out, _ := m.run.Output(ctx, "apt-cache", "show", "docker-compose-v2"); strings.Contains(out, "Package:") {
 		pkgs = append(pkgs, "docker-compose-v2")
 	}
+	// Debian 13 has the docker command in docker-cli, which docker.io only
+	// recommends (and recommends are not installed): without it there is
+	// no Docker for the panel. Ubuntu's docker.io has the command itself.
+	if out, _ := m.run.Output(ctx, "apt-cache", "show", "docker-cli"); strings.Contains(out, "Package:") {
+		pkgs = append(pkgs, "docker-cli")
+	}
 	if err := run.Apt(ctx, m.run, lg, append([]string{"install", "--no-install-recommends"}, pkgs...)...); err != nil {
 		return err
 	}
 	if _, err := m.run.Output(ctx, "systemctl", "enable", "--now", "docker"); err != nil {
 		return err
+	}
+	// Debian 12 has no Compose v2: Docker's plugin, from Docker's
+	// repository limited to it (docker/composerepo.go). Docker works
+	// without it; starting a Compose project tries again.
+	if err := docker.New(m.run).InstallComposeWithDocker(ctx, lg); err != nil {
+		lg.Logf("The Docker Compose plugin could not be installed: %v. The panel tries again when you start a Compose project or a Docker app.", err)
 	}
 	lg.Logf("Docker is running. Note: ports published by containers bypass ufw; publish them on 127.0.0.1 and use a website as a proxy.")
 	return nil

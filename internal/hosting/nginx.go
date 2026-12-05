@@ -2,14 +2,15 @@ package hosting
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/nefocp/nefo/internal/run"
 	"github.com/nefocp/nefo/internal/store"
+	"github.com/nefocp/nefo/internal/validate"
 	"github.com/nefocp/nefo/internal/version"
 )
 
@@ -86,6 +87,10 @@ func (n nginxServer) removeBase() error {
 	if err := os.RemoveAll(n.snippetDir()); err != nil {
 		return err
 	}
+	// The database tools' sockets folder (dbtools.go): Nginx's unit is gone.
+	removeIfExists(nginxDropIn)
+	os.Remove(filepath.Dir(nginxDropIn)) // only if empty
+	os.RemoveAll(dbToolRunDir)
 	removeEmptyDirs(n.m.paths.Nginx)
 	// The page cache's folders (the sites, and so their caches, are gone).
 	if cache := n.m.paths.NginxCache; filepath.IsAbs(cache) {
@@ -168,26 +173,60 @@ func (n nginxServer) vhost(ctx context.Context, d vhostData, rewrite string) ([]
 
 func (n nginxServer) customBytes(site *store.Site) []byte { return customBytes(site) }
 
+// test checks the configuration. The database tools' sockets need their
+// folder (see dbtools.go): "nginx -t" opens every listener.
 func (n nginxServer) test(ctx context.Context) (string, error) {
+	n.dbToolsReady()
 	return n.m.run.Output(ctx, "nginx", "-t")
 }
 
 func (n nginxServer) testError(out string) string { return nginxTestError(out) }
 
+// nginxWorkers and nginxErrorLog are what reload watches; tests replace
+// them.
+var (
+	nginxWorkers  = activeNginxWorkers
+	nginxErrorLog = func(n nginxServer) string { return filepath.Join(n.logDir(), "error.log") }
+)
+
 // reload checks the configuration, reloads Nginx and waits until the new
-// configuration answers requests.
+// configuration answers requests. A reload Nginx could not apply (see
+// awaitReload: it logs "[emerg]" and keeps its old workers) is an error.
 func (n nginxServer) reload(ctx context.Context) error {
 	if out, err := n.test(ctx); err != nil {
 		return fmt.Errorf("nginx configuration test failed:\n%s", run.Tail(out, 10))
 	}
-	before := activeNginxWorkers()
+	errorLog := nginxErrorLog(n)
+	mark := logMark(errorLog)
+	before := nginxWorkers()
 	if err := n.m.systemctl(ctx, "reload", "nginx"); err != nil {
 		return err
 	}
-	if !waitNginxReload(before, 5*time.Second) {
-		n.m.log.Warn("nginx reload: old workers still active after 5 seconds")
+	fresh, stale := awaitReload(func() (bool, bool) { return workerDiff(before, nginxWorkers()) },
+		func() bool { return nginxReloadGivenUp(logSince(errorLog, mark, "[emerg]")) }, reloadTimes.settle, reloadTimes.limit)
+	switch {
+	case !fresh:
+		msg := "nginx did not apply the new configuration: its old workers still serve the websites"
+		if lines := logSince(errorLog, mark, "[emerg]", "[alert]"); len(lines) > 0 {
+			msg += ":\n" + strings.Join(lines, "\n")
+		}
+		return errors.New(msg)
+	case stale:
+		n.m.log.Warn("nginx reload: old workers still accept connections", "after", reloadTimes.settle)
 	}
 	return nil
+}
+
+// nginxReloadGivenUp reports whether the [emerg] lines Nginx logged since a
+// reload show that it gave the reload up. An address in use is tried five
+// times, half a second apart, before "still could not bind()": until then
+// the reload is not over, and another one now would get its last lines.
+func nginxReloadGivenUp(emerg []string) bool {
+	if len(emerg) == 0 {
+		return false
+	}
+	last := emerg[len(emerg)-1]
+	return !(strings.Contains(last, "bind() to ") && strings.Contains(last, "(98: "))
 }
 
 func (n nginxServer) restart(ctx context.Context) error {
@@ -197,12 +236,17 @@ func (n nginxServer) restart(ctx context.Context) error {
 	return n.m.systemctl(ctx, "restart", "nginx")
 }
 
-// adminerConf is the internal Nginx server for Adminer. The token is a
-// secret: the file is readable by root only.
-func (n nginxServer) adminerConf(port, token, php string) []byte {
+// adminerConf is the internal Nginx server for Adminer, on a unix socket
+// (see dbtools.go). With the token, /.nefo-check answers 410 (see
+// checkDBTool). The token is a secret: the file is readable by root only.
+func (n nginxServer) adminerConf(addr, token, php string) []byte {
+	sock, ok := nginxDBToolListen(addr)
+	if !ok || !adminerTokenRe.MatchString(token) || validate.PHPVersion(php) != nil {
+		return nil
+	}
 	return []byte(fmt.Sprintf(`# Managed by %[1]s. Adminer, reachable only through the panel.
 server {
-    listen 127.0.0.1:%[2]s;
+    listen unix:%[2]s;
     server_name _;
     access_log off;
     server_tokens off;
@@ -210,6 +254,10 @@ server {
 
     if ($http_x_panel_adminer != "%[3]s") {
         return 404;
+    }
+
+    location = /.nefo-check {
+        return 410;
     }
 
     location / {
@@ -226,7 +274,7 @@ memory_limit=256M";
         fastcgi_read_timeout 600s;
     }
 }
-`, version.AppName, port, token, adminerDir, php))
+`, version.AppName, sock, token, adminerDir, php))
 }
 
 func (n nginxServer) wafAvailable() bool {

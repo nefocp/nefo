@@ -8,8 +8,42 @@ description: O que mudou em cada versão do Nefo, da mais nova para a mais antig
 Todas as versões do Nefo, da mais nova para a mais antiga, com o que há de novo, o que mudou e o que foi corrigido, e o que saber antes de atualizar. Cada uma tem um link para a página dela no GitHub, que traz os programas para amd64 e arm64, o instalador, os checksums e a assinatura deles. Para atualizar, veja [Atualização](./docs/update).
 
 ::: warning Voltar depois de uma atualização
-A v0.21.0, a v0.22.0, a v0.23.0, a v0.24.0 e a v0.25.0 alteram, cada uma, o formato do banco de dados do painel na primeira vez que iniciam. Depois disso, uma versão mais antiga se recusa a iniciar com esses dados. Se você talvez queira voltar, copie `/var/lib/nefo` antes de atualizar, como mostra a página [Atualização](./docs/update#if-an-update-fails).
+A v0.21.0, a v0.22.0, a v0.23.0, a v0.24.0, a v0.25.0 e a v0.26.0 alteram, cada uma, o formato do banco de dados do painel na primeira vez que iniciam. Depois disso, uma versão mais antiga se recusa a iniciar com esses dados. Se você talvez queira voltar, copie `/var/lib/nefo` antes de atualizar, como mostra a página [Atualização](./docs/update#if-an-update-fails).
 :::
+
+## v0.26.0 {#v0-26-0}
+
+6 de dezembro de 2026 · [Versão no GitHub](https://github.com/nefocp/nefo/releases/tag/v0.26.0)
+
+phpMyAdmin e Adminer em uma porta própria, um acesso ao Redis para cada site e a segunda parte da revisão do painel: o usuário de um site não consegue mais tomar uma porta que o painel ou o servidor web deixa livre, nem alcançar outros sites por um Redis compartilhado. Leia antes **Antes de atualizar**.
+
+**Novidades**
+
+- **phpMyAdmin e Adminer em uma porta própria:** agora eles abrem na porta das ferramentas de banco de dados (a porta do painel + 1, ou outra porta livre), em `/dbtools/`, e nunca no endereço do próprio painel, então uma página que eles mostram não consegue agir como o painel. O painel os abre com um ticket de uso único ligado à sua sessão, e sair do painel os fecha. O ufw libera essa porta para quem ele libera a porta do painel, e **Configurações** a mostra. Favoritos antigos levam a **Bancos de dados**. Veja [A porta das ferramentas de banco de dados](./docs/databases#tools-port).
+- **Um acesso ao Redis para cada site:** **Proteger o Redis…** coloca uma senha no Redis e recusa os comandos de administração dele. Depois, **Dar a um site o próprio acesso** cria um usuário do Redis que só alcança as próprias chaves, no próprio banco de dados, com as linhas para colar no `wp-config.php`. O Redis instalado daqui em diante já vem protegido desde o início. Veja [Quem pode usar o Redis](./docs/databases#redis-access).
+- **Verificação de segurança: programas armazenados que rodam como outra conta.** Procedimentos, funções, triggers, eventos e views importados antes da v0.25.0 ainda podem rodar como `root` e alcançar outros bancos de dados. A verificação os lista, e o painel pode passá-los para a conta de importação do próprio banco, um de cada vez, mantendo o original quando isso falha. Para os que ele não consegue alterar com segurança, a documentação mostra como fazer à mão. Veja [Programas armazenados que rodam como outra conta](./docs/security-check#db-definers).
+- **Verificação de segurança:** um aviso quando um Redis sem senha, ou o Memcached, é compartilhado por dois ou mais sites que executam código. A verificação agora tem 24 itens.
+
+**Segurança**
+
+- **As portas do painel continuam ocupadas:** agora o systemd segura a porta do painel e a porta das ferramentas de banco de dados (unidades `nefo.socket` e `nefo-tools.socket`), então nenhum outro programa do servidor consegue tomá-las enquanto o painel reinicia ou é atualizado. Veja [As portas do painel continuam ocupadas](./docs/security#socket-activation).
+- **Os servidores internos do phpMyAdmin e do Adminer** escutavam em uma porta aleatória de 127.0.0.1. Quando ela ficava livre, por exemplo enquanto o servidor web recarregava, o usuário de um site podia tomá-la, receber as requisições com o token secreto das ferramentas ou impedir o servidor web de iniciar. Agora eles escutam em um socket Unix numa pasta que só o root pode usar (Nginx), na porta 80 de 127.0.0.2 e 127.0.0.3 (Apache) ou numa porta abaixo de 1024 (OpenLiteSpeed), e o painel não envia nada a eles até verificar que quem escuta ali é o próprio servidor web.
+- **Webhooks do deploy pelo Git:** o receptor do painel saiu de 127.0.0.1:7809 e foi para um socket Unix, então o usuário de um site não consegue mais receber os webhooks de outros sites (o GitLab envia o próprio segredo), nem disparar os deploys deles ou impedi-los. Um webhook que chega com o painel parado recebe um erro, e o site continua funcionando.
+- **Redis:** a página do Redis no painel só se conecta ao Redis pelo socket Unix dele, e nunca envia uma senha por TCP a um programa que não rode como o Redis.
+- **O Moodle e o Drupal** criavam alguns dos arquivos que geram em funcionamento (PHP compilado no cache do Moodle, templates compilados do Drupal) com permissão de escrita para todos os usuários do servidor, então o usuário de outro site podia alterar o PHP que o site executa. Agora o painel acrescenta algumas linhas ao `config.php` ou ao `settings.php` deles para que isso não aconteça mais, e corrige os arquivos dos sites existentes.
+
+**Correções**
+
+- O Docker Compose não podia ser instalado no Debian 12, então os apps Docker falhavam lá. Agora o painel pega o plugin Compose do repositório do próprio Docker, limitado a esse único pacote e verificado com a chave de assinatura do Docker; o Docker em si continua vindo do Debian. No Debian 13, o comando `docker` faltava depois de instalar o Docker.
+- O cabeçalho da verificação de segurança dizia "Ainda não verificado" ao lado do horário da última verificação.
+
+**Antes de atualizar**
+
+- A v0.26.0 altera o formato do banco de dados do painel (veja o aviso acima).
+- A atualização a partir da v0.25.0 é a última que deixa a porta do painel livre por alguns segundos enquanto o painel reinicia, como todas as atualizações faziam até agora: a v0.25.0 não consegue passá-la adiante. Alguns segundos depois de iniciar, a v0.26.0 reinicia uma vez sozinha para passar para as unidades de socket, e daí em diante o systemd mantém a porta ocupada.
+- O phpMyAdmin e o Adminer precisam da nova porta aberta no seu firewall. O painel a abre no ufw sozinho. Com o firewalld ou o firewall do seu provedor, abra você mesmo: o `nefo info` a mostra na linha **Tools:**, e **Abrir no phpMyAdmin** informa a porta quando o seu navegador não consegue alcançá-la.
+- O Redis que já está instalado não muda: ele continua sem senha até você escolher **Proteger o Redis…**. Aí os sites WordPress que o usam precisam das novas linhas no `wp-config.php`. Adicione antes `define( 'WP_REDIS_GRACEFUL', true );`, para que eles continuem funcionando enquanto isso.
+- Nada muda no GitHub, no GitLab nem no Gitea: a configuração dos sites passa a apontar para o novo receptor de webhooks depois que a v0.26.0 inicia pela primeira vez.
 
 ## v0.25.0 {#v0-25-0}
 

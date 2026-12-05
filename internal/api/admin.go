@@ -125,10 +125,13 @@ func (s *Server) handlePanelSettings(w http.ResponseWriter, r *http.Request, a *
 		s.opError(w, r, err)
 		return
 	}
+	toolsPort, toolsUp := s.ToolsPort()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"domain":     domain,
 		"cert":       cert,
 		"port":       s.cfg.Port(),
+		"tools_port": toolsPort, // phpMyAdmin and Adminer (dbtools.go)
+		"tools_up":   toolsUp,
 		"version":    version.Version,
 		"web_ready":  s.hosting.Status(ctx).Ready,
 		"update_url": s.cfg.UpdateURL,
@@ -214,6 +217,7 @@ func (s *Server) updater() (*update.Updater, error) {
 	if err != nil {
 		return nil, usererr.New("invalid_update_url")
 	}
+	u.Restart = s.panelRestart() // nil once the panel serves on its socket units
 	return u, nil
 }
 

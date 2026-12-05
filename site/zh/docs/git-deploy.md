@@ -94,7 +94,7 @@ php artisan migrate --force
 
 ## 每次推送时部署 {#deploy-on-every-push}
 
-在 **推送时部署** 下，Nefo 会显示 **Webhook 地址**（例如 `https://example.com/.panel/deploy/12`）及其 **密钥**。Webhook 位于网站自己的域名上，所以仓库托管方永远不需要访问面板的端口。Web 服务器把它转交给面板在 `127.0.0.1:7809` 上的一个小型监听程序。
+在 **推送时部署** 下，Nefo 会显示 **Webhook 地址**（例如 `https://example.com/.panel/deploy/12`）及其 **密钥**。Webhook 位于网站自己的域名上，所以仓库托管方永远不需要访问面板的端口。Web 服务器通过 Unix 套接字 `/run/nefo-git/webhook.sock` 把它转交给面板的一个小型监听程序。只有 root 和 Web 服务器能打开这个套接字：网站自己的程序既访问不到它，也无法顶替它。
 
 ::: warning
 没有 HTTPS 时，Webhook 地址使用 `http://`，GitLab 会以未加密的方式发送密钥。请先开启 HTTPS：见 [SSL 证书](./ssl)。
@@ -127,10 +127,11 @@ Gogs 的做法相同：在第 1 步中选择 Gogs。
 
 ### 面板如何检查 Webhook {#how-the-panel-checks-a-webhook}
 
-- GitHub、Gitea、Forgejo 和 Gogs 会用密钥为每个 Webhook 签名（HMAC-SHA256）。GitLab 则直接发送密钥本身。签名错误或缺失的 Webhook 会得到 HTTP 401，并连同发送方的地址一起记录下来。
+- GitHub、Gitea、Forgejo 和 Gogs 会用密钥为每个 Webhook 签名（HMAC-SHA256）。GitLab 则直接发送密钥本身。签名错误或缺失的 Webhook 会得到 HTTP 401，并连同发送方的地址一起记录下来。OpenLiteSpeed 会原样转发发送方自己填写的地址头而不做检查，因此在 OpenLiteSpeed 上日志中记录的是 `local`。
 - 网站的密码保护和 Web 防火墙不作用于 Webhook 路径，所以你不需要为它设置例外。
 - Nefo 一次只运行一个任务。如果推送到达时有另一个任务正在运行，部署会等待，每 15 秒重试一次，最多一小时。期间的多次推送只需要一次部署：它会获取最新的提交。
 - **新 Webhook 密钥** 会替换 Webhook 密钥。在你把新密钥粘贴到仓库的 Webhook 之前，推送都会被拒绝。
+- 面板停止或重启期间（例如运行 `nefo update` 时），Webhook 会得到 HTTP 502 或 503，不会部署任何内容。网站本身照常运行。请在仓库托管方的最近投递列表中重新投递这次推送，或点击 **立即部署**。
 
 仓库托管方会在最近投递的列表中显示面板的响应：`deploying`、`queued: another task is running`、`ignored: not branch main`，或 `bad_signature` 之类的错误。
 

@@ -298,7 +298,10 @@ Saat Anda menginstal Redis, panel:
 - menginstal `redis-server` dan ekstensi redis untuk setiap versi PHP yang terinstal;
 - membatasi memori Redis sesuai server: 64 MB di bawah RAM 1,5 GB, 128 MB mulai dari 1,5 GB, 256 MB mulai dari 3 GB;
 - mengatur kebijakan `allkeys-lru`, jadi Redis membuang kunci yang paling lama tidak dipakai saat penuh, seperti cache;
-- membiarkan Redis mendengarkan di `127.0.0.1:6379`, yang hanya bisa dijangkau dari server ini.
+- membiarkan Redis mendengarkan di `127.0.0.1:6379`, yang hanya bisa dijangkau dari server ini;
+- memberi Redis kata sandi bersama dan penggunanya sendiri (`/etc/redis/users.acl`), menjauhkan perintah administrasi dari situs web, dan menyalakan Unix socket-nya untuk panel.
+
+Setelah itu setiap situs web mendapat akses sendiri, yang terbatas pada kuncinya sendiri, di **Basis data** → **Redis**. Lihat [Siapa yang bisa memakai Redis](./databases#redis-access). Redis yang diinstal oleh versi panel sebelumnya tetap berjalan seperti semula sampai Anda [mengamankannya](./databases#secure-redis).
 
 Untuk melihat isi Redis, buka **Basis data** → **Redis**. Lihat [Basis data](./databases#redis-key-browser).
 
@@ -323,6 +326,8 @@ Saat Anda menginstal Memcached, panel:
 - membatasi memorinya sesuai server: 64 MB di bawah RAM 1,5 GB, 128 MB mulai dari 1,5 GB, 256 MB mulai dari 3 GB, dan mengizinkan 512 koneksi di bawah RAM 1,5 GB, 1024 mulai dari situ.
 
 Saat memori penuh, Memcached membuang item yang paling lama tidak dipakai. Untuk melihat angka-angkanya, buka **Basis data** → **Memcached**.
+
+Memcached tidak punya kata sandi, jadi setiap situs web di server bisa membaca dan mengubah apa yang disimpan situs lain di dalamnya. Untuk beberapa situs web, Redis dengan akses per situs web lebih aman. Lihat [Basis data](./databases#memcached).
 
 Sebelum Anda mencopot Memcached, arahkan sesi dan cache situs web Anda ke tempat lain: aplikasi yang driver cache-nya Memcached akan gagal tanpanya.
 

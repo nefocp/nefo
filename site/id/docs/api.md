@@ -44,12 +44,12 @@ Kunci hanya baca bisa membaca rute-rute ini, dan hanya ini. Rute lain menjawab `
 | WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
 | DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
 | Aplikasi dan Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
-| Basis data | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis` |
+| Basis data | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Cadangan | `/api/backups`, `/api/backups/remote-scan` |
 
 Jawaban-jawaban ini menyembunyikan rahasia, seperti halaman panel sendiri: token dan kata sandi peringatan, kata sandi relay email, token Cloudflare, dan kredensial penyimpanan jarak jauh.
 
-Yang ditolak untuk kunci hanya baca, antara lain: log tugas (`/api/jobs`), log aktivitas (`/api/audit`), log layanan, situs web, aplikasi, kontainer, daemon, dan tugas cron, log kueri lambat, riwayat masuk SSH, proses yang berjalan, tugas cron dan daemon (perintahnya), file Compose, pengelola file, konfigurasi Nginx, hasil pemindaian malware, kunci dan nilai Redis, administrator WordPress, pengaturan deploy Git, impor, kata sandi basis data dan aplikasi, ekspor basis data, dan unduhan cadangan.
+Yang ditolak untuk kunci hanya baca, antara lain: log tugas (`/api/jobs`), log aktivitas (`/api/audit`), log layanan, situs web, aplikasi, kontainer, daemon, dan tugas cron, log kueri lambat, riwayat masuk SSH, proses yang berjalan, tugas cron dan daemon (perintahnya), file Compose, pengelola file, konfigurasi Nginx, hasil pemindaian malware, kunci dan nilai Redis, kata sandi Redis, administrator WordPress, pengaturan deploy Git, impor, kata sandi basis data dan aplikasi, ekspor basis data, dan unduhan cadangan.
 
 ## Membuat kunci {#create-a-key}
 

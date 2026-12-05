@@ -1,13 +1,16 @@
 // Package redisui lets the administrator look into the local Redis server:
 // its version, memory and keys, one key's value, deleting a key and
-// emptying a database. It speaks just enough RESP2 over TCP and only sends
-// the commands listed in allowed, each with a timeout.
+// emptying a database. It speaks just enough RESP2, over Redis's Unix
+// socket when it has one (or over TCP), and only sends the commands listed
+// in allowed, each with a timeout. Admin is the panel's own account, for
+// loading the users file when the panel manages Redis's users.
 package redisui
 
 import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -34,10 +37,40 @@ const (
 
 // Client talks to the Redis server on this machine.
 type Client struct {
-	Addr     string        // 127.0.0.1:6379
-	ConfPath string        // where requirepass is read from
+	Addr string // 127.0.0.1:6379
+	// Socket is Redis's Unix socket; "" reads unixsocket from ConfPath.
+	// The panel connects through it when only Redis (or root) can have
+	// made it, and otherwise over TCP.
+	Socket   string
+	ConfPath string        // where requirepass and unixsocket are read from
 	Binary   string        // present when Redis is installed
 	Timeout  time.Duration // for connecting and for each exchange
+	// Account returns who the panel signs in as; nil (or an empty
+	// Account) means the default user with requirepass from ConfPath.
+	Account func(ctx context.Context) (Account, error)
+
+	// checkSocket and checkPeer make sure the panel talks to Redis before
+	// it sends a password (trust.go); tests replace them.
+	checkSocket func(path string) error
+	checkPeer   func(c net.Conn) error
+}
+
+// SetChecks replaces the checks of who is at the other end of a
+// connection (trust.go). Tests use it to talk to a fake Redis.
+func (c *Client) SetChecks(socket func(path string) error, peer func(net.Conn) error) {
+	c.checkSocket, c.checkPeer = socket, peer
+}
+
+// Account is who the panel signs in to Redis as.
+type Account struct {
+	// User is the ACL user, "" for the default user.
+	User     string
+	Password string
+	// Managed means the panel manages Redis's users (its own account is
+	// User): it then connects through the Unix socket only, never over
+	// TCP, where another program could be listening while Redis is
+	// stopped.
+	Managed bool
 }
 
 // New returns a Client for the Redis server the panel installs.
@@ -52,7 +85,90 @@ func (c *Client) Installed() bool {
 	return err == nil
 }
 
-// open connects, signs in with the configured password and selects db.
+// connect reaches Redis, through its Unix socket when it has one that only
+// Redis or root can have made. Over TCP, a password is only sent after
+// checking that the other end of the connection belongs to Redis.
+func (c *Client) connect(ctx context.Context) (*conn, Account, error) {
+	var acct Account
+	if c.Account != nil {
+		a, err := c.Account(ctx)
+		if err != nil {
+			return nil, acct, err
+		}
+		acct = a
+	}
+	conf := readConf(c.ConfPath)
+	if acct.User == "" && acct.Password == "" && !acct.Managed {
+		acct.Password = conf.requirepass
+	}
+	sock := c.Socket
+	if sock == "" {
+		sock = conf.unixsocket
+	}
+	checkSocket, checkPeer := c.checkSocket, c.checkPeer
+	if checkSocket == nil {
+		checkSocket = trustSocket
+	}
+	if checkPeer == nil {
+		checkPeer = trustPeer
+	}
+	if sock != "" {
+		err := checkSocket(sock)
+		if err == nil {
+			cn, derr := dial(ctx, "unix", sock, c.Timeout)
+			if derr == nil {
+				return cn, acct, nil
+			}
+			err = derr
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, acct, usererr.New("redis_untrusted", err.Error())
+		}
+		if acct.Managed {
+			return nil, acct, usererr.New("redis_not_running", err.Error())
+		}
+	} else if acct.Managed {
+		return nil, acct, usererr.New("redis_not_running", "no unixsocket in "+c.ConfPath)
+	}
+	cn, err := dial(ctx, "tcp", c.Addr, c.Timeout)
+	if err != nil {
+		return nil, acct, usererr.New("redis_not_running", err.Error())
+	}
+	if acct.Password != "" {
+		if err := checkPeer(cn.c); err != nil {
+			cn.Close()
+			return nil, acct, usererr.New("redis_untrusted", err.Error())
+		}
+	}
+	return cn, acct, nil
+}
+
+// signIn sends AUTH for acct, if it has a password.
+func signIn(ctx context.Context, cn *conn, acct Account) error {
+	var err error
+	switch {
+	case acct.User != "":
+		_, err = cn.do(ctx, "AUTH", acct.User, acct.Password)
+	case acct.Password != "":
+		_, err = cn.do(ctx, "AUTH", acct.Password)
+	}
+	return authError(err, acct)
+}
+
+// authError turns Redis's answer to a missing or wrong password into the
+// panel's error.
+func authError(err error, acct Account) error {
+	var re *Error
+	if errors.As(err, &re) && (strings.HasPrefix(re.Msg, "NOAUTH") || strings.HasPrefix(re.Msg, "WRONGPASS") ||
+		strings.HasPrefix(re.Msg, "ERR invalid password")) {
+		if acct.Managed {
+			return usererr.New("redis_panel_auth_failed", re.Msg)
+		}
+		return usererr.New("redis_auth_failed", re.Msg)
+	}
+	return err
+}
+
+// open connects, signs in and selects db.
 func (c *Client) open(ctx context.Context, db int) (*conn, error) {
 	if !c.Installed() {
 		return nil, usererr.New("redis_not_installed")
@@ -60,26 +176,17 @@ func (c *Client) open(ctx context.Context, db int) (*conn, error) {
 	if db < 0 || db >= Databases {
 		return nil, usererr.New("redis_invalid_db", strconv.Itoa(db))
 	}
-	cn, err := dial(ctx, c.Addr, c.Timeout)
+	cn, acct, err := c.connect(ctx)
 	if err != nil {
-		return nil, usererr.New("redis_not_running", err.Error())
-	}
-	fail := func(err error) (*conn, error) {
-		cn.Close()
-		var re *Error
-		if errors.As(err, &re) && (strings.HasPrefix(re.Msg, "NOAUTH") || strings.HasPrefix(re.Msg, "WRONGPASS") ||
-			strings.HasPrefix(re.Msg, "ERR invalid password")) {
-			return nil, usererr.New("redis_auth_failed", re.Msg)
-		}
 		return nil, err
 	}
-	if pw := readPassword(c.ConfPath); pw != "" {
-		if _, err := cn.do(ctx, "AUTH", pw); err != nil {
-			return fail(err)
-		}
+	if err := signIn(ctx, cn, acct); err != nil {
+		cn.Close()
+		return nil, err
 	}
 	if _, err := cn.do(ctx, "SELECT", strconv.Itoa(db)); err != nil {
-		return fail(err)
+		cn.Close()
+		return nil, authError(err, acct)
 	}
 	return cn, nil
 }
@@ -473,27 +580,136 @@ func (c *Client) Flush(ctx context.Context, db int, confirm string) error {
 	return err
 }
 
+// ---- the panel's own account ----
+
+// admin connects as the panel's own account, which only exists when the
+// panel manages Redis's users, and so only over the Unix socket. The
+// connection may send the commands in adminAllowed.
+func (c *Client) admin(ctx context.Context) (*conn, error) {
+	if !c.Installed() {
+		return nil, usererr.New("redis_not_installed")
+	}
+	cn, acct, err := c.connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !acct.Managed || acct.User == "" {
+		cn.Close()
+		return nil, usererr.New("redis_not_secured")
+	}
+	if err := signIn(ctx, cn, acct); err != nil {
+		cn.Close()
+		return nil, err
+	}
+	cn.allow = adminAllowed
+	return cn, nil
+}
+
+// Ping signs in as the panel's account and checks that Redis answers.
+func (c *Client) Ping(ctx context.Context) error {
+	cn, err := c.admin(ctx)
+	if err != nil {
+		return err
+	}
+	defer cn.Close()
+	_, err = cn.do(ctx, "PING")
+	return err
+}
+
+// LoadUsers makes Redis read its users file again (ACL LOAD). Redis keeps
+// the users it has when the file has an error, and says which line.
+func (c *Client) LoadUsers(ctx context.Context) error {
+	cn, err := c.admin(ctx)
+	if err != nil {
+		return err
+	}
+	defer cn.Close()
+	_, err = cn.do(ctx, "ACL", "LOAD")
+	return err
+}
+
+// KeysPerDB returns how many keys each database holds.
+func (c *Client) KeysPerDB(ctx context.Context) (map[int]int64, error) {
+	cn, err := c.admin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer cn.Close()
+	v, err := cn.do(ctx, "INFO", "keyspace")
+	if err != nil {
+		return nil, err
+	}
+	info := &Info{Databases: make([]DB, Databases)}
+	parseInfo(v.str, info)
+	out := map[int]int64{}
+	for i, d := range info.Databases {
+		if d.Keys > 0 {
+			out[i] = d.Keys
+		}
+	}
+	return out, nil
+}
+
+// EmptyDB deletes every key of a database, as the panel's account (when a
+// website's access is removed, its database goes with it).
+func (c *Client) EmptyDB(ctx context.Context, db int) error {
+	if db < 0 || db >= Databases {
+		return usererr.New("redis_invalid_db", strconv.Itoa(db))
+	}
+	cn, err := c.admin(ctx)
+	if err != nil {
+		return err
+	}
+	defer cn.Close()
+	if _, err := cn.do(ctx, "SELECT", strconv.Itoa(db)); err != nil {
+		return err
+	}
+	_, err = cn.do(ctx, "FLUSHDB")
+	return err
+}
+
 // ---- configuration ----
 
-// readPassword returns the last requirepass value in Redis's configuration
-// file, or "" when there is none. Root can read the file.
-func readPassword(path string) string {
+// conf is what the panel reads from Redis's configuration file.
+type conf struct {
+	requirepass string // the last requirepass value
+	unixsocket  string // the last unixsocket value
+}
+
+// readConf reads requirepass and unixsocket from Redis's configuration
+// file; a missing file gives nothing. Root can read the file.
+func readConf(path string) conf {
+	var c conf
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return ""
+		return c
 	}
-	pw := ""
 	for _, line := range strings.Split(string(b), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || line[0] == '#' {
 			continue
 		}
-		if f := splitConfArgs(line); len(f) >= 2 && strings.EqualFold(f[0], "requirepass") {
-			pw = f[1]
+		f := splitConfArgs(line)
+		if len(f) < 2 {
+			continue
+		}
+		switch strings.ToLower(f[0]) {
+		case "requirepass":
+			c.requirepass = f[1]
+		case "unixsocket":
+			c.unixsocket = f[1]
 		}
 	}
-	return pw
+	return c
 }
+
+// readPassword returns the last requirepass value in Redis's configuration
+// file, or "" when there is none.
+func readPassword(path string) string { return readConf(path).requirepass }
+
+// ConfArgs splits a line of redis.conf (or of an ACL file) into its words,
+// the way Redis does.
+func ConfArgs(line string) []string { return splitConfArgs(line) }
 
 // splitConfArgs splits a configuration line like Redis does: words are
 // separated by spaces, "double quotes" allow \" \\ \n \r \t and \xHH

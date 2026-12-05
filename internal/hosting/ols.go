@@ -271,7 +271,7 @@ func (o olsServer) baseFiles(ctx context.Context) (map[string][]byte, error) {
 	}
 	hd := olsHookData{
 		Home: o.home(), SnippetDir: o.snippetDir(), SitesDir: o.sitesDir(), EmptyRoot: p.ACMEWebroot,
-		DataDir: filepath.Dir(p.Certs), IPv6: ipv6Enabled(), WAF: waf, Hook: hookPort,
+		DataDir: filepath.Dir(p.Certs), IPv6: ipv6Enabled(), WAF: waf, Hook: olsHookAddress,
 	}
 	if db := m.geoDataFile("mmdb"); m.serverKind() == ServerOLS && m.geoReady() && m.geoInUse(ctx) && safePath(db) {
 		hd.GeoDB = db
@@ -298,8 +298,15 @@ func (o olsServer) baseFiles(ctx context.Context) (map[string][]byte, error) {
 	return files, nil
 }
 
-// hookPort is the panel's Git webhook listener (gitdeploy.HookAddr).
-const hookPort = "127.0.0.1:7809"
+// hookSocket is the Unix socket of the panel's Git webhook listener
+// (gitdeploy.HookSocket). The web server's workers connect to it when a
+// webhook comes; it is not there while the panel is stopped, which fails
+// only the webhook.
+const hookSocket = "/run/nefo-git/webhook.sock"
+
+// olsHookAddress is hookSocket as an OpenLiteSpeed external processor's
+// address (uds://run/…).
+const olsHookAddress = "uds:/" + hookSocket
 
 func olsLogrotateConf(dir string) string {
 	return fmt.Sprintf(`# Managed by %s.
@@ -420,14 +427,28 @@ func (o olsServer) reload(ctx context.Context) error {
 	if o.listenersStale(pid) {
 		return o.restartTested(ctx)
 	}
+	errorLog := filepath.Join(o.home(), "logs", "error.log")
+	mark := logMark(errorLog)
 	before := olsWorkers(pid)
 	if _, err := o.m.run.Output(ctx, "kill", "-USR1", strconv.Itoa(pid)); err != nil {
 		return o.m.systemctl(ctx, "reload", olsUnit)
 	}
-	if !waitOLSRestart(pid, before, 10*time.Second) {
-		o.m.log.Warn("openlitespeed reload: the new workers did not take over within 10 seconds")
-	}
+	// A reload that did not take effect is an error (see awaitReload). A
+	// listener OpenLiteSpeed cannot open is only logged, and the websites
+	// go on: checkDBTool notices the database tools'.
+	fresh, stale := awaitReload(func() (bool, bool) { return olsRestartState(pid, before) }, nil,
+		reloadTimes.settle, reloadTimes.limit)
 	o.cleanRCS()
+	switch {
+	case !fresh:
+		msg := "openlitespeed did not apply the new configuration: its old workers still serve the websites"
+		if lines := logSince(errorLog, mark, "[ERROR]"); len(lines) > 0 {
+			msg += ":\n" + strings.Join(lines, "\n")
+		}
+		return errors.New(msg)
+	case stale:
+		o.m.log.Warn("openlitespeed reload: old workers still accept connections", "after", reloadTimes.settle)
+	}
 	return nil
 }
 
@@ -611,31 +632,40 @@ func olsWorkers(main int) map[int]bool {
 func waitOLSRestart(old int, before map[int]bool, timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		if pid := olsMainPID(); pid != 0 && pid != old {
-			now := olsWorkers(pid)
-			stale := false
-			all := olsWorkers(0)
-			for p := range before {
-				if all[p] {
-					stale = true
-				}
-			}
-			if len(now) > 0 && !stale {
-				return true
-			}
+		if fresh, stale := olsRestartState(old, before); fresh && !stale {
+			return true
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
 	return false
 }
 
-// adminerConf is Adminer's internal listener and virtual host. The token is
-// a secret: the file is readable by root only.
-func (o olsServer) adminerConf(port, token, php string) []byte {
-	if !adminerTokenRe.MatchString(token) || !adminerPortRe.MatchString(port) || validate.PHPVersion(php) != nil {
+// olsRestartState reports whether a new main process (other than old) has
+// workers that accept connections, and whether some of the workers in
+// before still do.
+func olsRestartState(old int, before map[int]bool) (fresh, stale bool) {
+	if pid := olsMainPID(); pid != 0 && pid != old {
+		fresh = len(olsWorkers(pid)) > 0
+	}
+	if len(before) > 0 {
+		all := olsWorkers(0)
+		for p := range before {
+			if all[p] {
+				stale = true
+			}
+		}
+	}
+	return fresh, stale
+}
+
+// adminerConf is Adminer's internal listener (on a port below 1024, see
+// dbtools.go) and virtual host. The token is a secret: the file is readable
+// by root only.
+func (o olsServer) adminerConf(addr, token, php string) []byte {
+	if !olsDBToolAddr(addr) || !adminerTokenRe.MatchString(token) || validate.PHPVersion(php) != nil {
 		return nil
 	}
-	out, err := render(olsAdminerTmpl, struct{ Port, Token, Dir, PHP string }{port, token, adminerDir, php})
+	out, err := render(olsAdminerTmpl, struct{ Addr, Token, Dir, PHP string }{addr, token, adminerDir, php})
 	if err != nil {
 		return nil
 	}

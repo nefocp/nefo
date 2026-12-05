@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/nefocp/nefo/internal/gitdeploy"
+	"github.com/nefocp/nefo/internal/hosting"
 	"github.com/nefocp/nefo/internal/jobs"
 	"github.com/nefocp/nefo/internal/run"
 )
@@ -23,14 +24,23 @@ func (s *Server) gitDeploy() *gitdeploy.Manager {
 
 // GitHookHandler returns the handler of the local webhook listener.
 func (s *Server) GitHookHandler() http.Handler {
-	return gitdeploy.NewHookHandler(s.store, s.deployFromHook, s.log)
+	// Nginx and Apache set X-Real-IP for the webhook; OpenLiteSpeed passes
+	// the sender's own headers (gitdeploy remoteIP).
+	return gitdeploy.NewHookHandler(s.store, s.deployFromHook, s.log).TrustRealIP(func() bool {
+		return s.hosting.WebServer() != hosting.ServerOLS
+	})
 }
 
-// RunGitHooks serves the repositories' webhooks on gitdeploy.HookAddr
-// until ctx is done.
+// RunGitHooks serves the repositories' webhooks on the Unix socket
+// gitdeploy.HookSocket until ctx is done. The web servers connect to it
+// when a webhook comes; they need it only then.
 func (s *Server) RunGitHooks(ctx context.Context) {
-	if err := gitdeploy.ListenAndServe(ctx, gitdeploy.HookAddr, s.GitHookHandler()); err != nil {
-		s.log.Error("git webhook listener", "addr", gitdeploy.HookAddr, "err", err)
+	ln, err := gitdeploy.ListenSocket(gitdeploy.HookSocket, gitdeploy.SocketGroup())
+	if err == nil {
+		err = gitdeploy.Serve(ctx, ln, s.GitHookHandler())
+	}
+	if err != nil {
+		s.log.Error("git webhook listener", "socket", gitdeploy.HookSocket, "err", err)
 	}
 }
 

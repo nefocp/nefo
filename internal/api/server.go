@@ -72,6 +72,8 @@ type Server struct {
 	sessionsEnded sessionSignal // wakes the open terminals when sessions end (terminal.go)
 
 	imports importState // websites being imported from other panels (siteimport.go)
+
+	ports portsState // the database tools' port and the panel's restart (dbtools.go)
 }
 
 // New returns a Server.
@@ -105,7 +107,7 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger) *Server {
 	s.security.SetWebPorts(s.hosting.FirewallPorts)
 	s.docker = docker.New(run.System{})
 	s.mail = mailrelay.New(run.System{}, st)
-	s.hosting.SetReservedPorts(cfg.Port(), gitdeploy.HookPort)
+	s.hosting.SetReservedPorts(cfg.Port(), gitdeploy.LegacyHookPort)
 	s.monitor = monitor.New(st, s.sys, log, s.watchedServices)
 	// SSH sign-in alerts read the journal once a minute (monitor/logins.go).
 	s.monitor.SetSSHSource(s.procsManager().SSHJournal, s.procsManager().SSHSignIns)
@@ -120,7 +122,7 @@ func (s *Server) Handler() http.Handler {
 	var h http.Handler = s.routes()
 	h = requireCustomHeader(h)
 	h = http.NewCrossOriginProtection().Handler(h)
-	h = securityHeaders(h)
+	h = securityHeaders(h, s.toolsConnectSrc)
 	return s.entrance(h)
 }
 
@@ -278,6 +280,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("GET /api/db/switch", s.requireAuth(s.handleDBSwitchPlan))
 	mux.Handle("POST /api/db/switch", s.requireAuth(s.handleDBSwitch))
 	mux.Handle("DELETE /api/db/dumps/{name}", s.requireAuth(s.handleDeleteDBDump))
+	mux.Handle("GET /api/db/definers", s.requireAuth(s.handleDBDefiners))
+	mux.Handle("POST /api/db/definers/fix", s.requireAuth(s.handleFixDBDefiners))
 	mux.Handle("GET /api/db/slowlog", s.requireAuth(s.handleDBSlowLog))
 	mux.Handle("PUT /api/db/slowlog", s.requireAuth(s.handleSetDBSlowLog))
 	mux.Handle("DELETE /api/db/slowlog", s.requireAuth(s.handleClearDBSlowLog))
@@ -289,6 +293,13 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("GET /api/redis/key", s.requireAuth(s.handleRedisKey))
 	mux.Handle("DELETE /api/redis/key", s.requireAuth(s.handleRedisDeleteKey))
 	mux.Handle("POST /api/redis/flush", s.requireAuth(s.handleRedisFlush))
+	// Who may use Redis: the shared password and each website's own account (redis.go).
+	mux.Handle("GET /api/redis/access", s.requireAuth(s.handleRedisAccess))
+	mux.Handle("POST /api/redis/access", s.requireAuth(s.handleRedisAccessCreate))
+	mux.Handle("GET /api/redis/access/{id}", s.requireAuth(s.handleRedisAccessGet))
+	mux.Handle("DELETE /api/redis/access/{id}", s.requireAuth(s.handleRedisAccessDelete))
+	mux.Handle("GET /api/redis/password", s.requireAuth(s.handleRedisPassword))
+	mux.Handle("POST /api/redis/secure", s.requireAuth(s.handleRedisSecure))
 
 	mux.Handle("GET /api/files", s.requireAuth(s.handleListFiles))
 	mux.Handle("GET /api/files/content", s.requireAuth(s.handleReadFile))
@@ -375,6 +386,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("DELETE /api/panel/certificate", s.requireAuth(s.handleRemovePanelCertificate))
 	mux.Handle("GET /api/panel/update", s.requireAuth(s.handleCheckUpdate))
 	mux.Handle("POST /api/panel/update", s.requireAuth(s.handleApplyUpdate))
+	// phpMyAdmin and Adminer open on their own port, with a ticket (dbtools.go).
+	mux.Handle("POST /api/dbtools/ticket", s.sessionOnly(s.handleDBToolTicket))
 
 	mux.Handle("GET /api/features", s.requireAuth(s.handleFeatures))
 	mux.Handle("GET /api/software", s.requireAuth(s.handleSoftware))
@@ -441,8 +454,9 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
 	})
-	mux.Handle("/adminer/", s.sessionOnly(s.handleAdminer))
-	mux.Handle("/phpmyadmin/", s.sessionOnly(s.handlePhpMyAdmin))
+	// Their old addresses lead to the Databases page (dbtools.go).
+	mux.HandleFunc("/adminer/", s.handleOldDBToolPath)
+	mux.HandleFunc("/phpmyadmin/", s.handleOldDBToolPath)
 	mux.Handle("/", s.staticHandler())
 	return mux
 }
@@ -466,6 +480,8 @@ func (s *Server) RefreshConfig(ctx context.Context) {
 	} else if changed {
 		s.log.Info("updated the fail2ban jails")
 	}
+	// Redis's users file follows the websites and the Redis version (redis.go).
+	s.syncRedisUsers(ctx)
 	// Ubuntu servers still on the frozen ppa:ondrej/php move to
 	// packages.sury.org/php (once; no apt-get update here).
 	if msg, err := s.software.MigratePHPRepository(ctx, s.cfg.DataDir+"/apt-backup"); err != nil {
@@ -523,6 +539,13 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 		if err := s.db.RepairGrants(ctx); err != nil && ctx.Err() == nil {
 			s.log.Warn("repair database privileges", "err", err)
 		}
+		// Moodle and Drupal websites installed before the files they make
+		// world-writable were handled (hosting/appperms.go): once per site.
+		if n, err := s.hosting.RepairAppPermissions(ctx); err != nil && ctx.Err() == nil {
+			s.log.Warn("app file permissions", "err", err)
+		} else if n > 0 {
+			s.log.Info("Moodle and Drupal websites: their runtime files are no longer world-writable", "sites", n)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -548,7 +571,10 @@ func (s *Server) entrance(next http.Handler) http.Handler {
 	})
 }
 
-func securityHeaders(next http.Handler) http.Handler {
+// securityHeaders sets the panel's headers. tools returns the database
+// tools' origin, which the page may connect to (to check that the browser
+// reaches it), or "".
+func securityHeaders(next http.Handler, tools func(*http.Request) string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -556,12 +582,13 @@ func securityHeaders(next http.Handler) http.Handler {
 		// no-referrer also keeps the secret entrance out of other sites' logs.
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		// Adminer and phpMyAdmin send their own policies.
-		if !isDBTool(r) {
-			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; "+
-				"style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "+
-				"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+		connect := "'self'"
+		if o := tools(r); o != "" {
+			connect += " " + o
 		}
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; "+
+			"style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src "+connect+"; "+
+			"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("Cache-Control", "no-store")
 		}
@@ -576,10 +603,6 @@ func requireCustomHeader(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet, r.Method == http.MethodHead, r.Method == http.MethodOptions:
-		case isDBTool(r):
-			// Adminer's and phpMyAdmin's plain HTML forms cannot send the
-			// header; each has its own CSRF token, and
-			// http.CrossOriginProtection still applies.
 		case hasBearer(r):
 			// An API key (apikeys.go): a browser cannot send this header to
 			// another origin without a preflight either, and a request with

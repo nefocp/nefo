@@ -68,7 +68,7 @@ Nefo menolak domain yang tidak valid (tulis nama internasional dalam punycode, `
 
 Untuk jenis **Aplikasi (Node.js, Python, Java…) di balik proxy**, formulir menanyakan dua hal lagi:
 
-- **Port yang didengarkan aplikasi (127.0.0.1)**: port dari 1024 sampai 65535. Nefo menolak port panel sendiri, 3306 (MariaDB), 6379 (Redis), 7809 (pendengar webhook Git), dan port yang dipakai situs web aplikasi lain.
+- **Port yang didengarkan aplikasi (127.0.0.1)**: port dari 1024 sampai 65535. Nefo menolak port panel sendiri, 3306 (MariaDB), 6379 (Redis), 7809 (tempat Nefo 0.25 dan sebelumnya menerima webhook Git), dan port yang dipakai situs web aplikasi lain.
 - **Perintah mulai (opsional)**: satu baris berisi paling banyak 1000 karakter, seperti `node server.js`. Nefo menjalankannya di folder `app` situs web sebagai pengguna Linux situs web tersebut, dengan `PORT`, `HOST=127.0.0.1`, dan `NODE_ENV=production` sudah diatur. Perintah ini berjalan sebagai layanan systemd `panel-app-<user>.service` dan dimulai ulang 3 detik setelah berhenti. Kosongkan perintahnya jika program dijalankan dengan cara lain, misalnya di Docker.
 
 Letakkan kode Anda di `/var/www/example.com/app`, lewat [SFTP](#sftp-access) atau dengan [deploy Git](./git-deploy), yang men-deploy situs web aplikasi ke folder ini. Lalu, di pengaturan situs web:
@@ -128,7 +128,7 @@ Tanpa opsi itu, Nginx dan Apache memeriksa sertifikat upstream `https://` terhad
 
 - alamat yang bukan `http://` atau `https://` dengan nama host atau alamat IP, port (1 sampai 65535) dan path opsional, misalnya alamat dengan nama pengguna, kueri (`?`), fragmen (`#`), spasi, `..` di path, atau alamat `0.0.0.0` dan `::`;
 - nama host yang tidak ditemukan ("Nama host … tidak ditemukan. Periksa lagi, atau gunakan alamat IP-nya.");
-- panel itu sendiri: port panel atau `7809` (pendengar webhook Git) di server ini, baik Anda menulis `127.0.0.1`, `localhost`, salah satu alamat IP server sendiri, atau nama yang mengarah ke alamat tersebut;
+- panel itu sendiri: port panel atau `7809` (tempat Nefo 0.25 dan sebelumnya menerima webhook Git) di server ini, baik Anda menulis `127.0.0.1`, `localhost`, salah satu alamat IP server sendiri, atau nama yang mengarah ke alamat tersebut;
 - port 80 dan 443 di server ini: situs web akan meneruskan ke server web itu sendiri;
 - **Batas waktu (detik)** di bawah 5 atau di atas 3600.
 

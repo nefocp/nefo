@@ -176,6 +176,7 @@
     "invalid_ip": "{detail} bukan alamat IP atau rentang.",
     "invalid_comment": "Komentar paling banyak 60 karakter dan tanpa tanda kutip.",
     "rule_locks_out": "Menolak port {detail} untuk semua orang akan membuat Anda terkunci dari SSH atau panel.",
+    "rule_tools_port": "Port {detail} adalah tempat phpMyAdmin dan Adminer dibuka. Aturannya mengikuti aturan port panel: ubah aturan itu saja.",
     "rule_changed": "Aturan berubah sementara itu. Muat ulang halaman dan coba lagi.",
     "rule_protected": "Aturan untuk {detail} adalah satu-satunya jalan masuk Anda yang tersisa ke SSH atau panel dari alamat Anda, jadi aturan ini tidak bisa dihapus di sini. Tambahkan aturan untuk alamat Anda dulu.",
     "invalid_ssh_settings": "Pengaturan SSH ini tidak valid.",
@@ -368,6 +369,15 @@
     "redis_invalid_cursor": "Posisi pemindaian tidak valid. Mulai pencarian lagi.",
     "redis_key_not_found": "Kunci ini sudah tidak ada.",
     "redis_flush_confirm": "Ketik nomor basis data untuk mengonfirmasi.",
+    "redis_untrusted": "Panel tidak mengirim kata sandi Redis: panel tidak bisa memastikan bahwa di ujung lain memang Redis ({detail}).",
+    "redis_panel_auth_failed": "Redis menolak akun milik panel ({detail}). Mulai ulang Redis di halaman Layanan: Redis lalu membaca pengguna yang ditulis panel.",
+    "redis_not_secured": "Panel belum mengelola pengguna Redis: amankan Redis di tab Redis terlebih dahulu.",
+    "redis_too_old": "Redis {detail} tidak punya pengguna: situs web baru bisa punya akses sendiri mulai Redis 6.",
+    "redis_acl_custom": "Redis punya pengguna yang diatur secara manual ({detail}): panel tidak mengubahnya.",
+    "redis_name_reserved": "{detail} tidak bisa dipakai sebagai nama pengguna Redis.",
+    "redis_access_exists": "{detail} sudah punya akses Redis sendiri.",
+    "redis_no_free_db": "Tidak ada basis data Redis yang kosong: paling banyak {detail} situs web bisa punya akses sendiri, dan basis data yang berisi kunci tidak diberikan ke situs web.",
+    "redis_access_not_found": "Akses Redis ini sudah tidak ada.",
     "invalid_project": "{detail} bukan nama proyek yang valid. Gunakan huruf kecil, angka, dan tanda hubung, paling banyak 40 karakter.",
     "project_exists": "Proyek bernama {detail} sudah ada.",
     "compose_empty": "compose.yaml kosong.",
@@ -520,6 +530,7 @@
     "openlitespeed_config_invalid": "OpenLiteSpeed menolak konfigurasi, jadi tidak ada yang diubah:\n{detail}",
     "reboot_confirm_mismatch": "Nama yang Anda ketik bukan nama server ini.",
     "panel_not_service": "Panel tidak berjalan sebagai layanan systemd, jadi tidak bisa memulai ulang dirinya sendiri.",
+    "dbtools_port_closed": "phpMyAdmin dan Adminer tidak bisa dibuka: panel tidak bisa mendengarkan di port mereka, {detail}. Mungkin program lain sedang memakainya (lihat journalctl -u nefo).",
     "import_path_invalid": "{detail} bukan path lengkap: path harus diawali /.",
     "import_path_denied": "Nefo tidak membaca arsip dari folder sistem (/etc, /proc, /dev…) atau dari datanya sendiri: {detail}",
     "import_not_file": "{detail} bukan file biasa.",
@@ -840,6 +851,9 @@
     "process_killed": "Menghentikan proses",
     "redis_flushed": "Mengosongkan basis data Redis",
     "redis_key_deleted": "Menghapus kunci Redis",
+    "redis_secured": "Mengamankan Redis",
+    "redis_access_created": "Memberi situs web akses Redis sendiri",
+    "redis_access_removed": "Menghapus akses Redis situs web",
     "sftp_changed": "Mengubah akun SFTP",
     "sftp_disabled": "Menonaktifkan akun SFTP",
     "site_expired_suspended": "Menangguhkan situs web yang kedaluwarsa",
@@ -859,6 +873,7 @@
     "db_upgraded": "Meningkatkan versi MariaDB",
     "db_switched": "Beralih antara MariaDB dan MySQL",
     "db_dump_deleted": "Menghapus dump yang disimpan saat peningkatan versi atau peralihan server basis data",
+    "db_definers_fixed": "Mengubah akun yang menjalankan program tersimpan dan view",
     "pg_dump_deleted": "Menghapus dump yang disimpan saat peningkatan versi PostgreSQL",
     "import_analysed": "Menganalisis situs web untuk diimpor",
     "import_stopped": "Menghentikan impor situs web",
@@ -1006,6 +1021,7 @@
     "system_cleanup": "Membersihkan ruang disk",
     "install_software": "Menginstal {target}",
     "remove_software": "Menghapus {target}",
+    "redis_secure": "Mengamankan Redis",
     "update_software": "Memperbarui {target}",
     "docker_run": "Menjalankan kontainer {target}",
     "malware_scan": "Pemindaian malware {target}",
@@ -1047,6 +1063,7 @@
     "remove_web": "Menghapus server web",
     "import_analyse": "Membaca {target}",
     "import_run": "Mengimpor {target}",
+    "fix_db_definers": "Mengubah akun yang menjalankan program tersimpan",
     "site_delete": "Mencadangkan lalu menghapus {target}",
     "pg_upgrade": "Meningkatkan versi PostgreSQL"
   },
@@ -1091,6 +1108,27 @@
     "import_reset": "Kosongkan basis data dulu (hapus semua tabelnya)",
     "importing": "Mengimpor…",
     "imported": "File diimpor ke {name}.",
+    "definers_title": "Program tersimpan yang berjalan dengan akun lain",
+    "definers_intro": "Prosedur, fungsi, trigger, event, dan view berikut berjalan dengan hak akses akun di luar basis datanya, biasanya root. Website bisa memanggilnya dan, lewat itu, membaca atau mengubah basis data lain. Ini sisa impor yang dibuat dengan Nefo 0.24.1 atau sebelumnya.",
+    "definers_fix_note": "Nefo membuat setiap objek berjalan dengan akun impor basis datanya, yang hanya boleh memakai basis data itu. Objek yang memakai basis data lain akan berhenti bekerja, sama seperti setelah dump-nya diimpor ulang. Sebelumnya Nefo menyimpan pernyataan aslinya di /var/backups/panel/db-server. Objek bertanda Manual dibiarkan apa adanya: lihat bantuan pemeriksaan keamanan.",
+    "definers_none": "Semua program tersimpan dan view di basis data panel berjalan dengan akun basis datanya sendiri.",
+    "definers_col_object": "Objek",
+    "definers_col_definer": "Berjalan sebagai",
+    "definers_col_action": "Perbaikan",
+    "definers_changed": "Diubah Nefo",
+    "definers_manual": {
+      "trigger_order": "Manual: ada trigger lain di tabel itu pada saat yang sama",
+      "function_binlog": "Manual: perlu DETERMINISTIC selama binary log aktif",
+      "kind": "Manual"
+    },
+    "definers_fix": "Ubah {n} objek",
+    "definer_kind": {
+      "procedure": "prosedur",
+      "function": "fungsi",
+      "trigger": "trigger",
+      "event": "event",
+      "view": "view"
+    },
     "subtitle": "Basis data MariaDB atau MySQL, masing-masing dengan penggunanya sendiri.",
     "open_adminer": "Buka di Adminer",
     "remote": "Akses jarak jauh",
@@ -1147,6 +1185,13 @@
     "install_mysql": "Instal MySQL 8.4 sebagai gantinya",
     "install_choice": "MariaDB memakai lebih sedikit memori dan cocok untuk WordPress serta sebagian besar aplikasi PHP; pilih MySQL 8.4 LTS bila aplikasi membutuhkan MySQL. Satu server memakai salah satunya; halaman Perangkat lunak bisa beralih dari satu ke yang lain nanti, beserta basis datanya.",
     "open_phpmyadmin": "Buka di phpMyAdmin",
+    "dbtool_moved": "{tool} sekarang dibuka di tab baru, pada port tersendiri. Buka dari halaman ini.",
+    "dbtool_blocked_title": "Browser Anda tidak bisa menjangkau port {port}",
+    "dbtool_blocked_timeout": "phpMyAdmin dan Adminer dibuka di port {port}, di samping port panel {panel}, dan browser Anda tidak mendapat jawaban di sana. Izinkan port TCP {port} di firewall penyedia Anda (security group) untuk alamat yang sama dengan port {panel}, lalu coba lagi.",
+    "dbtool_blocked_refused": "Browser Anda tidak bisa terhubung ke port {port}. Jika browser menampilkan peringatan sertifikat di alamat di bawah, buka sekali dan terima, seperti yang Anda lakukan untuk panel. Jika tidak, izinkan port TCP {port} di firewall penyedia Anda (security group), seperti port {panel}.",
+    "dbtool_popup_title": "Browser Anda memblokir tab baru",
+    "dbtool_popup": "Buka {tool} dengan tautan ini dalam 30 detik, atau izinkan pop-up untuk panel.",
+    "dbtool_popup_open": "Buka {tool}",
     "slow_rotation": "Dirotasi pada {mb} MB, atau saat entri tertuanya berumur {days} hari, tanpa memulai ulang; {keep} log sebelumnya disimpan terkompresi di sebelahnya.",
     "slow_rotated": "{n} file log lama disimpan ({size})."
   },
@@ -1475,6 +1520,7 @@
     "enable": "Aktifkan firewall",
     "enable_confirm": "Aktifkan firewall? SSH (port {ssh}) dan panel (port {panel}) tetap terbuka. Port lain ditutup kecuali ada aturan yang mengizinkannya.",
     "enable_confirm_web": "Aktifkan firewall? SSH (port {ssh}), panel (port {panel}), dan situs web Anda ({web}) tetap terbuka. Port lain ditutup kecuali ada aturan yang mengizinkannya.",
+    "enable_confirm_tools": "phpMyAdmin dan Adminer (port {port}) tetap terbuka untuk alamat yang sama dengan panel.",
     "enabled": "Firewall aktif.",
     "your_ip": "Alamat IP Anda: {ip}",
     "add_rule": "Tambah aturan",
@@ -1495,6 +1541,7 @@
     "from": "Dari",
     "protected": "dilindungi",
     "protected_hint": "Aturan ini adalah jalan masuk terakhir Anda ke SSH atau panel dari alamat Anda ({ip}), jadi tidak bisa dihapus di sini. Untuk menggantinya, tambahkan aturan baru terlebih dahulu.",
+    "tools_hint": "Port {port} adalah tempat phpMyAdmin dan Adminer dibuka. Panel menjaga aturannya tetap sama dengan aturan port panel {panel}: untuk mengubah siapa yang bisa menjangkaunya, ubah aturan untuk port {panel}.",
     "added_hint": "Aturan ini berlaku saat Anda mengaktifkan firewall. Mengaktifkannya juga membuka SSH, panel, dan situs web untuk semua orang. Untuk menghapus aturan, aktifkan firewall terlebih dahulu: ufw hanya memberi nomor pada aturannya selama firewall aktif.",
     "added_rule": "Aturan (perintah ufw)",
     "added_none": "Belum ada aturan. Tambahkan port yang dibutuhkan program lain di server ini sebelum Anda mengaktifkan firewall.",
@@ -1615,7 +1662,8 @@
     "mail_testing": "Menunggu penyedia…",
     "mail_result_sent": "Terkirim. Penyedia menjawab: {detail}",
     "mail_result_deferred": "Belum terkirim: Postfix terus mencoba. Penyedia menjawab: {detail}",
-    "mail_result_bounced": "Penyedia menolak pesan: {detail}"
+    "mail_result_bounced": "Penyedia menolak pesan: {detail}",
+    "tools_port": "phpMyAdmin, Adminer: port {port}"
   },
   "software": {
     "setup_again": "Jalankan penyiapan lagi",
@@ -1846,6 +1894,8 @@
     "compose_intro": "Proyek adalah compose.yaml yang menjalankan beberapa kontainer bersama-sama. Panel memeriksanya sebelum setiap kali dijalankan.",
     "compose_none": "Belum ada proyek Compose.",
     "compose_missing": "Plugin Docker Compose belum terinstal. Panel menginstalnya saat Anda menjalankan proyek.",
+    "compose_version": "Docker Compose {version}.",
+    "compose_version_docker": "Docker Compose {version}, dari repositori Docker (download.docker.com). Panel hanya mengambil plugin ini dari sana: Docker sendiri tetap dari distribusi Anda.",
     "col_project": "Proyek",
     "col_state": "Keadaan",
     "col_containers": "Kontainer",
@@ -2697,7 +2747,58 @@
     "seconds": "{n} dtk",
     "delete_confirm": "Hapus kunci {name} dari basis data {db}?",
     "deleted": "{name} dihapus.",
-    "flushed": "Basis data {db} kosong."
+    "flushed": "Basis data {db} kosong.",
+    "access_title": "Siapa yang bisa memakai Redis",
+    "open_title": "Redis tidak punya kata sandi",
+    "open_text": "Setiap program di server ini, termasuk kode setiap situs web, bisa membaca dan mengubah isi Redis: satu situs web bisa membaca data cache situs lain dan mengubahnya (opsi WordPress, sesi).",
+    "has_password_title": "Satu kata sandi untuk semua situs web",
+    "has_password_text": "Redis punya kata sandi (requirepass), dan setiap situs web yang mengetahuinya bisa membaca dan mengubah data situs lain. Biarkan panel mengelola pengguna Redis agar setiap situs web punya akses sendiri: kata sandi saat ini tetap berfungsi.",
+    "secure_button": "Amankan Redis…",
+    "manage_button": "Beri situs web akses sendiri…",
+    "secure_title": "Amankan Redis?",
+    "manage_title": "Biarkan panel mengelola pengguna Redis?",
+    "secure_what": "Panel akan:",
+    "secure_1": "memberi Redis kata sandi bersama dan akun milik panel, serta menjauhkan perintah administrasi (CONFIG, MODULE, DEBUG, REPLICAOF…) dari situs web;",
+    "secure_2": "menyalakan Unix socket Redis, yang hanya bisa dipakai root dan Redis: penjelajah kunci panel terhubung melaluinya;",
+    "secure_3": "memulai ulang Redis (beberapa detik tanpa cache).",
+    "secure_change_none": "Situs web yang sekarang memakai Redis tanpa kata sandi tidak bisa lagi terhubung ke Redis. WordPress dengan plugin Redis Object Cache lalu menampilkan “Error establishing a Redis connection” alih-alih halamannya sampai mendapat pengaturan baru. Agar tetap berjalan sementara itu (tanpa cache, sedikit lebih lambat), tambahkan dulu define( 'WP_REDIS_GRACEFUL', true ); ke wp-config.php-nya. Setelah itu beri setiap situs web akses sendiri di sini dan tempel pengaturannya, atau pakai kata sandi bersama.",
+    "secure_change_kept": "Situs web yang memakai kata sandi saat ini tetap berjalan. Setelah itu beri setiap situs web akses sendiri di sini dan tempel pengaturannya ke situs web.",
+    "secure_confirm": "Amankan Redis",
+    "secure_done": "Redis sudah aman. Beri akses sendiri untuk setiap situs web yang memakainya di bawah.",
+    "blocked_custom": "Redis punya pengguna yang diatur secara manual ({detail}), jadi panel tidak mengubah penggunanya.",
+    "blocked_old": "Redis {detail} tidak punya pengguna (baru ada sejak Redis 6), jadi situs web tidak bisa punya akses sendiri.",
+    "managed_text": "Redis meminta kata sandi. Situs web dengan akses sendiri hanya melihat kuncinya sendiri, di basis datanya sendiri, tanpa perintah administrasi.",
+    "managed_text_anydb": "Redis meminta kata sandi. Situs web dengan akses sendiri hanya melihat kunci yang diawali prefiksnya. Pada versi Redis ini situs tidak bisa mengosongkan basis data: biarkan WP_REDIS_SELECTIVE_FLUSH menyala.",
+    "socket": "Panel terhubung melalui Unix socket {path}, tidak pernah lewat TCP.",
+    "shared_label": "Kata sandi bersama",
+    "shared_show": "Tampilkan",
+    "shared_unknown": "Redis mempertahankan kata sandi lamanya: panel hanya mengetahui sidik jarinya (hash).",
+    "shared_hint": "Untuk perangkat lunak yang Anda atur sendiri: menjangkau semua kunci, tanpa perintah administrasi. Akses per situs web lebih aman.",
+    "access_count": "{n} dari {max} akses",
+    "col_site": "Situs web",
+    "col_user": "Pengguna",
+    "col_db": "Basis data",
+    "col_prefix": "Prefiks kunci",
+    "no_access": "Belum ada situs web yang punya akses sendiri.",
+    "access_add": "Beri situs web akses sendiri",
+    "access_add_title": "Akses Redis untuk situs web",
+    "access_add_text": "Situs web mendapat pengguna Redis bernama sama dengan pengguna Linux-nya, kata sandi baru, basis data sendiri, dan prefiks kunci. Situs tidak bisa melihat atau mengubah kunci lain.",
+    "access_site": "Situs web",
+    "access_create": "Buat akses",
+    "access_none_left": "Semua situs web sudah punya akses sendiri.",
+    "access_created": "{domain} punya akses Redis sendiri. Masukkan pengaturannya ke situs web.",
+    "access_settings": "Pengaturan",
+    "access_settings_title": "Akses Redis {domain}",
+    "access_server": "Server",
+    "access_user": "Nama pengguna",
+    "access_password": "Kata sandi",
+    "access_db": "Basis data",
+    "access_prefix": "Prefiks kunci",
+    "access_wp": "WordPress dengan plugin Redis Object Cache: taruh baris-baris ini di wp-config.php, di atas baris “That's all, stop editing!”, menggantikan baris WP_REDIS_ yang sudah ada. Lalu nyalakan object cache di Pengaturan → Redis. Dengan WP_REDIS_GRACEFUL, situs web tetap berjalan tanpa cache saat Redis tidak bisa dihubungi.",
+    "access_other": "Aplikasi lain: masuk dengan nama pengguna dan kata sandi (AUTH pengguna kata-sandi), pilih basis data, dan awali setiap kunci dengan prefiksnya; Redis menolak kunci lain.",
+    "access_remove": "Hapus",
+    "access_remove_confirm": "Hapus akses Redis {domain}? Basis data {db} dikosongkan dan situs web tidak bisa lagi masuk ke Redis dengannya: hapus juga baris WP_REDIS_ dari wp-config.php.",
+    "access_removed": "Akses Redis {domain} sudah dihapus."
   },
   "git": {
     "button": "Git",
@@ -3520,7 +3621,8 @@
     "evictions": "{n} item dibuang untuk memberi ruang: batas memori sudah tercapai.",
     "restart_confirm": "Mulai ulang Memcached? Semua yang disimpannya akan hilang.",
     "restarted": "Memcached dimulai ulang dan kini kosong.",
-    "php_hint": "PHP terhubung ke 127.0.0.1, port 11211, dengan ekstensi memcached. Menginstal Memcached menambahkan ekstensi itu ke setiap versi PHP yang terinstal, dan ke versi PHP yang diinstal nanti."
+    "php_hint": "PHP terhubung ke 127.0.0.1, port 11211, dengan ekstensi memcached. Menginstal Memcached menambahkan ekstensi itu ke setiap versi PHP yang terinstal, dan ke versi PHP yang diinstal nanti.",
+    "shared_note": "Memcached tidak punya kata sandi: setiap situs web di server ini bisa membaca dan mengubah apa yang disimpan situs lain di dalamnya. Untuk beberapa situs web, pakai Redis dengan akses untuk masing-masing."
   },
   "pg": {
     "no_match": "Tidak ada yang cocok dengan filter.",
@@ -3915,7 +4017,12 @@
       "redis_no_password": {
         "title": "Redis tidak punya kata sandi",
         "text_public": "Redis mendengarkan di alamat publik tanpa kata sandi: siapa pun yang menjangkaunya bisa membaca dan mengubah datanya, dan sering kali mengambil alih server.",
-        "text_local": "Hanya program di server ini yang bisa menjangkaunya, tetapi program mana pun, termasuk setiap situs web, bisa membaca dan mengubah datanya."
+        "text_local": "Hanya program di server ini yang bisa menjangkaunya, tetapi program mana pun, termasuk setiap situs web, bisa membaca dan mengubah datanya.",
+        "text_shared": "{sites} situs web di server ini menjalankan kode, dan masing-masing bisa membaca dan mengubah apa yang disimpan situs lain di Redis (opsi WordPress, sesi). Amankan Redis di tab Redis dan beri setiap situs web akses sendiri."
+      },
+      "memcached_shared": {
+        "title": "Memcached dipakai bersama oleh {sites} situs web",
+        "text": "Memcached tidak punya kata sandi: kode setiap situs web bisa membaca dan mengubah apa yang disimpan situs lain di dalamnya. Pakai Redis dengan akses untuk setiap situs web, atau gunakan Memcached untuk satu situs web saja."
       },
       "docker_public": {
         "title": "Docker memublikasikan port {container}",
@@ -3963,6 +4070,10 @@
       "wp_debug": {
         "title": "Mode debug WordPress aktif untuk {domain}",
         "text": "Dengan WP_DEBUG aktif, WordPress bisa menampilkan kesalahan PHP dan path ke pengunjung. Nonaktifkan setelah Anda selesai."
+      },
+      "db_foreign_definer": {
+        "title": "{n} program tersimpan atau view di {db} berjalan dengan akun lain",
+        "text": "{objects}. Semuanya berjalan dengan hak akses akun di luar basis data, sering kali root: website bisa menjangkau basis data lain lewat objek itu. Ini sisa impor yang dibuat dengan Nefo 0.24.1 atau sebelumnya."
       }
     },
     "ok": {
@@ -3980,6 +4091,7 @@
       "accounts_empty_password": "Tidak ada akun dengan kata sandi kosong",
       "public_services": "Basis data dan cache hanya mendengarkan di server ini",
       "redis_password": "Redis punya kata sandi",
+      "memcached_shared": "Memcached tidak dipakai bersama oleh beberapa situs web",
       "docker_ports": "Tidak ada kontainer yang memublikasikan port di semua alamat",
       "site_https": "Setiap situs web memakai HTTPS",
       "site_certs": "Tidak ada sertifikat yang kedaluwarsa atau akan kedaluwarsa",
@@ -3987,7 +4099,8 @@
       "site_permissions": "Tidak ada file yang bisa ditulis siapa saja di situs web",
       "php_display_errors": "PHP tidak menampilkan kesalahan ke pengunjung",
       "php_expose": "PHP tidak mengumumkan versinya",
-      "wordpress": "Situs WordPress sudah mutakhir pada pemeriksaan terakhir"
+      "wordpress": "Situs WordPress sudah mutakhir pada pemeriksaan terakhir",
+      "db_definers": "Program tersimpan dan view berjalan dengan akun basis datanya sendiri"
     },
     "name": {
       "ssh_root": "login root SSH",
@@ -4004,6 +4117,7 @@
       "accounts_empty_password": "kata sandi kosong",
       "public_services": "basis data di alamat publik",
       "redis_password": "kata sandi Redis",
+      "memcached_shared": "Memcached dipakai bersama",
       "docker_ports": "port Docker",
       "site_https": "HTTPS situs web",
       "site_certs": "sertifikat",
@@ -4011,7 +4125,8 @@
       "site_permissions": "izin file",
       "php_display_errors": "kesalahan PHP",
       "php_expose": "header versi PHP",
-      "wordpress": "pembaruan WordPress"
+      "wordpress": "pembaruan WordPress",
+      "db_definers": "akun program tersimpan"
     },
     "wp_hint": "Pembaruan WordPress diambil dari pemeriksaan terakhir halaman WordPress untuk setiap situs; pemeriksaan keamanan tidak pernah menjalankan wp-cli."
   },

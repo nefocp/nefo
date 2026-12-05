@@ -50,7 +50,7 @@ Nefo 适合自己运行 VPS 的人：为博客搭建第一台服务器的人、�
 - 安装和卸载每个组件（Web 服务器、PHP 版本和 ionCube Loader、MariaDB 或 MySQL、PostgreSQL、Redis、Node.js、Python、Java、Docker 等）。仍有网站、数据库或容器在使用的组件，Nefo 会拒绝移除。见 [软件](./software)。
 - 运行 Docker 容器和 Compose 项目。Nefo 会检查 Compose 文件中的不安全设置，例如特权容器或对互联网开放的端口。见 [Docker](./docker)。
 - 控制防火墙（ufw）、fail2ban、SSH 设置、每个网站的 Web 应用防火墙和恶意软件扫描器。见 [安全](./security)。
-- 运行安全检查：22 项快速的服务器检查，每项都链接到修复的位置，可随时运行或每天运行。见 [安全检查](./security-check)。
+- 运行安全检查：24 项快速的服务器检查，每项都链接到修复的位置，可随时运行或每天运行。见 [安全检查](./security-check)。
 - 使用浏览器中的终端，管理服务、进程、后台程序和定时任务。见 [系统工具](./system)。
 - 监控每个网站是否响应，以及它的可用率和响应时间。见 [监控](./websites#monitoring)。
 - 让网站通过 SMTP 中继发送邮件，并通过 Telegram、邮件、Discord、Slack 或 Webhook 接收告警，包括有人登录时。见 [邮件与告警](./mail-alerts)。

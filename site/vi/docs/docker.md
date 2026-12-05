@@ -15,6 +15,10 @@ Vào **Phần mềm** → **Docker** và chọn **Cài**. Panel cài `docker.io`
 
 Nếu sau này thiếu plugin Compose, panel sẽ tự cài nó vào lần đầu bạn khởi động một dự án Compose.
 
+Debian 12 không có sẵn Compose v2. Trên Debian 12, panel lấy plugin Compose, và chỉ riêng gói đó, từ kho của Docker (`download.docker.com`). Panel kiểm tra khoá ký của kho với khoá có sẵn trong Nefo, và ghim apt để bản thân Docker (`docker.io`) vẫn lấy từ Debian, kèm các bản vá bảo mật của Debian. Plugin được cập nhật cùng các gói khác của bạn. Khi gỡ Docker, kho này cũng được gỡ theo. Thẻ **Compose** hiện phiên bản của plugin và nguồn của nó.
+
+Trên Debian 13, lệnh `docker` nằm trong một gói riêng là `docker-cli`, còn Compose v2 là gói `docker-compose` của Debian. Panel cài cả hai cùng với Docker, từ Debian.
+
 Để gỡ Docker, xem trang [Phần mềm](./software#when-an-uninstall-is-refused). Việc gỡ bị từ chối khi còn container, dự án Compose hoặc ứng dụng Docker.
 
 ## Vì sao cổng chỉ mở trên 127.0.0.1 {#why-ports-stay-on-127-0-0-1}
@@ -154,7 +158,7 @@ Một website có thể chuyển khách truy cập tới cổng của container 
 6. Để trống ô **Lệnh khởi động (không bắt buộc)**: Docker đã chạy ứng dụng.
 7. Chọn **Tạo website**.
 
-Cổng phải nằm trong khoảng 1024 đến 65535, và không được là cổng của panel, 3306 (MariaDB), 6379 (Redis) hay 7809 (bộ nhận webhook Git). Hai website ứng dụng không dùng chung một cổng được.
+Cổng phải nằm trong khoảng 1024 đến 65535, và không được là cổng của panel, 3306 (MariaDB), 6379 (Redis) hay 7809 (nơi Nefo 0.25 trở về trước nhận webhook Git). Hai website ứng dụng không dùng chung một cổng được.
 
 Sau đó hãy lấy chứng chỉ cho site, xem [Chứng chỉ SSL](./ssl). Xem trang [Website](./websites) về các thiết lập khác của site.
 

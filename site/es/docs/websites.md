@@ -68,7 +68,7 @@ Nefo rechaza un dominio no válido (escribe los nombres internacionales en punyc
 
 Para el tipo **Aplicación (Node.js, Python, Java…) detrás de un proxy**, el formulario pide dos cosas más:
 
-- **Puerto en el que escucha la aplicación (127.0.0.1)**: un puerto entre 1024 y 65535. Nefo rechaza el propio puerto del panel, 3306 (MariaDB), 6379 (Redis), 7809 (el receptor de webhooks de Git) y un puerto que use otro sitio web de aplicación.
+- **Puerto en el que escucha la aplicación (127.0.0.1)**: un puerto entre 1024 y 65535. Nefo rechaza el propio puerto del panel, 3306 (MariaDB), 6379 (Redis), 7809 (donde Nefo 0.25 y anteriores recibían los webhooks de Git) y un puerto que use otro sitio web de aplicación.
 - **Comando de inicio (opcional)**: una línea de 1000 caracteres como máximo, como `node server.js`. Nefo lo ejecuta en la carpeta `app` del sitio web como el usuario de Linux del sitio, con `PORT`, `HOST=127.0.0.1` y `NODE_ENV=production` definidos. Se ejecuta como el servicio de systemd `panel-app-<user>.service` y se reinicia 3 segundos después de detenerse. Deja el comando vacío si el programa se inicia de otra forma, por ejemplo en Docker.
 
 Pon tu código en `/var/www/example.com/app`, por [SFTP](#sftp-access) o con el [despliegue con Git](./git-deploy), que despliega un sitio web de aplicación en esta carpeta. Después, en los ajustes del sitio web:
@@ -128,7 +128,7 @@ Sin esa opción, Nginx y Apache comprueban el certificado de un destino `https:/
 
 - una dirección que no sea `http://` o `https://` con un nombre de host o una dirección IP, y un puerto (de 1 a 65535) y una ruta opcionales, por ejemplo una con un nombre de usuario, una consulta (`?`), un fragmento (`#`), espacios, `..` en la ruta, o las direcciones `0.0.0.0` y `::`;
 - un nombre de host que no se encuentra ("No se encuentra el nombre de host …. Revísalo o usa su dirección IP.");
-- el propio panel: el puerto del panel o el `7809` (el receptor de webhooks de Git) de este servidor, tanto si escribes `127.0.0.1`, `localhost`, una de las direcciones IP del propio servidor o un nombre que apunta a ellas;
+- el propio panel: el puerto del panel o el `7809` (donde Nefo 0.25 y anteriores recibían los webhooks de Git) de este servidor, tanto si escribes `127.0.0.1`, `localhost`, una de las direcciones IP del propio servidor o un nombre que apunta a ellas;
 - los puertos 80 y 443 de este servidor: el sitio web reenviaría al propio servidor web;
 - un **Límite de tiempo (segundos)** menor que 5 o mayor que 3600.
 

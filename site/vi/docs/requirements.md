@@ -61,23 +61,24 @@ Trình cài đặt không chạy lần thứ hai trên cùng máy chủ: khi đ�
 | Cổng | Dùng cho | Khi nào |
 |---|---|---|
 | Một cổng TCP ngẫu nhiên từ 20000 đến 49999 | Panel | Ngay từ khi cài. Trình cài đặt in cổng này ra. |
+| Mặc định là cổng của panel + 1 (TCP) | phpMyAdmin và Adminer ([cổng của công cụ database](./databases#tools-port)) | Khi bạn dùng chúng. Trình cài đặt in cổng này ra. |
 | 80 và 443 (TCP) | Web server | Khi bạn cài web server từ panel |
 | 443 (UDP) | HTTP/3 của OpenLiteSpeed | Khi web server là OpenLiteSpeed |
 | Cổng SSH của bạn (mặc định 22) | SSH | Luôn luôn |
 | 3306 (TCP) | MariaDB hoặc MySQL | Chỉ khi bạn cho phép truy cập database từ xa, và chỉ cho các địa chỉ bạn liệt kê |
 | 5432 (TCP) | PostgreSQL | Chỉ khi bạn cho phép truy cập từ xa vào một database PostgreSQL, và chỉ cho các địa chỉ bạn liệt kê |
 
-Một số dịch vụ chỉ lắng nghe trên chính máy chủ (127.0.0.1) nên bạn không cần mở: bộ nhận webhook khi push Git (cổng 7809, đi qua web server), cổng của các container Docker, và bộ chuyển tiếp mail nội bộ.
+Một số dịch vụ chỉ lắng nghe trên chính máy chủ (127.0.0.1) nên bạn không cần mở: cổng của các container Docker và bộ chuyển tiếp mail nội bộ. Bộ nhận webhook khi push Git không dùng cổng nào: web server tới nó qua một Unix socket.
 
 ## Tường lửa {#firewalls}
 
 ### Tường lửa trên máy chủ (ufw) {#the-firewall-on-the-server-ufw}
 
-- Nếu ufw đang bật lúc cài, trình cài đặt mở cổng của panel trên ufw (hoặc trên firewalld nếu máy dùng firewalld).
+- Nếu ufw đang bật lúc cài, trình cài đặt mở cổng của panel và cổng của công cụ database trên ufw (hoặc trên firewalld nếu máy dùng firewalld).
 - Khi bạn cài web server từ panel và ufw đang bật, panel mở cổng 80 và 443. Panel không quản lý firewalld: nếu máy chủ dùng firewalld, bạn tự mở hai cổng này.
 - Trang **Tường lửa & SSH** quản lý ufw. Nếu máy chưa cài ufw, trang này báo "Máy chủ này chưa cài ufw." Hãy cài bằng `apt install ufw`.
 
-Khi bạn bật tường lửa từ panel, SSH và cổng của panel vẫn được giữ mở, cùng cổng 80 và 443 nếu đã cài web server. Xem [Bảo mật](./security).
+Khi bạn bật tường lửa từ panel, SSH, cổng của panel và cổng của công cụ database vẫn được giữ mở, cùng cổng 80 và 443 nếu đã cài web server. Xem [Bảo mật](./security).
 
 ### Tường lửa cloud của nhà cung cấp {#your-provider-s-cloud-firewall}
 
@@ -85,7 +86,8 @@ Nhiều nhà cung cấp có tường lửa nằm ngoài máy chủ, thường g�
 
 1. Cổng SSH của bạn.
 2. Cổng TCP của panel, được in ra ở cuối quá trình cài.
-3. Cổng TCP 80 và 443, khi bạn chạy website. Let's Encrypt kiểm tra tên miền qua cổng 80, nên khi cổng này đóng thì không xin được chứng chỉ.
+3. Cổng TCP của công cụ database, cũng được in ra, nếu bạn dùng phpMyAdmin hoặc Adminer.
+4. Cổng TCP 80 và 443, khi bạn chạy website. Let's Encrypt kiểm tra tên miền qua cổng 80, nên khi cổng này đóng thì không xin được chứng chỉ.
 
 ## Tên miền {#a-domain-name}
 

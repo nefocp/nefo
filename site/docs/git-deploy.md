@@ -94,7 +94,7 @@ On an app website the script runs in the `app` folder, for example `npm ci` foll
 
 ## Deploy on every push
 
-Under **Deploy on push**, Nefo shows the **Webhook URL**, such as `https://example.com/.panel/deploy/12`, and its **Secret**. The webhook is on the website's own domain, so the repository host never needs to reach the panel's port. The web server passes it to a small listener of the panel on `127.0.0.1:7809`.
+Under **Deploy on push**, Nefo shows the **Webhook URL**, such as `https://example.com/.panel/deploy/12`, and its **Secret**. The webhook is on the website's own domain, so the repository host never needs to reach the panel's port. The web server passes it to a small listener of the panel through a Unix socket, `/run/nefo-git/webhook.sock`, that only root and the web server can open: the websites' own programs can't reach it or take its place.
 
 ::: warning
 Without HTTPS, the webhook URL uses `http://`, and GitLab would send the secret unencrypted. Turn on HTTPS first: see [SSL certificates](./ssl).
@@ -127,10 +127,11 @@ Gogs works the same way: pick Gogs in step 1.
 
 ### How the panel checks a webhook
 
-- GitHub, Gitea, Forgejo and Gogs sign each webhook with the secret (HMAC-SHA256). GitLab sends the secret itself. A webhook with a wrong or missing signature gets HTTP 401 and is logged with the sender's address.
+- GitHub, Gitea, Forgejo and Gogs sign each webhook with the secret (HMAC-SHA256). GitLab sends the secret itself. A webhook with a wrong or missing signature gets HTTP 401 and is logged with the sender's address. On OpenLiteSpeed, which passes the sender's own address headers unchecked, the log says `local` instead.
 - The website's password protection and web firewall don't apply to the webhook path, so you don't need to make an exception for it.
 - Nefo runs one task at a time. If another task is running when a push arrives, the deploy waits and is tried again every 15 seconds for up to an hour. Several pushes in the meantime need one deploy: it fetches the newest commit.
 - **New secret** replaces the secret. Pushes are refused until you paste the new secret into the repository's webhook.
+- While the panel is stopped or restarting, for example during `nefo update`, a webhook gets HTTP 502 or 503 and nothing is deployed. The website itself keeps working. Redeliver the push from the repository host's list of recent deliveries, or click **Deploy now**.
 
 The repository host shows the panel's answer in its list of recent deliveries: `deploying`, `queued: another task is running`, `ignored: not branch main`, or an error such as `bad_signature`.
 

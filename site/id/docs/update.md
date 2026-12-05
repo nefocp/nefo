@@ -45,9 +45,11 @@ Jika rilis terbaru lebih lama daripada versi yang Anda jalankan, misalnya karena
 3. Panel mengunduh program baru untuk CPU Anda dan memeriksa checksum SHA-256-nya terhadap daftar tersebut.
 4. Panel menjalankan program baru sekali, untuk memastikan program itu berfungsi di server ini.
 5. Panel mengganti `/usr/local/bin/nefo` dalam satu langkah, jadi tidak pernah ada program yang baru setengah tertulis.
-6. Panel memulai ulang layanan `nefo`. Jika ada tugas yang sedang berjalan, seperti instalasi perangkat lunak, panel membiarkannya selesai lebih dulu, paling lama 75 detik.
+6. Panel memulai ulang layanan `nefo`. Sementara itu systemd menjaga port panel tetap terpakai (lihat [Keamanan](./security#socket-activation)). Jika ada tugas yang sedang berjalan, seperti instalasi perangkat lunak, panel membiarkannya selesai lebih dulu, paling lama 75 detik.
 
 Saat versi baru berjalan, versi itu memperbarui basis data panel ke format barunya. Versi baru juga menyesuaikan file konfigurasi yang dikelolanya (server web, pool PHP-FPM) dengan templatnya. Jika server web menolak file baru, panel mengembalikan file yang lama.
+
+Pembaruan dari 0.25.0 atau lebih lama juga memberi phpMyAdmin dan Adminer [port tersendiri](./databases#tools-port), membukanya di ufw untuk alamat yang boleh menjangkau panel, menulis unit socket, dan memindahkan panel ke unit-unit itu beberapa detik setelah berjalan. Anda tidak perlu melakukan apa pun, kecuali di firewall yang tidak dikelola panel (firewalld, firewall cloud penyedia Anda): buka port baru di sana.
 
 ## Bagaimana rilis diverifikasi {#how-releases-are-verified}
 
@@ -101,7 +103,7 @@ systemctl restart nefo
 Lanjutkan hanya jika `sha256sum` mencetak `OK`. Di server ARM, gunakan `nefo-linux-arm64`.
 
 ::: warning Kembali ke versi yang lebih lama
-Jika versi yang lebih baru sudah mengubah basis data panel, versi yang lebih lama menolak berjalan dengan pesan "database schema version … is newer than this panel supports" (versi skema basis data … lebih baru daripada yang didukung panel ini). Dalam hal itu, hanya versi yang lebih baru yang bisa bekerja dengan data tersebut. Sebelum pembaruan penting, Anda bisa menyimpan salinan folder data: `systemctl stop nefo`, lalu `cp -a /var/lib/nefo /root/nefo-data-copy`, lalu `systemctl start nefo`.
+Jika versi yang lebih baru sudah mengubah basis data panel, versi yang lebih lama menolak berjalan dengan pesan "database schema version … is newer than this panel supports" (versi skema basis data … lebih baru daripada yang didukung panel ini). Dalam hal itu, hanya versi yang lebih baru yang bisa bekerja dengan data tersebut. Sebelum pembaruan penting, Anda bisa menyimpan salinan folder data: `systemctl stop nefo.socket nefo-tools.socket nefo`, lalu `cp -a /var/lib/nefo /root/nefo-data-copy`, lalu `systemctl start nefo.socket nefo-tools.socket nefo`.
 :::
 
 ## Pembaruan otomatis {#automatic-updates}

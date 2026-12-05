@@ -120,21 +120,18 @@ func (m *Manager) ComposeInstalled(ctx context.Context) bool {
 
 // EnsureCompose installs the Compose plugin if it is missing: the
 // distribution's docker-compose-v2, or Docker's docker-compose-plugin when
-// Docker itself comes from Docker's repository. apt may not remove any
-// package to do it.
+// Docker itself comes from Docker's repository, or on Debian 12 from
+// Docker's repository limited to that package (composerepo.go). apt may
+// not remove any package to do it.
 func (m *Manager) EnsureCompose(ctx context.Context, lg Logger) error {
 	if m.ComposeInstalled(ctx) {
 		return nil
 	}
-	pkg := "docker-compose-v2"
-	if out, _ := m.run.Output(ctx, "dpkg-query", "-W", "-f", "${Status}", "docker-ce"); strings.Contains(out, "install ok installed") {
-		pkg = "docker-compose-plugin"
-	}
-	lg.Logf("Installing the Docker Compose plugin (%s)", pkg)
 	if err := run.Apt(ctx, m.run, lg, "update"); err != nil {
 		return err
 	}
-	if err := run.Apt(ctx, m.run, lg, "install", "-y", "--no-remove", pkg); err != nil {
+	pkg, dockerRepo := m.composePackage(ctx)
+	if err := m.installCompose(ctx, pkg, dockerRepo, lg); err != nil {
 		return err
 	}
 	if !m.ComposeInstalled(ctx) {

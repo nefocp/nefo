@@ -298,7 +298,10 @@ Khi bạn cài Redis, panel:
 - cài `redis-server` và extension redis cho mọi phiên bản PHP đã cài;
 - giới hạn RAM của Redis cho phù hợp với máy chủ: 64 MB khi RAM dưới 1,5 GB, 128 MB từ 1,5 GB, 256 MB từ 3 GB;
 - đặt chính sách `allkeys-lru`, để Redis bỏ các key ít được dùng gần đây nhất khi đầy, như một bộ nhớ đệm;
-- để Redis lắng nghe trên `127.0.0.1:6379`, chỉ truy cập được từ chính máy chủ này.
+- để Redis lắng nghe trên `127.0.0.1:6379`, chỉ truy cập được từ chính máy chủ này;
+- đặt cho Redis một mật khẩu chung và các user riêng (`/etc/redis/users.acl`), chặn các lệnh quản trị đối với website, và bật Unix socket của Redis cho panel.
+
+Sau đó mỗi website có quyền truy cập riêng, chỉ dùng được key của chính nó, tại **Cơ sở dữ liệu** → **Redis**. Xem [Ai được dùng Redis](./databases#redis-access). Redis do phiên bản panel trước đây cài vẫn chạy như cũ cho đến khi bạn [bảo mật nó](./databases#secure-redis).
 
 Để xem bên trong Redis, vào **Cơ sở dữ liệu** → **Redis**. Xem trang [Cơ sở dữ liệu](./databases#redis-key-browser).
 
@@ -323,6 +326,8 @@ Khi bạn cài Memcached, panel:
 - giới hạn bộ nhớ theo máy chủ: 64 MB khi dưới 1,5 GB RAM, 128 MB từ 1,5 GB, 256 MB từ 3 GB, và cho phép 512 kết nối khi dưới 1,5 GB RAM, 1024 kết nối từ mức đó trở lên.
 
 Khi bộ nhớ đầy, Memcached bỏ các mục lâu không dùng nhất. Để xem các con số của nó, vào **Cơ sở dữ liệu** → **Memcached**.
+
+Memcached không có mật khẩu, nên mọi website trên máy chủ đều đọc và sửa được những gì website khác lưu trong đó. Khi có nhiều website, Redis với quyền truy cập riêng cho từng website an toàn hơn. Xem [Cơ sở dữ liệu](./databases#memcached).
 
 Trước khi gỡ Memcached, hãy chuyển session và cache của website sang nơi khác: ứng dụng có cache driver là Memcached sẽ lỗi khi không có nó.
 

@@ -121,7 +121,7 @@
     "metaDesc": "Sitios web, SSL, bases de datos, {apps} aplicaciones en un clic, copias de seguridad y una revisión de seguridad para un servidor Linux. De código abierto (AGPLv3), unos {ram} de RAM, nada se comunica a tus espaldas.",
     "ogAlt": "Nefo, un panel de control gratuito y de código abierto para servidores Linux, con su panel principal",
     "releaseBar": {
-      "text": "Ya salió Nefo {version}: la dirección real del visitante detrás de Cloudflare y correcciones de seguridad.",
+      "text": "Ya salió Nefo {version}: phpMyAdmin y Adminer en su propio puerto, un acceso a Redis por sitio web y correcciones de seguridad.",
       "short": "Ya salió Nefo {version}.",
       "link": "Notas de la versión"
     },
@@ -175,8 +175,8 @@
         },
         "security": {
           "label": "Revisión de seguridad",
-          "caption": "<b>22 comprobaciones del servidor</b>, cada una con lo que encontró y un enlace a la solución.",
-          "alt": "La página Revisión de seguridad: 22 comprobaciones del servidor, cada una con su resultado y un enlace a la solución"
+          "caption": "<b>24 comprobaciones del servidor</b>, cada una con lo que encontró y un enlace a la solución.",
+          "alt": "La página Revisión de seguridad: 24 comprobaciones del servidor, cada una con su resultado y un enlace a la solución"
         },
         "software": {
           "label": "Software",
@@ -235,7 +235,7 @@
         "sec": {
           "kicker": "Seguridad",
           "h3": "Una revisión de seguridad de todo el servidor",
-          "p": "22 comprobaciones rápidas, cuando quieras o una vez al día, cada una con lo que encontró y un enlace a la solución. Entre una revisión y otra no queda nada en ejecución.",
+          "p": "24 comprobaciones rápidas, cuando quieras o una vez al día, cada una con lo que encontró y un enlace a la solución. Entre una revisión y otra no queda nada en ejecución.",
           "ticks": [
             "SSH, firewall, actualizaciones pendientes, bases de datos o Redis abiertos a internet, puertos de Docker que se saltan ufw",
             "Archivos accesibles por HTTP, certificados, ajustes de PHP",

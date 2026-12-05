@@ -42,11 +42,13 @@ Akhir keluarannya terlihat seperti ini:
 ==> Verifying checksum
 ==> Creating the configuration and the admin account
 ==> Installing the systemd service
-==> Opening port 28443/tcp in ufw
+==> Opening ports 28443/tcp and 28444/tcp in ufw
+==> Starting the panel
 
 Nefo is ready.
 
   URL:      https://203.0.113.10:28443/k3x9p2qa7m1z/
+  DB tools: port 28444 (phpMyAdmin and Adminer open on it)
   Username: admin
   Password: ••••••••••••••••••••
 
@@ -54,7 +56,7 @@ Save this password now: it is stored only as a hash and cannot be shown again.
 After signing in, change it and turn on two-factor authentication.
 The certificate is self-signed, so your browser will warn you the first time.
 
-If your provider has a cloud firewall (security group), allow TCP port 28443 there too.
+If your provider has a cloud firewall (security group), allow TCP ports 28443 (the panel) and 28444 (phpMyAdmin, Adminer) there too.
 Manage the service with: systemctl status|restart nefo   Logs: journalctl -u nefo
 ```
 
@@ -73,9 +75,9 @@ Alamat tersebut memakai alamat IP pertama server. Jika penyedia Anda memberi ser
 3. **Memeriksa tanda tangan** daftar checksum dengan kunci Ed25519 milik proyek, yang tertanam di dalam penginstal. Rilis tanpa tanda tangan yang sah ditolak: "Do not install this file." (Jangan instal file ini.) Penginstal dari build pengembangan tidak punya kunci, dan menyatakan bahwa tanda tangan tidak diperiksa.
 4. **Memeriksa checksum SHA-256** unduhan. Jika tidak cocok, instalasi dihentikan.
 5. **Menginstal** program sebagai `/usr/local/bin/nefo`, serta membuat `/etc/nefo` dan `/var/lib/nefo`, yang hanya bisa dibaca oleh root.
-6. **Membuat konfigurasi** di `/etc/nefo/config.json`: port acak dari 20000 sampai 49999, path rahasia acak sepanjang 12 karakter, dan HTTPS yang aktif. Penginstal juga membuat akun `admin` dengan kata sandi acak sepanjang 20 karakter.
-7. **Menginstal layanan systemd** `nefo`, menjalankannya, dan mengaktifkannya saat boot.
-8. **Membuka port panel** di ufw jika ufw aktif, atau di firewalld jika firewalld berjalan. Jika keduanya tidak aktif, penginstal tidak mengubah firewall apa pun.
+6. **Membuat konfigurasi** di `/etc/nefo/config.json`: port acak dari 20000 sampai 49999, port berikutnya untuk phpMyAdmin dan Adminer, path rahasia acak sepanjang 12 karakter, dan HTTPS yang aktif. Penginstal juga membuat akun `admin` dengan kata sandi acak sepanjang 20 karakter.
+7. **Menginstal layanan systemd** `nefo` beserta unit socket-nya, `nefo.socket` dan `nefo-tools.socket`, yang menjaga port panel tetap terpakai selama panel dimulai ulang, menjalankannya, dan mengaktifkannya saat boot.
+8. **Membuka port panel dan port alat basis data** di ufw jika ufw aktif, atau di firewalld jika firewalld berjalan. Jika keduanya tidak aktif, penginstal tidak mengubah firewall apa pun.
 
 Kecuali Anda memberinya [opsi penyiapan](#set-the-server-up-in-the-same-run), penginstal tidak menginstal apa pun selain itu: tidak ada server web, PHP, atau basis data. Panel menawarkan untuk menyiapkannya saat Anda pertama kali masuk (lihat [Langkah pertama](./first-steps#set-up-the-server)).
 
@@ -97,7 +99,7 @@ Jika Anda mengetik `http://` alih-alih `https://`, panel menjawab dengan pesan k
 
 ## Buka port di firewall cloud Anda {#open-the-port-in-your-cloud-firewall}
 
-Jika penyedia Anda punya firewall di luar server (security group atau firewall cloud), izinkan port TCP panel di sana. Penginstal tidak bisa melakukannya untuk Anda. Nanti, saat Anda menjalankan situs web, izinkan juga port TCP 80 dan 443. Lihat [Persyaratan](./requirements#firewalls).
+Jika penyedia Anda punya firewall di luar server (security group atau firewall cloud), izinkan port TCP panel di sana, serta port alat basis data jika Anda memakai phpMyAdmin atau Adminer. Penginstal tidak bisa melakukannya untuk Anda. Nanti, saat Anda menjalankan situs web, izinkan juga port TCP 80 dan 443. Lihat [Persyaratan](./requirements#firewalls).
 
 ## Variabel lingkungan {#environment-variables}
 

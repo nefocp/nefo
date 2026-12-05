@@ -472,7 +472,9 @@ func (f *fakeDrive) count(name string) int {
 // settings are saved.
 func (f *fakeDrive) connect(t *testing.T, m *Manager, c DriveConfig) *DriveView {
 	t.Helper()
-	f.set(func() { f.devicePolls = append(f.devicePolls[:f.polls], "pending", "ok") })
+	// A fresh sequence: a poll of a cancelled connect can still arrive after
+	// it and leave f.polls past the end of the old one.
+	f.set(func() { f.devicePolls, f.polls = []string{"pending", "ok"}, 0 })
 	c.ClientID, c.ClientSecret = f.clientID, f.secret
 	st, err := m.StartDriveConnect(context.Background(), c, nil)
 	if err != nil {

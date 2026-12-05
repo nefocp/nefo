@@ -20,6 +20,7 @@ import (
 	"github.com/nefocp/nefo/internal/api"
 	"github.com/nefocp/nefo/internal/auth"
 	"github.com/nefocp/nefo/internal/config"
+	"github.com/nefocp/nefo/internal/listeners"
 	"github.com/nefocp/nefo/internal/run"
 	"github.com/nefocp/nefo/internal/store"
 	"github.com/nefocp/nefo/internal/tlsutil"
@@ -38,6 +39,7 @@ Usage:
   nefo setup           Install a web server, PHP, a database and extras
   nefo unlock-files    Give locked websites their files back (before removing the panel)
   nefo decrypt-backup  Decrypt a backup copy that remote storage encrypted
+  nefo sockets         The socket units that hold the panel's ports (show, install, switch)
   nefo version         Show the version
 
 Run "nefo <command> -h" for the options of a command.
@@ -67,6 +69,8 @@ func main() {
 		err = cmdUnlockFiles(args)
 	case "decrypt-backup":
 		err = cmdDecryptBackup(args)
+	case "sockets": // the installer and the panel itself (sockets.go)
+		err = cmdSockets(args)
 	case "version", "--version", "-v":
 		fmt.Printf("%s %s (commit %s)\n", version.AppName, version.Version, version.Commit)
 	case "help", "--help", "-h":
@@ -164,7 +168,9 @@ func cmdInit(args []string) error {
 	if *listen != "" {
 		cfg.Listen = *listen
 	}
-	if err := config.Save(*cfgPath, cfg); err != nil {
+	// phpMyAdmin and Adminer run on a port of their own (the panel's + 1
+	// when it is free); chooseToolsPort saves the file.
+	if err := chooseToolsPort(cfg, *cfgPath, nil); err != nil {
 		return err
 	}
 
@@ -176,6 +182,7 @@ func cmdInit(args []string) error {
 
 	fmt.Printf("\n%s is ready.\n\n", version.AppName)
 	fmt.Printf("  URL:      %s\n", panelURL(cfg, defaultHost(cfg, *host)))
+	fmt.Printf("  DB tools: port %d (phpMyAdmin and Adminer open on it)\n", cfg.ToolsPort)
 	if password != "" {
 		fmt.Printf("  Username: admin\n  Password: %s\n\n", password)
 		fmt.Println("Save this password now: it is stored only as a hash and cannot be shown again.")
@@ -223,6 +230,7 @@ func cmdInfo(args []string) error {
 	cfgPath := configFlag(fs)
 	host := fs.String("host", "", "host name or IP to show in the URL")
 	portOnly := fs.Bool("port", false, "print only the port number (for scripts)")
+	toolsPortOnly := fs.Bool("tools-port", false, "print only the database tools' port (for scripts; 0 until the panel has one)")
 	fs.Parse(args)
 
 	cfg, err := config.Load(*cfgPath)
@@ -233,13 +241,21 @@ func cmdInfo(args []string) error {
 		fmt.Println(cfg.Port())
 		return nil
 	}
+	if *toolsPortOnly {
+		fmt.Println(cfg.ToolsPort)
+		return nil
+	}
 	if *host == "" {
 		// The panel's own domain, once it has one (Settings → Panel domain).
 		if domain := panelDomain(cfg); domain != "" {
 			fmt.Printf("URL:    %s\n", panelURL(cfg, domain))
 		}
 	}
-	fmt.Printf("URL:    %s\nConfig: %s\nData:   %s\n", panelURL(cfg, defaultHost(cfg, *host)), *cfgPath, cfg.DataDir)
+	fmt.Printf("URL:    %s\n", panelURL(cfg, defaultHost(cfg, *host)))
+	if cfg.ToolsPort != 0 {
+		fmt.Printf("Tools:  port %d (phpMyAdmin and Adminer)\n", cfg.ToolsPort)
+	}
+	fmt.Printf("Config: %s\nData:   %s\n", *cfgPath, cfg.DataDir)
 	return nil
 }
 
@@ -351,6 +367,9 @@ func cmdServe(args []string) error {
 	fs.Parse(args)
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	// The sockets systemd holds for the panel (nefo.socket and
+	// nefo-tools.socket), before anything starts another program.
+	inherited := listeners.Inherited()
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {
 		return err
@@ -360,11 +379,26 @@ func cmdServe(args []string) error {
 		return err
 	}
 	defer st.Close()
+	// An install from before the database tools had their own port gets
+	// one now.
+	if cfg.ToolsPort == 0 {
+		if err := chooseToolsPort(cfg, *cfgPath, st); err != nil {
+			logger.Error("database tools' port", "err", err)
+		} else {
+			logger.Info("phpMyAdmin and Adminer get a port of their own, saved in config.json", "tools_port", cfg.ToolsPort)
+		}
+	}
+	managed := systemdSockets(cfg)
+	sv, err := openListeners(cfg, inherited, managed, logger)
+	if err != nil {
+		return err
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	srv := api.New(cfg, st, logger)
+	srv.SetToolsPort(cfg.ToolsPort, len(sv.tools) > 0)
 	// "nefo setup" asks the panel through this socket (internal/api/local.go).
 	// It exists before the panel listens on its port.
 	if ln, err := srv.ListenLocal(); err != nil {
@@ -372,31 +406,44 @@ func cmdServe(args []string) error {
 	} else {
 		go srv.ServeLocal(ctx, ln)
 	}
-	go srv.RefreshConfig(ctx)
+	refreshed := make(chan struct{})
+	go func() {
+		defer close(refreshed)
+		// The database tools' port lets in whoever the panel's port does:
+		// first, as refreshing the configuration can take a while.
+		srv.SyncToolsFirewall(ctx)
+		srv.RefreshConfig(ctx)
+	}()
 	go srv.RunMaintenance(ctx)
 	go srv.RunScheduler(ctx)
 	go srv.RunMonitor(ctx)
 	go srv.RunUptime(ctx)
-	go srv.RunGitHooks(ctx) // push webhooks, through Nginx, on 127.0.0.1:7809
+	go srv.RunGitHooks(ctx) // push webhooks, through the web server, on /run/nefo-git/webhook.sock
 	go srv.RunHtaccessWatch(ctx)
 
-	hs := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           srv.Handler(),
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		MaxHeaderBytes:    64 << 10,
-		// TLS handshake errors from internet scanners are noise: log them at debug level.
-		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelDebug),
+	newServer := func(h http.Handler) *http.Server {
+		return &http.Server{
+			Handler:           h,
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       30 * time.Second,
+			WriteTimeout:      60 * time.Second,
+			IdleTimeout:       120 * time.Second,
+			MaxHeaderBytes:    64 << 10,
+			// TLS handshake errors from internet scanners are noise: log them at debug level.
+			ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelDebug),
+		}
 	}
+	hs := newServer(srv.Handler())
+	// phpMyAdmin and Adminer on their own port: imports and exports take
+	// as long as their internal servers allow (10 minutes).
+	ts := newServer(srv.ToolsHandler())
+	ts.ReadTimeout, ts.WriteTimeout = 10*time.Minute, 10*time.Minute
 
-	errc := make(chan error, 1)
 	if cfg.TLS.Enabled {
 		// Certificates in order of preference: one set in config.json, the
 		// panel's Let's Encrypt certificate, and the self-signed fallback.
-		// New or renewed files are picked up without a restart.
+		// New or renewed files are picked up without a restart. The
+		// database tools use the same ones.
 		selfCert := filepath.Join(cfg.DataDir, "tls", "cert.pem")
 		selfKey := filepath.Join(cfg.DataDir, "tls", "key.pem")
 		created, err := tlsutil.EnsureSelfSigned(selfCert, selfKey)
@@ -418,14 +465,38 @@ func cmdServe(args []string) error {
 			return fmt.Errorf("load certificate: %w", err)
 		}
 		hs.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: reloader.GetCertificate}
-		go func() { errc <- hs.ListenAndServeTLS("", "") }()
-	} else {
-		if !cfg.Dev && !isLoopback(cfg.Listen) {
-			logger.Warn("TLS is off and the panel listens on a public address: passwords travel in plain text")
-		}
-		go func() { errc <- hs.ListenAndServe() }()
+		ts.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: reloader.GetCertificate}
+	} else if !cfg.Dev && !isLoopback(cfg.Listen) {
+		logger.Warn("TLS is off and the panel listens on a public address: passwords travel in plain text")
 	}
-	logger.Info("panel started", "version", version.Version, "listen", cfg.Listen, "tls", cfg.TLS.Enabled)
+	serve := func(s *http.Server, ln net.Listener) error {
+		if s.TLSConfig != nil {
+			return s.ServeTLS(ln, "", "")
+		}
+		return s.Serve(ln)
+	}
+	errc := make(chan error, len(sv.panel))
+	for _, ln := range sv.panel {
+		go func() { errc <- serve(hs, ln) }()
+	}
+	for _, ln := range sv.tools {
+		go func() {
+			if err := serve(ts, ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				logger.Error("database tools' port", "err", err)
+			}
+		}()
+	}
+	logger.Info("panel started", "version", version.Version, "listen", cfg.Listen, "tools_port", cfg.ToolsPort,
+		"tls", cfg.TLS.Enabled, "socket_activation", len(inherited) > 0)
+	if managed {
+		go func() {
+			select {
+			case <-refreshed:
+				ensureSockets(ctx, srv, st, cfg, *cfgPath, sv, logger)
+			case <-ctx.Done():
+			}
+		}()
+	}
 
 	select {
 	case err := <-errc:
@@ -437,6 +508,7 @@ func cmdServe(args []string) error {
 		logger.Info("shutting down")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+		ts.Shutdown(shutdownCtx)
 		err := hs.Shutdown(shutdownCtx)
 		// Give a running job (such as apt) time to finish rather than cutting
 		// it off half way. systemd waits 90 seconds before it kills the panel.

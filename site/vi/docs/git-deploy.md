@@ -94,7 +94,7 @@ Với website ứng dụng, lệnh chạy trong thư mục `app`, ví dụ `npm 
 
 ## Tự triển khai mỗi lần push {#deploy-on-every-push}
 
-Trong phần **Tự triển khai khi push**, Nefo hiện **URL webhook**, ví dụ `https://example.com/.panel/deploy/12`, và **Secret** của nó. Webhook nằm trên chính tên miền của website, nên máy chủ Git không cần truy cập cổng của panel. Web server chuyển nó tới một bộ nhận nhỏ của panel ở `127.0.0.1:7809`.
+Trong phần **Tự triển khai khi push**, Nefo hiện **URL webhook**, ví dụ `https://example.com/.panel/deploy/12`, và **Secret** của nó. Webhook nằm trên chính tên miền của website, nên máy chủ Git không cần truy cập cổng của panel. Web server chuyển nó tới một bộ nhận nhỏ của panel qua một Unix socket, `/run/nefo-git/webhook.sock`, mà chỉ root và web server mở được: chương trình của các website không tới được nó và cũng không thế chỗ nó được.
 
 ::: warning
 Khi chưa có HTTPS, URL webhook dùng `http://`, và GitLab sẽ gửi secret mà không mã hóa. Hãy bật HTTPS trước: xem [Chứng chỉ SSL](./ssl).
@@ -127,10 +127,11 @@ Gogs cũng làm tương tự: ở bước 1, chọn Gogs.
 
 ### Panel kiểm tra webhook thế nào {#how-the-panel-checks-a-webhook}
 
-- GitHub, Gitea, Forgejo và Gogs ký mỗi webhook bằng secret (HMAC-SHA256). GitLab gửi chính secret đó. Webhook có chữ ký sai hoặc thiếu chữ ký nhận HTTP 401 và được ghi lại cùng địa chỉ IP của bên gửi.
+- GitHub, Gitea, Forgejo và Gogs ký mỗi webhook bằng secret (HMAC-SHA256). GitLab gửi chính secret đó. Webhook có chữ ký sai hoặc thiếu chữ ký nhận HTTP 401 và được ghi lại cùng địa chỉ IP của bên gửi. Với OpenLiteSpeed, vốn chuyển nguyên các header địa chỉ do bên gửi tự đặt mà không kiểm tra, nhật ký ghi `local` thay cho địa chỉ.
 - Mật khẩu bảo vệ và tường lửa web của website không áp dụng cho đường dẫn webhook, nên bạn không cần tạo ngoại lệ cho nó.
 - Nefo chạy mỗi lần một tác vụ. Nếu có tác vụ khác đang chạy khi push tới, việc triển khai sẽ chờ và được thử lại mỗi 15 giây, trong tối đa một giờ. Nhiều lần push trong lúc chờ chỉ cần một lần triển khai: nó lấy commit mới nhất.
 - **Tạo secret mới** sẽ thay secret. Các lần push bị từ chối cho đến khi bạn dán secret mới vào webhook của kho.
+- Khi panel đang dừng hoặc đang khởi động lại, ví dụ trong lúc chạy `nefo update`, webhook nhận HTTP 502 hoặc 503 và không có gì được triển khai. Bản thân website vẫn chạy bình thường. Hãy gửi lại lần push đó từ danh sách các lần gửi gần đây của máy chủ Git, hoặc bấm **Triển khai ngay**.
 
 Máy chủ Git hiện câu trả lời của panel trong danh sách các lần gửi gần đây: `deploying`, `queued: another task is running`, `ignored: not branch main`, hoặc một lỗi như `bad_signature`.
 

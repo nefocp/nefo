@@ -61,23 +61,24 @@ Penginstal menolak dijalankan untuk kedua kalinya di server yang sama: jika `/et
 | Port | Dipakai oleh | Kapan |
 |---|---|---|
 | Port TCP acak dari 20000 sampai 49999 | Panel | Sejak instalasi. Penginstal mencetaknya. |
+| Secara bawaan port panel + 1 (TCP) | phpMyAdmin dan Adminer ([port alat basis data](./databases#tools-port)) | Saat Anda memakainya. Penginstal mencetaknya. |
 | 80 dan 443 (TCP) | Server web | Setelah Anda menginstal server web dari panel |
 | 443 (UDP) | HTTP/3 di OpenLiteSpeed | Jika OpenLiteSpeed adalah server webnya |
 | Port SSH Anda (bawaannya 22) | SSH | Selalu |
 | 3306 (TCP) | MariaDB atau MySQL | Hanya jika Anda mengizinkan akses jarak jauh ke basis data, dan hanya untuk alamat yang Anda cantumkan |
 | 5432 (TCP) | PostgreSQL | Hanya jika Anda mengizinkan akses jarak jauh ke basis data PostgreSQL, dan hanya untuk alamat yang Anda cantumkan |
 
-Beberapa layanan hanya mendengarkan di server itu sendiri (127.0.0.1), jadi Anda tidak perlu membukanya: penerima webhook push Git (port 7809, dijangkau lewat server web), port kontainer Docker, dan relay email lokal.
+Beberapa layanan hanya mendengarkan di server itu sendiri (127.0.0.1), jadi Anda tidak perlu membukanya: port kontainer Docker dan relay email lokal. Penerima webhook push Git sama sekali tidak memakai port: server web menjangkaunya melalui soket Unix.
 
 ## Firewall {#firewalls}
 
 ### Firewall di server (ufw) {#the-firewall-on-the-server-ufw}
 
-- Jika ufw aktif saat Anda menginstal, penginstal membuka port panel di ufw (atau di firewalld, jika firewalld yang berjalan).
+- Jika ufw aktif saat Anda menginstal, penginstal membuka port panel dan port alat basis data di ufw (atau di firewalld, jika firewalld yang berjalan).
 - Saat Anda menginstal server web dari panel dan ufw aktif, panel membuka port 80 dan 443. Panel tidak mengelola firewalld: jika server memakainya, buka sendiri port-port ini.
 - Halaman **Firewall & SSH** mengelola ufw. Jika ufw tidak terinstal, halaman ini menampilkan "ufw tidak terinstal di server ini". Instal dengan `apt install ufw`.
 
-Saat Anda mengaktifkan firewall dari panel, panel tetap membuka SSH dan port panel, serta port 80 dan 443 jika server web sudah terinstal. Lihat [Keamanan](./security).
+Saat Anda mengaktifkan firewall dari panel, panel tetap membuka SSH, port panel, dan port alat basis data, serta port 80 dan 443 jika server web sudah terinstal. Lihat [Keamanan](./security).
 
 ### Firewall cloud penyedia Anda {#your-provider-s-cloud-firewall}
 
@@ -85,7 +86,8 @@ Banyak penyedia punya firewall di luar server, yang sering disebut security grou
 
 1. Port SSH Anda.
 2. Port TCP panel, yang dicetak penginstal di akhir.
-3. Port TCP 80 dan 443, setelah Anda menjalankan situs web. Let's Encrypt memeriksa domain Anda lewat port 80, jadi sertifikat tidak bisa diterbitkan selama port itu tertutup.
+3. Port TCP alat basis data, yang juga dicetak penginstal, jika Anda memakai phpMyAdmin atau Adminer.
+4. Port TCP 80 dan 443, setelah Anda menjalankan situs web. Let's Encrypt memeriksa domain Anda lewat port 80, jadi sertifikat tidak bisa diterbitkan selama port itu tertutup.
 
 ## Nama domain {#a-domain-name}
 

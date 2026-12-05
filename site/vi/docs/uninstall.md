@@ -5,7 +5,7 @@ description: Gỡ Nefo khỏi máy chủ bằng tay, và quyết định trướ
 
 # Gỡ cài đặt
 
-Nefo không có lệnh gỡ cài đặt: bạn gỡ nó bằng tay, bằng quyền root, qua vài bước. Mở khóa các website đang bị khóa bằng `nefo unlock-files`, dừng và gỡ dịch vụ `nefo` cùng `/usr/local/bin/nefo`, đóng cổng của panel, rồi xóa `/etc/nefo` và `/var/lib/nefo`. Website, database và phần mềm của bạn vẫn chạy, trừ khi bạn gỡ chúng trước.
+Nefo không có lệnh gỡ cài đặt: bạn gỡ nó bằng tay, bằng quyền root, qua vài bước. Mở khóa các website đang bị khóa bằng `nefo unlock-files`, dừng và gỡ dịch vụ `nefo`, các socket unit của nó cùng `/usr/local/bin/nefo`, đóng các cổng của panel, rồi xóa `/etc/nefo` và `/var/lib/nefo`. Website, database và phần mềm của bạn vẫn chạy, trừ khi bạn gỡ chúng trước.
 
 Trang này hướng dẫn từng bước. Trang cũng giải thích những gì còn lại trên máy chủ, vì gỡ panel không gỡ các website và phần mềm bạn đã thiết lập bằng nó.
 
@@ -44,10 +44,11 @@ Phiên bản PHP cuối cùng được giữ lại, vì web server cần ít nh�
 
 ## 3. Ghi lại cổng của panel {#_3-note-the-panel-s-port}
 
-Bạn cần số cổng để đóng nó trên tường lửa ở bước sau:
+Bạn cần cổng của panel và cổng của công cụ database để đóng chúng trên tường lửa ở bước sau:
 
 ```sh
 nefo info --port
+nefo info --tools-port
 ```
 
 ## 4. Mở khóa tệp của các website {#unlock-the-websites-files}
@@ -55,7 +56,7 @@ nefo info --port
 Nếu bạn đã khóa tệp của một số website (**Website** → (website) → **Khóa file**, xem [Chặn quốc gia và khóa file](./website-protection#lock-a-website-s-files)), tệp của chúng thuộc về root trong lúc bị khóa. Hãy trả tệp lại cho các website trước khi gỡ panel, nếu không chúng vẫn thuộc về root:
 
 ```sh
-systemctl stop nefo
+systemctl stop nefo.socket nefo-tools.socket nefo
 nefo unlock-files
 ```
 
@@ -71,15 +72,15 @@ Mọi tệp và thư mục được trả về đúng chủ sở hữu, nhóm v�
 ## 5. Dừng và gỡ dịch vụ cùng chương trình {#_5-stop-and-remove-the-service-and-the-program}
 
 ```sh
-systemctl disable --now nefo
-rm /etc/systemd/system/nefo.service
+systemctl disable --now nefo.socket nefo-tools.socket nefo
+rm -r /etc/systemd/system/nefo.service /etc/systemd/system/nefo.socket /etc/systemd/system/nefo-tools.socket /etc/systemd/system/nefo.service.d
 systemctl daemon-reload
 rm /usr/local/bin/nefo
 ```
 
 ## 6. Đóng cổng của panel {#_6-close-the-panel-s-port}
 
-Nếu ufw đang bật, hãy xóa các luật cho cổng của panel. Trình cài đặt đã thêm chúng với ghi chú `Nefo`.
+Nếu ufw đang bật, hãy xóa các luật cho cổng của panel và cổng của công cụ database. Chúng có ghi chú `Nefo` và `Nefo DB tools`.
 
 1. Liệt kê các luật kèm số thứ tự:
 
@@ -95,10 +96,11 @@ Nếu ufw đang bật, hãy xóa các luật cho cổng của panel. Trình cài
 
 3. ufw thường có thêm một luật cho IPv6, đánh dấu `(v6)`. Số thứ tự thay đổi sau mỗi lần xóa, nên hãy liệt kê lại rồi xóa nốt luật đó.
 
-Nếu bạn dùng firewalld, với cổng 28443 làm ví dụ:
+Nếu bạn dùng firewalld, với cổng 28443 và 28444 làm ví dụ:
 
 ```sh
 firewall-cmd --permanent --remove-port=28443/tcp
+firewall-cmd --permanent --remove-port=28444/tcp
 firewall-cmd --reload
 ```
 

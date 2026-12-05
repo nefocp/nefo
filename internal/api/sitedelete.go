@@ -144,6 +144,7 @@ func (s *Server) deleteSite(ctx context.Context, site *store.Site, deleteDBs boo
 	s.uptime.Reload(ctx)
 	s.forgetStagingLink(ctx, id)
 	s.gitDeploy().SiteDeleted(ctx, id) // the key went with the site folder
+	s.syncRedisUsers(ctx)              // its Redis account went with its record (redis.go)
 	if err := s.files.DropSiteTrash(site.Domain); err != nil {
 		s.log.Warn("remove the site's trash", "site", site.Domain, "err", err)
 	}

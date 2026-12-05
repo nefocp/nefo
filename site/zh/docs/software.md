@@ -298,7 +298,10 @@ Redis 是一个内存缓存。WordPress 可以通过 Redis 对象缓存插件使
 - 为每个已安装的 PHP 版本安装 `redis-server` 和 redis 扩展；
 - 按服务器限制 Redis 的内存：内存低于 1.5 GB 时为 64 MB，1.5 GB 起为 128 MB，3 GB 起为 256 MB；
 - 设置策略 `allkeys-lru`，让 Redis 在满了时像缓存一样丢弃最近最少使用的键；
-- 让 Redis 监听 `127.0.0.1:6379`，只能从这台服务器访问。
+- 让 Redis 监听 `127.0.0.1:6379`，只能从这台服务器访问；
+- 为 Redis 设置共用密码和它自己的用户（`/etc/redis/users.acl`），禁止网站使用管理命令，并为面板开启它的 Unix 套接字。
+
+之后，每个网站都可以在 **数据库** → **Redis** 中获得自己的访问权限，只能使用自己的键。见 [谁可以使用 Redis](./databases#redis-access)。由较早版本的面板安装的 Redis 会保持原样继续工作，直到你[保护它](./databases#secure-redis)。
 
 要查看 Redis 中的内容，前往 **数据库** → **Redis**。见 [数据库](./databases#redis-key-browser)。
 
@@ -323,6 +326,8 @@ Memcached 是一个小型内存缓存，用于 PHP 会话和应用缓存（例�
 - 按服务器限制它的内存：内存低于 1.5 GB 时为 64 MB，1.5 GB 起为 128 MB，3 GB 起为 256 MB；内存低于 1.5 GB 时允许 512 个连接，1.5 GB 起允许 1024 个。
 
 内存满了时，Memcached 会丢弃最近最少使用的条目。要查看它的数据，前往 **数据库** → **Memcached**。
+
+Memcached 没有密码，所以服务器上的每个网站都可以读取和修改其他网站存放在其中的内容。有多个网站时，为每个网站创建访问权限的 Redis 更安全。见 [数据库](./databases#memcached)。
 
 卸载 Memcached 之前，请把网站的会话和缓存改到别处：缓存驱动为 Memcached 的应用没有它就会出错。
 

@@ -16,14 +16,21 @@ import (
 // replies are read with limits, so a huge value cannot exhaust the panel's
 // memory.
 
-// allowed are the only commands the panel sends. Anything else is refused
-// before it reaches the network.
+// allowed are the only commands the key browser sends. Anything else is
+// refused before it reaches the network.
 var allowed = map[string]bool{
 	"AUTH": true, "SELECT": true, "INFO": true, "SCAN": true,
 	"TYPE": true, "PTTL": true, "STRLEN": true, "GETRANGE": true,
 	"HLEN": true, "HSCAN": true, "LLEN": true, "LRANGE": true,
 	"SCARD": true, "SSCAN": true, "ZCARD": true, "ZRANGE": true,
 	"DEL": true, "FLUSHDB": true,
+}
+
+// adminAllowed are the commands of the panel's own account (see Admin):
+// loading the users file, and emptying a website's database when its
+// access is removed.
+var adminAllowed = map[string]bool{
+	"AUTH": true, "PING": true, "ACL": true, "SELECT": true, "FLUSHDB": true, "INFO": true,
 }
 
 const (
@@ -53,15 +60,18 @@ type conn struct {
 	r       *bufio.Reader
 	w       *bufio.Writer
 	timeout time.Duration
+	allow   map[string]bool // the commands this connection may send
 }
 
-func dial(ctx context.Context, addr string, timeout time.Duration) (*conn, error) {
+// dial connects over TCP ("tcp", "127.0.0.1:6379") or the Unix socket
+// ("unix", "/run/redis/redis-server.sock").
+func dial(ctx context.Context, network, addr string, timeout time.Duration) (*conn, error) {
 	d := net.Dialer{Timeout: timeout}
-	c, err := d.DialContext(ctx, "tcp", addr)
+	c, err := d.DialContext(ctx, network, addr)
 	if err != nil {
 		return nil, err
 	}
-	return &conn{c: c, r: bufio.NewReaderSize(c, 32<<10), w: bufio.NewWriter(c), timeout: timeout}, nil
+	return &conn{c: c, r: bufio.NewReaderSize(c, 32<<10), w: bufio.NewWriter(c), timeout: timeout, allow: allowed}, nil
 }
 
 func (c *conn) Close() error { return c.c.Close() }
@@ -75,8 +85,8 @@ func (c *conn) deadline(ctx context.Context) {
 	c.c.SetDeadline(dl)
 }
 
-func encode(w *bufio.Writer, args []string) error {
-	if len(args) == 0 || !allowed[strings.ToUpper(args[0])] {
+func encode(w *bufio.Writer, allow map[string]bool, args []string) error {
+	if len(args) == 0 || !allow[strings.ToUpper(args[0])] {
 		name := ""
 		if len(args) > 0 {
 			name = args[0]
@@ -109,7 +119,7 @@ func (c *conn) do(ctx context.Context, args ...string) (value, error) {
 // Error replies stay in the result as values of kind '-'.
 func (c *conn) pipeline(ctx context.Context, cmds [][]string) ([]value, error) {
 	for _, args := range cmds {
-		if err := encode(c.w, args); err != nil {
+		if err := encode(c.w, c.allow, args); err != nil {
 			c.w.Reset(c.c)
 			return nil, err
 		}

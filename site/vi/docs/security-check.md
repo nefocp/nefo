@@ -5,7 +5,7 @@ description: Kiểm tra bảo mật của Nefo tìm các cài đặt khiến má
 
 # Kiểm tra bảo mật
 
-Kiểm tra bảo mật, có từ v0.24.0, chạy 22 bước kiểm tra nhanh trên máy chủ: SSH còn nhận mật khẩu, tường lửa đang tắt, bản cập nhật bảo mật đang chờ, cơ sở dữ liệu hoặc Redis mở ra Internet, cổng Docker đi vòng qua ufw, file website mà ai cũng tải được, chứng chỉ sắp hết hạn và cài đặt PHP. Mỗi phát hiện có mức độ nghiêm trọng và một nút dẫn tới trang để sửa nó.
+Kiểm tra bảo mật, có từ v0.24.0, chạy 24 bước kiểm tra nhanh trên máy chủ: SSH còn nhận mật khẩu, tường lửa đang tắt, bản cập nhật bảo mật đang chờ, cơ sở dữ liệu hoặc Redis mở ra Internet, cổng Docker đi vòng qua ufw, file website mà ai cũng tải được, chứng chỉ sắp hết hạn và cài đặt PHP. Mỗi phát hiện có mức độ nghiêm trọng và một nút dẫn tới trang để sửa nó.
 
 Việc kiểm tra chạy khi bạn bắt đầu, và mặc định mỗi ngày một lần. Nó không gửi gì ra ngoài máy chủ của bạn. Mở **Kiểm tra bảo mật** trong nhóm **Bảo mật** ở menu bên trái.
 
@@ -39,8 +39,10 @@ Các bộ đếm ở đầu trang cho biết số vấn đề **Nghiêm trọng*
 | Một tài khoản không phải root có ID người dùng 0 | Nghiêm trọng | **Terminal** |
 | Một tài khoản để trống mật khẩu | Nghiêm trọng | **Terminal** (`passwd -l <account>`) |
 | MariaDB, MySQL, PostgreSQL, Redis, Valkey, Memcached hoặc MongoDB lắng nghe trên một địa chỉ khác 127.0.0.1 | Nghiêm trọng khi tường lửa cho mọi người vào cổng đó, nếu không thì Lưu ý | **Cơ sở dữ liệu** |
-| Redis không có mật khẩu | Nghiêm trọng trên địa chỉ công khai mà tường lửa cho qua, Cảnh báo trên địa chỉ công khai khác, Lưu ý khi chỉ lắng nghe trên máy chủ này | **Cơ sở dữ liệu** → Redis |
+| Redis không có mật khẩu | Nghiêm trọng trên địa chỉ công khai mà tường lửa cho qua, Cảnh báo trên địa chỉ công khai khác hoặc khi có từ hai website chạy mã trở lên trên máy chủ này, còn lại là Lưu ý | **Cơ sở dữ liệu** → Redis |
+| Memcached đang chạy trong khi có từ hai website chạy mã trở lên | Cảnh báo | **Cơ sở dữ liệu** → Memcached |
 | Một container Docker mở cổng trên mọi địa chỉ | Cảnh báo | **Docker** |
+| Chương trình lưu trữ hoặc view của một cơ sở dữ liệu chạy dưới tài khoản khác, ví dụ `root@localhost` ([chi tiết](#db-definers)) | Cảnh báo | **Cơ sở dữ liệu** |
 | Một website chưa có HTTPS | Cảnh báo | **Website** → (website) → **SSL / HTTPS** |
 | Một website có chứng chỉ nhưng không chuyển hướng sang HTTPS | Lưu ý | **Website** → (website) → **SSL / HTTPS** |
 | Một chứng chỉ đã hết hạn | Nghiêm trọng | **Website** → (website) → **SSL / HTTPS** |
@@ -55,12 +57,48 @@ Các bộ đếm ở đầu trang cho biết số vấn đề **Nghiêm trọng*
 Một vài chi tiết:
 
 - **Cơ sở dữ liệu trên mạng**: việc kiểm tra đọc xem mỗi chương trình lắng nghe trên những địa chỉ nào. Với địa chỉ công khai, nó xem tới tường lửa: không có tường lửa, hoặc có luật cho mọi người vào cổng đó, là nghiêm trọng. Cổng mà tường lửa chỉ mở cho một số địa chỉ (như **Truy cập từ xa** của một cơ sở dữ liệu), hoặc không mở chút nào, là lưu ý. Địa chỉ của mạng riêng (10.x, 172.16–31.x, 192.168.x) là lưu ý.
+- **Bộ nhớ đệm dùng chung giữa các website**: mã của mỗi website chạy dưới user Linux riêng, nhưng Redis không mật khẩu, và Memcached thì luôn luôn, cho phép bất kỳ website nào đọc và sửa những gì website khác lưu ở đó (tùy chọn WordPress, phiên đăng nhập). Website PHP và website ứng dụng được tính; website tĩnh, chuyển hướng và proxy tới máy chủ khác thì không. Cách sửa là Redis với quyền truy cập riêng cho từng website: xem [Ai được dùng Redis](./databases#redis-access).
 - **Docker** tự ghi luật tường lửa riêng, đứng trước luật của ufw, nên ufw không chặn cổng mà container mở ra. Khi chỉ website trên máy chủ này dùng cổng đó, hãy mở nó trên `127.0.0.1` (ví dụ `127.0.0.1:8080:80`).
 - **File mà website phục vụ**: việc kiểm tra liệt kê cấp trên cùng của thư mục `public` của từng website, rồi hỏi web server các file không bao giờ nên công khai: file `.env`, thư mục `.git`, `.svn` và `.hg`, `.htpasswd`, bản dump cơ sở dữ liệu (`.sql`, `.sql.gz`, `.dump`, `.sqlite`…), bản sao của `wp-config.php`, bản sao lưu (`.bak`, `.old`, `.orig`, `.save`, `.swp`, tên kết thúc bằng `~`), `phpinfo.php` và `info.php`, cùng các file nén có tên giống bản sao của website (trong tên có "backup", "www", "site", "wordpress" hoặc tên miền). Một phát hiện nghĩa là web server đã trả về file đó. Cấu hình Nginx của Nefo ẩn các file bắt đầu bằng dấu chấm, nên trên Nginx file `.env` vẫn được tìm thấy nhưng không bị báo. Các website đang tạm ngưng, chuyển hướng đi nơi khác, yêu cầu mật khẩu hoặc là ứng dụng đứng sau proxy thì không được hỏi.
 - **File ai cũng ghi được**: việc kiểm tra duyệt thư mục của website (`/var/www/<domain>`) và không đi theo liên kết tượng trưng. Thư mục có sticky bit, như một thư mục `tmp` dùng chung, thì không sao. Hãy đặt 644 cho file và 755 cho thư mục.
 - **PHP**: việc kiểm tra đọc file `php.ini` và `conf.d` của từng phiên bản PHP, và đọc các pool PHP-FPM để tìm `display_errors` được bật cho riêng một website.
 - **WordPress**: các bản cập nhật lấy từ lần kiểm tra gần nhất ở trang **WordPress** (hoặc tab **WordPress** của website). Kiểm tra bảo mật không bao giờ tự chạy wp-cli. Sau khi bạn cập nhật một website, lần kiểm tra tiếp theo ở đó sẽ cho biết còn lại gì.
 - **Panel không có HTTPS**: Nefo bật HTTPS ngay khi cài. Nếu HTTPS đang tắt, hãy đặt `"enabled": true` trong phần `"tls"` của `/etc/nefo/config.json` rồi chạy `systemctl restart nefo`. Panel chỉ lắng nghe trên 127.0.0.1 thì không bị báo.
+
+## Chương trình lưu trữ chạy dưới tài khoản khác {#db-definers}
+
+MariaDB và MySQL chạy một stored procedure, function, trigger, event hay view với quyền của definer của nó, tức tài khoản ghi trong mệnh đề `DEFINER`. Procedure, function hay view khai báo `SQL SECURITY INVOKER` chạy với quyền của người gọi, nên không bị báo. Các lần nhập dữ liệu bằng Nefo 0.24.1 trở về trước giữ nguyên definer của bản dump, thường là `root@localhost`: người dùng cơ sở dữ liệu của website có thể gọi đối tượng đó và qua nó đọc hay sửa mọi cơ sở dữ liệu khác trên máy chủ. Từ 0.25.0, khi nhập dữ liệu, các đối tượng này chạy dưới tài khoản nhập của cơ sở dữ liệu, `nefo-import-<database>`, tài khoản chỉ được dùng chính cơ sở dữ liệu đó.
+
+Bước kiểm tra liệt kê, theo từng cơ sở dữ liệu, các đối tượng có definer không phải người dùng của cơ sở dữ liệu đó cũng không phải tài khoản nhập của nó. Bấm nút của phát hiện để mở danh sách trên trang **Cơ sở dữ liệu**, rồi bấm **Sửa N đối tượng**. Nefo sẽ:
+
+1. lưu các câu lệnh gốc vào `/var/backups/panel/db-server/definers-<date>.sql`, chỉ root đọc được;
+2. cho mỗi đối tượng chạy dưới `nefo-import-<database>@localhost`, một tài khoản bị khoá chỉ được dùng cơ sở dữ liệu đó, và giữ nguyên phần còn lại: thân lệnh, SQL mode, bộ ký tự, lịch chạy và trạng thái của event. Trên MySQL, procedure, function hay trigger được xoá rồi tạo lại; nếu máy chủ từ chối bản mới, bản gốc được tạo lại;
+3. chạy lại bước kiểm tra bảo mật.
+
+Sau đó, đối tượng nào dùng tới cơ sở dữ liệu khác sẽ không chạy được nữa, giống như khi nhập lại bản dump của nó. Hãy cho nó thứ nó cần ngay trong cơ sở dữ liệu của chính nó.
+
+Nefo để lại hai trường hợp cho bạn. Danh sách đánh dấu chúng là **Sửa tay**:
+
+- **Các trigger dùng chung bảng, thời điểm và sự kiện**, ví dụ hai trigger `AFTER INSERT` của cùng một bảng: tạo lại một trigger sẽ đổi thứ tự chạy của chúng.
+- **Một function không khai báo `DETERMINISTIC`, `NO SQL` hay `READS SQL DATA` trong khi binary log đang bật** (MySQL bật sẵn): máy chủ sẽ từ chối tạo lại nó.
+
+Để tự đổi, mở terminal với quyền root và chạy client trên cơ sở dữ liệu đó: `mariadb shop`, hoặc `mysql shop` với MySQL. Xem từng câu lệnh bằng `SHOW CREATE TRIGGER t_first;` (hoặc `SHOW CREATE FUNCTION lucky;`), rồi xoá các đối tượng và tạo lại theo đúng thứ tự, với người dùng của cơ sở dữ liệu làm definer:
+
+```sql
+DROP TRIGGER t_second;
+DROP TRIGGER t_first;
+CREATE DEFINER=`shop`@`localhost` TRIGGER t_first AFTER INSERT ON items FOR EACH ROW INSERT INTO log (msg) VALUES ('first');
+CREATE DEFINER=`shop`@`localhost` TRIGGER t_second AFTER INSERT ON items FOR EACH ROW FOLLOWS t_first INSERT INTO log (msg) VALUES ('second');
+```
+
+Với function như vậy, hãy thêm `DETERMINISTIC` hoặc `READS SQL DATA` nếu điều đó đúng với nó. Nếu không, chỉ cho phép trong lúc bạn tạo lại nó:
+
+```sql
+SET GLOBAL log_bin_trust_function_creators = 1;
+DROP FUNCTION lucky;
+CREATE DEFINER=`shop`@`localhost` FUNCTION lucky() RETURNS INT NOT DETERMINISTIC CONTAINS SQL RETURN FLOOR(RAND() * 100);
+SET GLOBAL log_bin_trust_function_creators = 0;
+```
 
 ## Kiểm tra mất bao lâu? {#limits}
 

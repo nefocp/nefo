@@ -2,29 +2,21 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/nefocp/nefo/internal/hosting"
 )
-
-// isAdminer reports whether a request (path after the entrance) is for the
-// Adminer database UI, which has its own CSP and CSRF tokens.
-func isAdminer(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/adminer/") }
-
-// isPhpMyAdmin is isAdminer for phpMyAdmin.
-func isPhpMyAdmin(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/phpmyadmin/") }
-
-// isDBTool reports whether a request is for one of the database web UIs
-// behind the sign-in, which send their own CSP and check their own CSRF
-// tokens.
-func isDBTool(r *http.Request) bool { return isAdminer(r) || isPhpMyAdmin(r) }
 
 // The database tools.
 const (
@@ -32,31 +24,34 @@ const (
 	toolPhpMyAdmin = "phpMyAdmin"
 )
 
-// handleAdminer forwards signed-in requests to Adminer on its internal port.
+// handleAdminer forwards requests to Adminer's internal server. It serves
+// the tools port (dbtools.go), behind the ticket and the tools cookie; the
+// path has lost its /dbtools prefix.
 func (s *Server) handleAdminer(w http.ResponseWriter, r *http.Request, a *authed) {
 	addr, token := s.hosting.AdminerTarget(r.Context())
 	s.proxyDBTool(w, r, toolAdminer, addr, hosting.AdminerTokenHeader, token)
 }
 
-// handlePhpMyAdmin forwards signed-in requests to phpMyAdmin on its
-// internal port. Like Adminer's, the route is for browser sessions only
-// (s.sessionOnly): an API key cannot reach it.
+// handlePhpMyAdmin is handleAdminer for phpMyAdmin. Only a browser session
+// of the panel gets a ticket: an API key cannot reach either tool.
 func (s *Server) handlePhpMyAdmin(w http.ResponseWriter, r *http.Request, a *authed) {
 	addr, token := s.hosting.PhpMyAdminTarget(r.Context())
 	s.proxyDBTool(w, r, toolPhpMyAdmin, addr, hosting.PhpMyAdminTokenHeader, token)
 }
 
 // proxyDBTool forwards a request to a database web UI's internal server at
-// addr with its secret token in tokenHeader. The panel's own cookies stay
-// behind.
+// addr with its secret token in tokenHeader. r.URL.Path is the path on the
+// tools port without its /dbtools prefix (/phpmyadmin/…, /adminer/…). Only the
+// tool's own cookies go along: never the panel's, nor the tools port's.
 //
-// The tools run on the panel's own address, so a page of theirs that ran a
-// script chosen by someone else could use the panel's API as the signed-in
-// administrator. Their pages carry their own CSP; on top of it the proxy
-// refuses phpMyAdmin's transformation wrapper (it sends a database cell
-// with a Content-Type taken from the address: a hostile website's table
-// could hold an SVG with a script in it), and keeps whatever else the tools
-// answer from running on the panel's address (hardenDBToolResponse).
+// The tools run on their own port (dbtools.go), so a page of theirs that
+// ran a script chosen by someone else cannot use the panel's API. On top of
+// that, and of their own CSP, the proxy refuses phpMyAdmin's transformation
+// wrapper (it sends a database cell with a Content-Type taken from the
+// address: a hostile website's table could hold an SVG with a script in
+// it), keeps whatever else the tools answer from running as a page
+// (hardenDBToolResponse), and drops cookies they set outside their own
+// paths (dropForeignCookies).
 func (s *Server) proxyDBTool(w http.ResponseWriter, r *http.Request, tool, addr, tokenHeader, token string) {
 	if addr == "" {
 		http.NotFound(w, r)
@@ -79,15 +74,17 @@ func (s *Server) proxyDBTool(w http.ResponseWriter, r *http.Request, tool, addr,
 				return
 			}
 			wrapper, wrapperImage = true, ct
-			w.Header().Set("X-Content-Type-Options", "nosniff") // also set by securityHeaders
+			w.Header().Set("X-Content-Type-Options", "nosniff") // also set by toolsHeaders
 		}
 	}
 	asset, script := dbToolAsset(tool, r)
-	entrance := s.cfg.Entrance
+	host, transport := dbToolTransport(addr)
 	proxy := &httputil.ReverseProxy{
+		Transport: transport,
 		Rewrite: func(pr *httputil.ProxyRequest) {
-			// The tools build their links and cookie paths from the full path.
-			pr.Out.URL = &url.URL{Scheme: "http", Host: addr, Path: "/" + entrance + pr.In.URL.Path, RawQuery: pr.In.URL.RawQuery}
+			// The tools build their links and cookie paths from the full
+			// path: the one the browser uses on the tools port.
+			pr.Out.URL = &url.URL{Scheme: "http", Host: host, Path: toolsPrefix + pr.In.URL.Path, RawQuery: pr.In.URL.RawQuery}
 			pr.Out.Host = pr.In.Host // they compare the Origin with the Host
 			// A browser cannot pass either tool's token along.
 			pr.Out.Header.Del(hosting.AdminerTokenHeader)
@@ -98,19 +95,23 @@ func (s *Server) proxyDBTool(w http.ResponseWriter, r *http.Request, tool, addr,
 				pr.Out.Header.Set(hosting.AdminerHTTPSHeader, "on")
 			}
 			pr.Out.Header.Del("Cookie")
-			// Pass on the tool's own cookies only, never the panel's session.
+			pr.Out.Header.Del("Authorization")
+			// Pass on the tool's own cookies only, never the panel's session
+			// or the tools port's.
 			for _, c := range pr.In.Cookies() {
-				if !strings.HasPrefix(c.Name, "panel_") {
+				if !panelCookie(c.Name) {
 					pr.Out.AddCookie(c)
 				}
 			}
 		},
 		ModifyResponse: func(resp *http.Response) error {
-			// The panel already set these (securityHeaders); drop the tool's
+			// The tools port already set these (toolsHeaders); drop the tool's
 			// copies so each is sent once, and do not reveal the server version.
-			for _, h := range []string{"Referrer-Policy", "X-Frame-Options", "X-Content-Type-Options", "Server"} {
+			for _, h := range []string{"Referrer-Policy", "X-Frame-Options", "X-Content-Type-Options", "Server",
+				"Cross-Origin-Opener-Policy", "Cross-Origin-Resource-Policy", "Permissions-Policy"} {
 				resp.Header.Del(h)
 			}
+			dropForeignCookies(resp.Header, tool)
 			if wrapper && !pmaWrapperAnswerOK(resp.StatusCode, resp.Header, wrapperImage) {
 				s.log.Warn("database tool proxy: the phpMyAdmin transformation wrapper answered with something else than a bitmap image",
 					"type", resp.Header.Get("Content-Type"), "status", resp.StatusCode)
@@ -125,6 +126,67 @@ func (s *Server) proxyDBTool(w http.ResponseWriter, r *http.Request, tool, addr,
 		},
 	}
 	proxy.ServeHTTP(w, r)
+}
+
+// ---- reaching the internal servers ----
+
+// dialDBTool connects to a tool's internal server: hosting.DialDBTool,
+// which makes sure that the web server is at the other end, and not a
+// program of a website's user that took its address. Tests replace it.
+var dialDBTool = hosting.DialDBTool
+
+// dbToolTransports holds one transport, and so its idle connections, per
+// internal address.
+var dbToolTransports sync.Map
+
+// dbToolTransport returns the transport that reaches a tool's internal
+// server at addr ("unix:<socket>" or a loopback address, see
+// hosting.AdminerTarget) through dialDBTool only, and the host for the
+// forwarded request's URL.
+func dbToolTransport(addr string) (host string, rt http.RoundTripper) {
+	host = addr
+	if strings.HasPrefix(addr, "unix:") {
+		host = "localhost"
+	}
+	if t, ok := dbToolTransports.Load(addr); ok {
+		return host, t.(http.RoundTripper)
+	}
+	t, _ := dbToolTransports.LoadOrStore(addr, &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialDBTool(ctx, addr)
+		},
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       90 * time.Second,
+		ExpectContinueTimeout: time.Second,
+	})
+	return host, t.(http.RoundTripper)
+}
+
+// panelCookie reports whether a cookie is the panel's or the tools port's
+// own, which the tools never see.
+func panelCookie(name string) bool {
+	n := strings.ToLower(name)
+	return strings.HasPrefix(n, "panel_") || n == toolsCookie || strings.HasPrefix(n, "nefo")
+}
+
+// dropForeignCookies removes the cookies a tool sets outside its own path
+// (/dbtools/phpmyadmin/ or /dbtools/adminer/), for another domain, or under one of
+// the panel's names. Cookies do not tell ports apart: a cookie for "/" or
+// for /<entrance>/ set on the tools port would reach the panel too.
+func dropForeignCookies(h http.Header, tool string) {
+	cookies := h.Values("Set-Cookie")
+	if len(cookies) == 0 {
+		return
+	}
+	own := toolsPrefix + "/" + strings.ToLower(tool) + "/"
+	h.Del("Set-Cookie")
+	for _, line := range cookies {
+		c, err := http.ParseSetCookie(line)
+		if err != nil || panelCookie(c.Name) || c.Domain != "" || (c.Path != "" && !strings.HasPrefix(c.Path, own)) {
+			continue
+		}
+		h.Add("Set-Cookie", line)
+	}
 }
 
 // ---- phpMyAdmin's transformation wrapper ----

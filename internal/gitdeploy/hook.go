@@ -23,15 +23,33 @@ import (
 )
 
 // The repository's host cannot reach the panel's own port, which is
-// firewalled to the administrator. So each site's Nginx server block sends
-// POST /.panel/deploy/<site id> on the site's own domain to a small
-// listener on HookAddr, which serves POST /git/<site id>.
+// firewalled to the administrator. So each site's virtual host (Nginx,
+// Apache or OpenLiteSpeed) sends POST /.panel/deploy/<site id> on the
+// site's own domain to a small listener on the Unix socket HookSocket,
+// which serves POST /git/<site id>.
+//
+// The socket is in a folder of root's that nobody else can create files
+// in, so a website's user cannot listen in the panel's place while the
+// panel restarts (as it could on the TCP port 127.0.0.1:7809 that versions
+// up to 0.25.0 used) and receive the webhooks, GitLab's secret token among
+// them. Without the panel (stopped, or not started yet after a reboot) the
+// web server answers the webhook with an error; it starts and reloads
+// without the socket.
 
 const (
-	// HookAddr is where the webhook listener runs. Nginx proxies to it.
-	HookAddr = "127.0.0.1:7809"
-	// HookPort is HookAddr's port, which app sites may not use.
-	HookPort = 7809
+	// HookDir is the folder of HookSocket: root's, mode 0755.
+	HookDir = "/run/nefo-git"
+	// HookSocket is where the webhook listener runs: the web servers'
+	// workers (www-data) connect to it.
+	HookSocket = HookDir + "/webhook.sock"
+	// HookSocketGroup may connect to HookSocket (mode 0660, owner root).
+	HookSocketGroup = "www-data"
+	// LegacyHookPort is the TCP port of the listener up to 0.25.0. Nothing
+	// listens there any more; app websites and local reverse proxy targets
+	// still may not use it, so that a virtual host written by an older
+	// version (one the refresh at start could not rewrite) never hands a
+	// webhook to an app.
+	LegacyHookPort = 7809
 
 	maxHookBody = 1 << 20
 )
@@ -68,6 +86,19 @@ type HookHandler struct {
 
 	mu      sync.Mutex
 	pending map[int64]bool // sites with a deploy waiting for its turn
+
+	// realIP says whether the web server in front sets X-Real-IP itself;
+	// nil: it doesn't (see remoteIP).
+	realIP func() bool
+}
+
+// TrustRealIP tells h when the web server in front of the socket sets
+// X-Real-IP to the sender's address itself, replacing what the sender
+// sent: the panel's Nginx and Apache configurations do, OpenLiteSpeed
+// can't. Until it is called, the sender is "local".
+func (h *HookHandler) TrustRealIP(f func() bool) *HookHandler {
+	h.realIP = f
+	return h
 }
 
 // NewHookHandler returns the webhook handler. deploy is called for a push
@@ -83,12 +114,9 @@ func NewHookHandler(st HookStore, deploy DeployFunc, log *slog.Logger) *HookHand
 	}
 }
 
-// ListenAndServe runs h on addr until ctx is done.
-func ListenAndServe(ctx context.Context, addr string, h http.Handler) error {
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return err
-	}
+// Serve runs h on ln until ctx is done, then closes ln (which removes a
+// Unix socket's file).
+func Serve(ctx context.Context, ln net.Listener, h http.Handler) error {
 	srv := &http.Server{
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -156,7 +184,7 @@ func (h *HookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	provider, ok := verify(r.Header, body, g.HookSecret)
 	if !ok {
-		h.log.Warn("git webhook with a bad signature", "site", id, "ip", remoteIP(r))
+		h.log.Warn("git webhook with a bad signature", "site", id, "ip", h.remoteIP(r))
 		reply(w, http.StatusUnauthorized, "error", "bad_signature")
 		return
 	}
@@ -184,7 +212,7 @@ func (h *HookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	t := Trigger{SiteID: id, Provider: provider, Ref: p.Ref, Commit: p.After, IP: remoteIP(r)}
+	t := Trigger{SiteID: id, Provider: provider, Ref: p.Ref, Commit: p.After, IP: h.remoteIP(r)}
 	switch err := h.deploy(t); {
 	case err == nil:
 		reply(w, http.StatusAccepted, "status", "deploying")
@@ -228,24 +256,24 @@ func (h *HookHandler) later(t Trigger) {
 	}()
 }
 
-// remoteIP is the webhook sender's address: Nginx and Apache pass it in
-// X-Real-IP. OpenLiteSpeed cannot set that header; it appends the sender
-// to X-Forwarded-For.
-func remoteIP(r *http.Request) string {
+// remoteIP is the webhook sender's address. Through the socket (which
+// only root and the web servers can open) it is the X-Real-IP that Nginx
+// and Apache set; OpenLiteSpeed passes the sender's own X-Real-IP and
+// X-Forwarded-For as they came (and adds no address of its own when there
+// are none), so behind it the sender is "local", as for root or a web
+// server worker on the socket itself.
+func (h *HookHandler) remoteIP(r *http.Request) string {
+	if _, viaSocket := r.Context().Value(http.LocalAddrContextKey).(*net.UnixAddr); viaSocket {
+		if h.realIP != nil && h.realIP() {
+			if real := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP"))); real != nil {
+				return real.String()
+			}
+		}
+		return "local"
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
-	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		if real := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP"))); real != nil {
-			return real.String()
-		}
-		if xff := r.Header.Values("X-Forwarded-For"); len(xff) > 0 {
-			parts := strings.Split(xff[len(xff)-1], ",")
-			if last := net.ParseIP(strings.TrimSpace(parts[len(parts)-1])); last != nil {
-				return last.String()
-			}
-		}
 	}
 	return host
 }

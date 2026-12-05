@@ -476,14 +476,14 @@ func TestOLSShared(t *testing.T) {
 		{"server-ipv6-geo.conf", true, false, "/var/lib/panel-geoip/dbip-country-lite.mmdb"}} {
 		hook, err := render(olsHookTmpl, olsHookData{Home: "/usr/local/lsws", SnippetDir: "/usr/local/lsws/panel",
 			SitesDir: "/usr/local/lsws/panel/sites", EmptyRoot: "/var/lib/panel-acme", DataDir: "/var/lib/nefo",
-			Hook: hookPort, IPv6: c.ipv6, WAF: c.waf, GeoDB: c.geo})
+			Hook: olsHookAddress, IPv6: c.ipv6, WAF: c.waf, GeoDB: c.geo})
 		if err != nil {
 			t.Fatal(err)
 		}
 		s := string(hook)
 		mustContain(t, s, "disableWebAdmin           1", "useIpInProxyHeader        0", "followSymbolLink        2", "forceStrictOwnership    1",
 			"include                   /usr/local/lsws/panel/sites/*.conf", "map                     _default *",
-			"enableCache             0", "dir                     /usr/local/lsws/panel/*", "address                 127.0.0.1:7809")
+			"enableCache             0", "dir                     /usr/local/lsws/panel/*", "address                 uds://run/nefo-git/webhook.sock")
 		mustNotContain(t, s, ":7080", "lsphp", "scriptHandler", "lsapi")
 		if strings.Count(s, "{") != strings.Count(s, "}") {
 			t.Fatalf("unbalanced:\n%s", s)
@@ -493,12 +493,16 @@ func TestOLSShared(t *testing.T) {
 		}
 		checkGolden(t, "ols", c.name, hook)
 	}
-	conf := o.adminerConf("46000", "0123456789abcdef0123456789abcdef", "8.3")
-	mustContain(t, string(conf), "address                 127.0.0.1:46000", "map                     _adminer *",
+	// Adminer: a listener on a port below 1024 (see dbtools.go).
+	conf := o.adminerConf("127.0.0.1:225", "0123456789abcdef0123456789abcdef", "8.3")
+	mustContain(t, string(conf), "address                 127.0.0.1:225", "map                     _adminer *",
 		"RewriteCond %{HTTP:X-Panel-Adminer} !=0123456789abcdef0123456789abcdef", "uds://run/php/php8.3-fpm.sock",
-		"[E=HTTPS:on,L]")
+		`RewriteRule ^/?\.nefo-check$ - [G]`, "[E=HTTPS:on,L]")
 	checkGolden(t, "ols", "adminer.conf", conf)
-	for _, bad := range [][3]string{{"46000", "x\n}", "8.3"}, {"80 443", "abcdefabcdefabcd", "8.3"}, {"46000", "abcdefabcdefabcd", "8.3;"}} {
+	for _, bad := range [][3]string{{"127.0.0.1:225", "x\n}", "8.3"}, {"80 443", "abcdefabcdefabcd", "8.3"},
+		{"127.0.0.1:225", "abcdefabcdefabcd", "8.3;"}, {"46000", "abcdefabcdefabcd", "8.3"}, {"127.0.0.1:46000", "abcdefabcdefabcd", "8.3"},
+		{"127.0.0.1:1023", "abcdefabcdefabcd", "8.3"}, {"127.0.0.2:225", "abcdefabcdefabcd", "8.3"}, {"0.0.0.0:225", "abcdefabcdefabcd", "8.3"},
+		{"unix:/run/nefo-dbtools/adminer.sock", "abcdefabcdefabcd", "8.3"}} {
 		if o.adminerConf(bad[0], bad[1], bad[2]) != nil {
 			t.Errorf("adminer rendered %q", bad)
 		}

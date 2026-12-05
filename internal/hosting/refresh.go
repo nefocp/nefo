@@ -49,13 +49,16 @@ func (m *Manager) Refresh(ctx context.Context) (changed int, err error) {
 		return writeFile(path, data, mode)
 	}
 	write := func(path string, data []byte) error { return writeMode(path, data, 0o644) }
+	restorePath := func(path string) {
+		if s, ok := backup[path]; ok && s.existed {
+			writeFile(path, s.data, s.mode)
+		} else if ok {
+			os.Remove(path)
+		}
+	}
 	restore := func() {
-		for path, s := range backup {
-			if s.existed {
-				writeFile(path, s.data, s.mode)
-			} else {
-				os.Remove(path)
-			}
+		for path := range backup {
+			restorePath(path)
 		}
 	}
 
@@ -152,25 +155,40 @@ func (m *Manager) Refresh(ctx context.Context) (changed int, err error) {
 			}
 		}
 	}
-	// Adminer's internal server: follows PHP upgrades and template changes.
+	// The database tools' internal servers (Adminer's, phpMyAdmin's): they
+	// follow PHP upgrades and template changes, and move to the addresses
+	// no website's user can take (dbtools.go; before 0.26 they listened on
+	// ports from 40000 to 59999, which the panel no longer connects to).
 	// A missing PHP is not fatal here; the old file is left in place.
-	if m.AdminerInstalled() {
-		if conf, err := m.adminerConfBytes(ctx); err == nil && conf != nil {
-			if err := writeMode(m.adminerConf(), conf, 0o600); err != nil {
-				restore()
-				return 0, err
-			}
+	var dbToolsChanged []dbTool
+	for _, t := range dbTools {
+		installed, confBytes := m.PhpMyAdminInstalled(), m.phpMyAdminConfBytes
+		if t == adminerTool {
+			installed, confBytes = m.AdminerInstalled(), m.adminerConfBytes
+		}
+		if !installed {
+			continue
+		}
+		if err := m.prepareDBTool(ctx, t); err != nil {
+			m.log.Error("database tool: unavailable until its internal server can be set up", "tool", t.title, "err", err)
+			continue
+		}
+		conf, err := confBytes(ctx)
+		if err != nil || conf == nil {
+			continue
+		}
+		path := m.dbToolConf(t)
+		_, had := backup[path]
+		if err := writeMode(path, conf, 0o600); err != nil {
+			restore()
+			return 0, err
+		}
+		if _, has := backup[path]; has && !had {
+			dbToolsChanged = append(dbToolsChanged, t)
+		}
+		if t == adminerTool {
 			if err := m.writeAdminerIni(); err != nil {
 				m.log.Warn("adminer php limits", "err", err)
-			}
-		}
-	}
-	// phpMyAdmin's, the same way.
-	if m.PhpMyAdminInstalled() {
-		if conf, err := m.phpMyAdminConfBytes(ctx); err == nil && conf != nil {
-			if err := writeMode(m.phpMyAdminConf(), conf, 0o600); err != nil {
-				restore()
-				return 0, err
 			}
 		}
 	}
@@ -178,9 +196,32 @@ func (m *Manager) Refresh(ctx context.Context) (changed int, err error) {
 		return 0, nil
 	}
 	if err := ws.reload(ctx); err != nil {
-		restore()
-		ws.reload(context.WithoutCancel(ctx))
-		return 0, err
+		// A database tool's new internal server may be what the web server
+		// could not apply: the websites get their new configuration
+		// without it, and the tool keeps its old file (the panel does not
+		// use that address, so the tool stays unavailable until fixed).
+		retried := false
+		if len(dbToolsChanged) > 0 {
+			for _, t := range dbToolsChanged {
+				restorePath(m.dbToolConf(t))
+				delete(backup, m.dbToolConf(t))
+			}
+			retried = ws.reload(ctx) == nil
+		}
+		if !retried {
+			restore()
+			ws.reload(context.WithoutCancel(ctx))
+			return 0, err
+		}
+		m.log.Error("database tools: the web server could not apply their new internal servers; they stay unavailable", "err", err)
+		dbToolsChanged = nil
+	}
+	// The websites have their new configuration; a database tool whose
+	// internal server does not answer is reported, and stays unavailable.
+	for _, t := range dbToolsChanged {
+		if err := m.checkDBTool(ctx, t); err != nil {
+			m.log.Error("database tool", "tool", t.title, "err", err)
+		}
 	}
 	for v := range phpChanged {
 		if err := m.reloadPHP(ctx, v); err != nil {

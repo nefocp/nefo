@@ -122,6 +122,8 @@ step "Creating the configuration and the admin account"
 HOST_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 INIT_OUTPUT="$("$BIN" init --config "$CONF" --data "$DATA_DIR" --host "${HOST_IP:-SERVER_IP}")"
 PORT="$("$BIN" info --config "$CONF" --port)"
+# phpMyAdmin and Adminer open on a port of their own, next to the panel's.
+TOOLS_PORT="$("$BIN" info --config "$CONF" --tools-port)"
 
 step "Installing the systemd service"
 cat >"$UNIT" <<EOF
@@ -130,6 +132,9 @@ Description=Nefo server control panel
 Documentation=https://nefo.io
 After=network-online.target
 Wants=network-online.target
+# systemd never gives up restarting the panel: that would also close its
+# socket units and free its ports.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -143,17 +148,27 @@ LimitNOFILE=65536
 WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
-systemctl enable --now nefo.service
 
 # ---- firewall ----
+# Before the panel starts: it lets into the tools port whoever ufw lets
+# into the panel's (the rules with the comment "Nefo DB tools").
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-  step "Opening port $PORT/tcp in ufw"
+  step "Opening ports $PORT/tcp and $TOOLS_PORT/tcp in ufw"
   ufw allow "$PORT/tcp" comment "Nefo" >/dev/null
+  ufw allow "$TOOLS_PORT/tcp" comment "Nefo DB tools" >/dev/null
 elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
-  step "Opening port $PORT/tcp in firewalld"
-  firewall-cmd --permanent --add-port="$PORT/tcp" >/dev/null
+  step "Opening ports $PORT/tcp and $TOOLS_PORT/tcp in firewalld"
+  firewall-cmd --permanent --add-port="$PORT/tcp" --add-port="$TOOLS_PORT/tcp" >/dev/null
   firewall-cmd --reload >/dev/null
 fi
+
+# systemd holds the panel's ports (nefo.socket and nefo-tools.socket), so
+# that they stay taken while the panel restarts. Without them the panel
+# listens itself, as before.
+step "Starting the panel"
+"$BIN" sockets install --config "$CONF" ||
+  echo "Could not set up the socket units: the panel listens on its ports itself." >&2
+systemctl enable --now nefo.service
 
 # ---- server setup (only with setup options) ----
 # The running panel does the installs as one of its tasks, so they go on
@@ -165,7 +180,7 @@ if [ "$#" -gt 0 ]; then
 fi
 
 echo "$INIT_OUTPUT"
-echo "If your provider has a cloud firewall (security group), allow TCP port $PORT there too."
+echo "If your provider has a cloud firewall (security group), allow TCP ports $PORT (the panel) and $TOOLS_PORT (phpMyAdmin, Adminer) there too."
 echo "Manage the service with: systemctl status|restart nefo   Logs: journalctl -u nefo"
 if [ "$SETUP_STATUS" -ne 0 ]; then
   echo "The panel is installed, but the server setup stopped (see above). Fix the problem, then run: nefo setup $*" >&2

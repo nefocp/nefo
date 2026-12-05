@@ -298,7 +298,10 @@ When you install Redis, the panel:
 - installs `redis-server` and the redis extension for every installed PHP version;
 - limits Redis's memory to suit the server: 64 MB under 1.5 GB of RAM, 128 MB from 1.5 GB, 256 MB from 3 GB;
 - sets the policy `allkeys-lru`, so Redis drops the least recently used keys when it is full, like a cache;
-- leaves Redis listening on `127.0.0.1:6379`, reachable from this server only.
+- leaves Redis listening on `127.0.0.1:6379`, reachable from this server only;
+- gives Redis a shared password and users of its own (`/etc/redis/users.acl`), keeps the administration commands away from websites, and turns on its Unix socket for the panel.
+
+Each website then gets its own access, limited to its own keys, on **Databases** → **Redis**. See [Who can use Redis](./databases#redis-access). A Redis installed by an earlier version of the panel keeps working as it was until you [secure it](./databases#secure-redis).
 
 To look into Redis, go to **Databases** → **Redis**. See [Databases](./databases#redis-key-browser).
 
@@ -323,6 +326,8 @@ When you install Memcached, the panel:
 - limits its memory to suit the server: 64 MB under 1.5 GB of RAM, 128 MB from 1.5 GB, 256 MB from 3 GB, and allows 512 connections under 1.5 GB of RAM, 1024 from there.
 
 When the memory is full, Memcached drops the least recently used items. To see its numbers, go to **Databases** → **Memcached**.
+
+Memcached has no passwords, so every website on the server can read and change what the others keep in it. For several websites, Redis with an access per website is safer. See [Databases](./databases#memcached).
 
 Before you uninstall Memcached, point your websites' sessions and cache elsewhere: an application whose cache driver is Memcached fails without it.
 

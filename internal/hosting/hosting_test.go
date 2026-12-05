@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nefocp/nefo/internal/gitdeploy"
 	"github.com/nefocp/nefo/internal/store"
 	"github.com/nefocp/nefo/internal/usererr"
 )
@@ -111,13 +112,26 @@ func TestVhostGitHook(t *testing.T) {
 	if n := strings.Count(s, "location = /.panel/deploy/7 {"); n != 2 {
 		t.Errorf("webhook location appears %d times, want 2:\n%s", n, s)
 	}
-	mustContain(t, s, "proxy_pass http://127.0.0.1:7809/git/7;", "auth_basic off;", "modsecurity off;", "client_max_body_size 1m;")
+	mustContain(t, s, "proxy_pass http://unix:/run/nefo-git/webhook.sock:/git/7;", "auth_basic off;", "modsecurity off;", "client_max_body_size 1m;")
 	if strings.Index(s, "location = /.panel/deploy/7") > strings.Index(s, "return 301 https") {
 		t.Error("the webhook would be redirected on port 80")
 	}
+	mustNotContain(t, s, "127.0.0.1:7809")
 	d.WAF, d.SSL, d.ForceHTTPS = WAFOff, false, false
 	out, _ = renderVhost(d)
 	mustNotContain(t, string(out), "modsecurity off;")
+}
+
+// The web servers send the webhooks where the panel's listener runs: a
+// Unix socket in a folder of root's, not a TCP port a site's user could
+// take while the panel restarts.
+func TestHookSocketIsTheListeners(t *testing.T) {
+	if hookSocket != gitdeploy.HookSocket {
+		t.Fatalf("templates use %s, the listener runs on %s", hookSocket, gitdeploy.HookSocket)
+	}
+	if !strings.HasPrefix(hookSocket, "/run/") || olsHookAddress != "uds://run/nefo-git/webhook.sock" {
+		t.Fatalf("unexpected socket %s, OpenLiteSpeed address %s", hookSocket, olsHookAddress)
+	}
 }
 
 func TestVhostForceHTTPSAndNewNginx(t *testing.T) {

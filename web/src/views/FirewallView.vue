@@ -62,9 +62,10 @@ function deleteRule(r) {
 function enableFirewall() {
   const f = data.value.firewall
   const web = (f.web_ports || []).join(', ')
-  const msg = web
+  let msg = web
     ? t('firewall.enable_confirm_web', { ssh: f.ssh_port, panel: f.panel_port, web })
     : t('firewall.enable_confirm', { ssh: f.ssh_port, panel: f.panel_port })
+  if (f.tools_port) msg += ' ' + t('firewall.enable_confirm_tools', { port: f.tools_port })
   if (!window.confirm(msg)) return
   call('POST', 'api/security/firewall/enable', {}, t('firewall.enabled'))
 }
@@ -260,18 +261,19 @@ onMounted(async () => {
               </thead>
               <tbody>
                 <tr v-for="r in rules" :key="r.number">
-                  <td><span class="pill mono">{{ r.to }}</span></td>
+                  <td><span class="pill mono">{{ r.to }}</span><span v-if="r.tools" class="tag fw-tools" :title="t('firewall.tools_hint', { port: fw.tools_port, panel: fw.panel_port })">phpMyAdmin · Adminer</span></td>
                   <td><span class="status-pill" :class="actionPill(r.action)" :title="r.action === 'LIMIT' ? t('firewall.limit_hint') : undefined">{{ actionLabel(r.action) }}</span></td>
                   <td class="mono small">{{ /^anywhere/i.test(r.from) ? t('pg.fw_anywhere') + (r.v6 ? ' (IPv6)' : '') : r.from }}</td>
                   <td class="small">{{ r.comment || '—' }}</td>
                   <td class="actions">
-                    <span v-if="r.protected" class="tag" :title="t('firewall.protected_hint', { ip: data.your_ip })"><Icon name="lock" :size="12" />{{ t('firewall.protected') }}</span>
+                    <span v-if="r.protected" class="tag" :title="r.tools ? t('firewall.tools_hint', { port: fw.tools_port, panel: fw.panel_port }) : t('firewall.protected_hint', { ip: data.your_ip })"><Icon name="lock" :size="12" />{{ t('firewall.protected') }}</span>
                     <button v-else class="icon-btn icon-btn-sm danger" :aria-label="t('pg.fw_delete_rule', { rule: r.to })" :title="t('websites.delete')" @click="deleteRule(r)"><Icon name="trash" :size="15" /></button>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <p v-if="fw.tools_port" class="muted small tools-hint">{{ t('firewall.tools_hint', { port: fw.tools_port, panel: fw.panel_port }) }}</p>
         </section>
       </template>
 
@@ -463,6 +465,8 @@ cat ~/.ssh/id_ed25519.pub</pre>
 .kpi-btn[aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .empty-icon.fw-off { background: var(--crit-soft); color: var(--crit); }
 .added-hint { margin: 0; padding: 12px 18px 0; }
+.tools-hint { margin: 0; padding: 10px 18px 14px; }
+.fw-tools { margin-left: 6px; }
 .ssh-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; max-width: 640px; }
 .rule-act { display: flex; width: 100%; }
 .rule-act button { flex: 1; justify-content: center; }

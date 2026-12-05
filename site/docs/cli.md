@@ -19,6 +19,7 @@ This page lists the commands, then shows how to manage the `nefo` service and wh
 | `nefo setup` | Install a web server, PHP versions, a database server and extras |
 | `nefo unlock-files` | Give the locked websites their files back (before you remove the panel) |
 | `nefo decrypt-backup` | Decrypt a backup copy that remote storage encrypted |
+| `nefo sockets` | Print (`show`), write (`install`) or move the panel onto (`switch`) the socket units that hold its ports; see [Security](./security#socket-activation) |
 | `nefo version` | Show the version |
 | `nefo init` | Create the configuration file and the first admin account |
 | `nefo serve` | Run the panel (systemd does this for you) |
@@ -39,6 +40,7 @@ nefo info
 ```
 URL:    https://panel.example.com:28443/k3x9p2qa7m1z/
 URL:    https://203.0.113.10:28443/k3x9p2qa7m1z/
+Tools:  port 28444 (phpMyAdmin and Adminer)
 Config: /etc/nefo/config.json
 Data:   /var/lib/nefo
 ```
@@ -53,6 +55,7 @@ nefo info --host 203.0.113.10
 |---|---|
 | `--host` | The host name or IP address to show in the URL |
 | `--port` | Print only the port number, for scripts |
+| `--tools-port` | Print only the database tools' port, for scripts |
 | `--config` | The configuration file to read |
 
 ## nefo reset-password
@@ -167,7 +170,7 @@ The installer accepts the same options, to set the server up in the same run (se
 Gives every website whose files are locked (**Websites** → (site) → **File lock**, see [Country blocking and file lock](./website-protection#lock-a-website-s-files)) its files back, with exactly the owner, group and permissions each had before the lock, and removes the websites' lock groups. Run it as root, with the panel stopped, before you remove Nefo (see [Uninstall](./uninstall#unlock-the-websites-files)).
 
 ```sh
-systemctl stop nefo
+systemctl stop nefo.socket nefo-tools.socket nefo
 nefo unlock-files
 ```
 
@@ -242,12 +245,14 @@ Runs the panel. The `nefo` service starts it with `nefo serve --config /etc/nefo
 |---|---|
 | `systemctl status nefo` | Show whether the panel is running, and its latest log lines |
 | `systemctl restart nefo` | Restart the panel |
-| `systemctl stop nefo` | Stop the panel |
-| `systemctl start nefo` | Start the panel |
+| `systemctl stop nefo.socket nefo-tools.socket nefo` | Stop the panel |
+| `systemctl start nefo.socket nefo-tools.socket nefo` | Start the panel |
 | `journalctl -u nefo` | Show the panel's log |
 | `journalctl -u nefo -f` | Follow the log as new lines arrive |
 | `journalctl -u nefo -n 100 --no-pager` | Show the last 100 lines |
 | `journalctl -u nefo --since "1 hour ago"` | Show the log of the last hour |
+
+systemd keeps the panel's ports taken while it restarts, with the socket units `nefo.socket` and `nefo-tools.socket` (see [Security](./security#socket-activation)). With `systemctl stop nefo` alone, the next connection to the panel's port starts it again.
 
 Restarting the panel doesn't stop your websites, databases or other services. You can also restart it from **Settings** → **Panel** → **Power** → **Restart the panel**.
 
@@ -261,6 +266,7 @@ Description=Nefo server control panel
 Documentation=https://nefo.io
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -283,6 +289,7 @@ The panel runs as root, because it manages the whole server.
 ```json
 {
   "listen": ":28443",
+  "tools_port": 28444,
   "entrance": "k3x9p2qa7m1z",
   "data_dir": "/var/lib/nefo",
   "tls": {
@@ -294,6 +301,7 @@ The panel runs as root, because it manages the whole server.
 | Field | What it means |
 |---|---|
 | `listen` | The address and port the panel listens on. `:28443` means port 28443 on every address. |
+| `tools_port` | The [database tools' port](./databases#tools-port), on the same addresses as `listen`. The panel chooses one when it is missing. |
 | `entrance` | The secret path. 8 to 32 lowercase letters or digits. Every other path answers `404`. |
 | `data_dir` | The data folder: the panel's database `nefo.db`, certificates and keys. |
 | `tls.enabled` | HTTPS for the panel. Keep it on. |
@@ -305,5 +313,5 @@ The panel runs as root, because it manages the whole server.
 After you edit the file, restart the panel with `systemctl restart nefo`. If the file has an error, the panel doesn't start: `journalctl -u nefo` shows the reason.
 
 ::: warning Changing the port
-If you change the port in `listen`, open the new port first, both in ufw (for example `ufw allow 31234/tcp`) and in your provider's cloud firewall. Otherwise you can't reach the panel after the restart.
+If you change the port in `listen`, open the new port first, both in ufw (for example `ufw allow 31234/tcp`) and in your provider's cloud firewall. Otherwise you can't reach the panel after the restart. At the restart, the panel moves `nefo.socket` to the new port. If another program holds the new port, the panel stays on the old one and says why in `journalctl -u nefo`.
 :::

@@ -298,7 +298,10 @@ Quando você instala o Redis, o painel:
 - instala o `redis-server` e a extensão redis para cada versão do PHP instalada;
 - limita a memória do Redis de acordo com o servidor: 64 MB abaixo de 1,5 GB de RAM, 128 MB a partir de 1,5 GB, 256 MB a partir de 3 GB;
 - define a política `allkeys-lru`, para que o Redis descarte as chaves usadas há mais tempo quando estiver cheio, como um cache;
-- deixa o Redis escutando em `127.0.0.1:6379`, acessível só a partir deste servidor.
+- deixa o Redis escutando em `127.0.0.1:6379`, acessível só a partir deste servidor;
+- dá ao Redis uma senha compartilhada e usuários próprios (`/etc/redis/users.acl`), deixa os comandos de administração fora do alcance dos sites e ativa o socket Unix dele para o painel.
+
+Depois, cada site recebe o próprio acesso, limitado às próprias chaves, em **Bancos de dados** → **Redis**. Veja [Quem pode usar o Redis](./databases#redis-access). Um Redis instalado por uma versão anterior do painel continua funcionando como estava até você [protegê-lo](./databases#secure-redis).
 
 Para examinar o Redis, vá até **Bancos de dados** → **Redis**. Veja [Bancos de dados](./databases#redis-key-browser).
 
@@ -323,6 +326,8 @@ Quando você instala o Memcached, o painel:
 - limita a memória dele de acordo com o servidor: 64 MB abaixo de 1,5 GB de RAM, 128 MB a partir de 1,5 GB, 256 MB a partir de 3 GB, e permite 512 conexões abaixo de 1,5 GB de RAM e 1024 a partir daí.
 
 Quando a memória está cheia, o Memcached descarta os itens usados há mais tempo. Para ver os números dele, vá até **Bancos de dados** → **Memcached**.
+
+O Memcached não tem senhas, então cada site do servidor pode ler e alterar o que os outros guardam nele. Para vários sites, o Redis com um acesso por site é mais seguro. Veja [Bancos de dados](./databases#memcached).
 
 Antes de desinstalar o Memcached, aponte as sessões e o cache dos seus sites para outro lugar: uma aplicação cujo driver de cache é o Memcached falha sem ele.
 

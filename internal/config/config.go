@@ -32,6 +32,12 @@ type TLS struct {
 type Config struct {
 	// Listen is the address the panel listens on, such as ":28443".
 	Listen string `json:"listen"`
+	// ToolsPort is the port of the database tools (phpMyAdmin and Adminer),
+	// on the same addresses as Listen. They run on an address of their own
+	// (another origin), so a script in one of their pages never runs as
+	// the panel. 0 until the panel chooses one (ChooseToolsPort), at "nefo
+	// init" or at the first start of a version that has it.
+	ToolsPort int `json:"tools_port,omitempty"`
 	// Entrance is a secret first path segment. Every URL outside
 	// /<entrance>/ answers 404, so scanners cannot even find the login page.
 	Entrance string `json:"entrance"`
@@ -70,6 +76,9 @@ func (c *Config) Validate() error {
 	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
 		return fmt.Errorf("listen %q: %w", c.Listen, err)
 	}
+	if c.ToolsPort != 0 && (c.ToolsPort < 1 || c.ToolsPort > 65535 || c.ToolsPort == c.Port()) {
+		return fmt.Errorf("tools_port %d: a port from 1 to 65535 other than the panel's", c.ToolsPort)
+	}
 	if !entranceRe.MatchString(c.Entrance) {
 		return errors.New("entrance must be 3-32 lowercase letters or digits")
 	}
@@ -94,6 +103,32 @@ func (c *Config) Port() int {
 	return n
 }
 
+// ToolsListen returns the address of the database tools: the host of
+// Listen with ToolsPort, or "" while there is no tools port.
+func (c *Config) ToolsListen() string {
+	host, _, err := net.SplitHostPort(c.Listen)
+	if err != nil || c.ToolsPort == 0 {
+		return ""
+	}
+	return net.JoinHostPort(host, strconv.Itoa(c.ToolsPort))
+}
+
+// ChooseToolsPort returns a port for the database tools: the panel's port
+// + 1 when free(port) says it is free, else a random free one in the
+// range RandomPort picks from, or 0 when none is found.
+func (c *Config) ChooseToolsPort(free func(port int) bool) int {
+	panel := c.Port()
+	if p := panel + 1; p > 1 && p <= 65535 && free(p) {
+		return p
+	}
+	for range 200 {
+		if p := RandomPort(); p != panel && free(p) {
+			return p
+		}
+	}
+	return 0
+}
+
 // Load reads and validates the configuration file at path.
 func Load(path string) (*Config, error) {
 	b, err := os.ReadFile(path)
@@ -106,6 +141,12 @@ func Load(path string) (*Config, error) {
 	}
 	if c.DataDir != "" && !filepath.IsAbs(c.DataDir) {
 		c.DataDir = filepath.Join(filepath.Dir(path), c.DataDir)
+	}
+	// A tools port that cannot be (out of range, or the panel's own after
+	// the administrator changed "listen") must not keep the panel from
+	// starting: the panel chooses another one at its start.
+	if c.ToolsPort < 0 || c.ToolsPort > 65535 || c.ToolsPort == c.Port() {
+		c.ToolsPort = 0
 	}
 	if err := c.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)

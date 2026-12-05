@@ -121,7 +121,7 @@
     "metaDesc": "Website, SSL, cơ sở dữ liệu, {apps} ứng dụng cài một cú bấm, sao lưu và kiểm tra bảo mật cho máy chủ Linux. Mã nguồn mở (AGPLv3), chỉ khoảng {ram} RAM, không gửi dữ liệu đi đâu.",
     "ogAlt": "Nefo, panel quản lý máy chủ Linux miễn phí, mã nguồn mở, cùng trang tổng quan",
     "releaseBar": {
-      "text": "Đã có Nefo {version}: lấy đúng địa chỉ thật của khách sau Cloudflare, cùng nhiều bản sửa bảo mật.",
+      "text": "Đã có Nefo {version}: phpMyAdmin và Adminer có cổng riêng, mỗi website một quyền truy cập Redis, cùng các bản sửa bảo mật.",
       "short": "Đã có Nefo {version}.",
       "link": "Xem thay đổi"
     },
@@ -175,8 +175,8 @@
         },
         "security": {
           "label": "Kiểm tra bảo mật",
-          "caption": "<b>22 mục kiểm tra máy chủ</b>, mục nào cũng ghi rõ phát hiện gì và có liên kết tới chỗ sửa.",
-          "alt": "Trang Kiểm tra bảo mật: 22 mục kiểm tra máy chủ, mỗi mục kèm kết quả và liên kết tới chỗ sửa"
+          "caption": "<b>24 mục kiểm tra máy chủ</b>, mục nào cũng ghi rõ phát hiện gì và có liên kết tới chỗ sửa.",
+          "alt": "Trang Kiểm tra bảo mật: 24 mục kiểm tra máy chủ, mỗi mục kèm kết quả và liên kết tới chỗ sửa"
         },
         "software": {
           "label": "Phần mềm",
@@ -235,7 +235,7 @@
         "sec": {
           "kicker": "Bảo mật",
           "h3": "Kiểm tra bảo mật cho cả máy chủ",
-          "p": "22 mục kiểm tra nhanh, chạy khi bạn bấm hoặc mỗi ngày một lần, mục nào cũng ghi rõ phát hiện gì và chỉ chỗ sửa. Giữa hai lần kiểm tra không có gì chạy nền.",
+          "p": "24 mục kiểm tra nhanh, chạy khi bạn bấm hoặc mỗi ngày một lần, mục nào cũng ghi rõ phát hiện gì và chỉ chỗ sửa. Giữa hai lần kiểm tra không có gì chạy nền.",
           "ticks": [
             "SSH, tường lửa, bản cập nhật đang chờ, cơ sở dữ liệu hay Redis mở ra internet, cổng Docker đi vòng qua ufw",
             "File truy cập được qua HTTP, chứng chỉ SSL, cấu hình PHP",

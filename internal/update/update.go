@@ -47,7 +47,12 @@ type Updater struct {
 	// AllowDowngrade lets Apply install a release that is not newer than
 	// the running version ("nefo update --downgrade").
 	AllowDowngrade bool
-	current        string // the running version: version.Version, replaced in tests
+	// Restart restarts the panel once the new binary is in place; nil runs
+	// "systemctl --no-block restart nefo.service". The panel sets it while
+	// it does not serve on its socket units yet, so that the restart keeps
+	// its ports (listeners.Switch).
+	Restart func(context.Context) error
+	current string // the running version: version.Version, replaced in tests
 }
 
 // New returns an Updater. base must be https (http is allowed for localhost,
@@ -189,6 +194,11 @@ func (u *Updater) Apply(ctx context.Context, lg Logger) (string, error) {
 		return "", err
 	}
 	lg.Logf("Installed. The panel restarts now; reload the page in a few seconds.")
+	if u.Restart != nil {
+		if err := u.Restart(ctx); err == nil {
+			return latest, nil
+		}
+	}
 	_, err = u.run.Output(ctx, "systemctl", "--no-block", "restart", "nefo.service")
 	return latest, err
 }

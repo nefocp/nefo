@@ -5,7 +5,7 @@ description: Nefo 的安全检查会找出让服务器暴露在外的设置（SS
 
 # 安全检查
 
-安全检查是 v0.24.0 新增的功能，会对服务器做 22 项快速检查：接受密码登录的 SSH、关闭的防火墙、待安装的安全更新、对互联网开放的数据库或 Redis、绕过 ufw 的 Docker 端口、任何人都能下载的网站文件、即将过期的证书，以及 PHP 设置。每项发现都有严重程度，还有一个按钮通往修复它的页面。
+安全检查是 v0.24.0 新增的功能，会对服务器做 24 项快速检查：接受密码登录的 SSH、关闭的防火墙、待安装的安全更新、对互联网开放的数据库或 Redis、绕过 ufw 的 Docker 端口、任何人都能下载的网站文件、即将过期的证书，以及 PHP 设置。每项发现都有严重程度，还有一个按钮通往修复它的页面。
 
 它在你启动时运行，默认也每天运行一次。它不会向服务器之外发送任何东西。在左侧菜单的 **安全** 分组中打开 **安全检查**。
 
@@ -39,8 +39,10 @@ description: Nefo 的安全检查会找出让服务器暴露在外的设置（SS
 | root 以外的账户的用户 ID 为 0 | 严重 | **终端** |
 | 某个账户的密码为空 | 严重 | **终端**（`passwd -l <account>`） |
 | MariaDB、MySQL、PostgreSQL、Redis、Valkey、Memcached 或 MongoDB 监听 127.0.0.1 以外的地址 | 防火墙允许所有人访问该端口时为严重，否则为提示 | **数据库** |
-| Redis 没有密码 | 在防火墙放行的公网地址上为严重，在其他公网地址上为警告，只监听本机时为提示 | **数据库** → Redis |
+| Redis 没有密码 | 在防火墙放行的公网地址上为严重，在其他公网地址上、或本服务器上有两个或更多网站运行代码时为警告，其他情况为提示 | **数据库** → Redis |
+| Memcached 在运行，且有两个或更多网站运行代码 | 警告 | **数据库** → Memcached |
 | 某个 Docker 容器在所有地址上发布端口 | 警告 | **Docker** |
+| 某个数据库的存储程序或视图以其他账户运行，例如 `root@localhost`（[详情](#db-definers)） | 警告 | **数据库** |
 | 某个网站没有 HTTPS | 警告 | **网站** → 你的网站 → **SSL / HTTPS** |
 | 某个网站有证书，但不重定向到 HTTPS | 提示 | **网站** → 你的网站 → **SSL / HTTPS** |
 | 某个证书已过期 | 严重 | **网站** → 你的网站 → **SSL / HTTPS** |
@@ -55,12 +57,48 @@ description: Nefo 的安全检查会找出让服务器暴露在外的设置（SS
 一些细节：
 
 - **网络上的数据库**：检查会读取每个程序监听哪些地址。对于公网地址，它会查看防火墙：没有防火墙，或有规则允许所有人访问该端口，则为严重。防火墙只对部分地址开放的端口（例如数据库的 **远程访问**），或完全不开放的端口，为提示。私有网络的地址（10.x、172.16–31.x、192.168.x）为提示。
+- **网站共用的缓存**：每个网站的代码以它自己的 Linux 用户运行，但没有密码的 Redis（以及任何情况下的 Memcached）让任何网站都能读取和修改其他网站存放在那里的内容（WordPress 选项、会话）。PHP 网站和应用网站会被计入；静态网站、重定向和指向其他服务器的代理不计入。修复方法是使用 Redis，并为每个网站创建访问权限：见 [谁可以使用 Redis](./databases#redis-access)。
 - **Docker** 会把自己的防火墙规则写在 ufw 的规则之前，所以 ufw 拦不住容器发布的端口。如果只有这台服务器上的网站使用该端口，请把端口发布在 `127.0.0.1` 上（例如 `127.0.0.1:8080:80`）。
 - **网站对外提供的文件**：检查会列出每个网站 `public` 文件夹的顶层，并向 Web 服务器请求那些永远不该公开的文件：`.env` 文件，`.git`、`.svn` 和 `.hg` 文件夹，`.htpasswd`，数据库转储（`.sql`、`.sql.gz`、`.dump`、`.sqlite`……），`wp-config.php` 的副本，备份副本（`.bak`、`.old`、`.orig`、`.save`、`.swp`，以及以 `~` 结尾的文件名），`phpinfo.php` 和 `info.php`，以及名称看起来像网站副本的压缩包（名称中含有“backup”“www”“site”“wordpress”或域名）。出现发现意味着 Web 服务器返回了该文件。Nefo 的 Nginx 配置会隐藏点文件，所以在 Nginx 上，`.env` 文件会被找到，但不会报告。已暂停、重定向到别处、要求密码或是代理后面的应用的网站不会被请求。
 - **所有人可写的文件**：检查会遍历网站文件夹（`/var/www/<domain>`），不跟随符号链接。设置了粘滞位的文件夹（例如共享的 `tmp`）没有问题。文件请用 644，文件夹用 755。
 - **PHP**：检查会读取每个 PHP 版本的 `php.ini` 和 `conf.d` 文件，以及 PHP-FPM 池，看是否有为某个网站开启的 `display_errors`。
 - **WordPress** 的更新信息来自 **WordPress** 页面（或网站的 **WordPress** 标签页）上次的检查。安全检查本身从不运行 wp-cli。更新网站之后，下一次检查会告诉你还剩下什么。
 - **不通过 HTTPS 访问的面板**：Nefo 安装时会开启 HTTPS。如果它被关闭了，在 `/etc/nefo/config.json` 的 `"tls"` 部分设置 `"enabled": true`，然后运行 `systemctl restart nefo`。只监听 127.0.0.1 的面板不会被报告。
+
+## 以其他账户运行的存储程序 {#db-definers}
+
+MariaDB 和 MySQL 以定义者（definer，即 `DEFINER` 子句中的账户）的权限运行存储过程、函数、触发器、事件或视图。声明为 `SQL SECURITY INVOKER` 的过程、函数或视图以调用者的身份运行，不会被报告。用 Nefo 0.24.1 或更早版本导入的数据保留了转储文件中的定义者，通常是 `root@localhost`：网站的数据库用户可以调用这样的对象，并借助它读取或修改服务器上的所有其他数据库。从 0.25.0 起，导入会让这些对象以该数据库的导入账户 `nefo-import-<database>` 运行，这个账户只能使用它自己的数据库。
+
+检查会按数据库列出定义者既不是该数据库的用户、也不是其导入账户的对象。点击该发现的按钮，在 **数据库** 页面打开列表，然后点击 **修改 N 个对象**。Nefo 会：
+
+1. 把原始语句保存到 `/var/backups/panel/db-server/definers-<date>.sql`，只有 root 能读取；
+2. 让每个对象以 `nefo-import-<database>@localhost` 运行，这是一个已锁定、只能使用该数据库的账户，其余部分保持不变：主体、SQL 模式、字符集，以及事件的计划和状态。在 MySQL 上，过程、函数或触发器会先删除再重新创建；如果服务器拒绝新的对象，会重新创建原来的对象；
+3. 再次运行安全检查。
+
+之后，使用其他数据库的对象将无法运行，就像重新导入它的转储文件之后一样。请改为在它自己的数据库中提供它需要的内容。
+
+有两种情况 Nefo 留给你处理，列表中标为 **手动处理**：
+
+- **共用同一个表、时机和事件的触发器**，例如同一个表的两个 `AFTER INSERT` 触发器：重新创建其中一个会改变它们的运行顺序。
+- **在二进制日志开启时（MySQL 默认开启），没有声明 `DETERMINISTIC`、`NO SQL` 或 `READS SQL DATA` 的函数**：服务器会拒绝重新创建它。
+
+要自己修改，请以 root 身份打开终端，在该数据库上启动客户端：`mariadb shop`，使用 MySQL 时为 `mysql shop`。用 `SHOW CREATE TRIGGER t_first;`（或 `SHOW CREATE FUNCTION lucky;`）查看每条语句，然后删除这些对象，再按原来的顺序重新创建，以该数据库的用户作为定义者：
+
+```sql
+DROP TRIGGER t_second;
+DROP TRIGGER t_first;
+CREATE DEFINER=`shop`@`localhost` TRIGGER t_first AFTER INSERT ON items FOR EACH ROW INSERT INTO log (msg) VALUES ('first');
+CREATE DEFINER=`shop`@`localhost` TRIGGER t_second AFTER INSERT ON items FOR EACH ROW FOLLOWS t_first INSERT INTO log (msg) VALUES ('second');
+```
+
+对于这样的函数，如果它确实如此，请加上 `DETERMINISTIC` 或 `READS SQL DATA`。否则只在重新创建它的期间临时允许：
+
+```sql
+SET GLOBAL log_bin_trust_function_creators = 1;
+DROP FUNCTION lucky;
+CREATE DEFINER=`shop`@`localhost` FUNCTION lucky() RETURNS INT NOT DETERMINISTIC CONTAINS SQL RETURN FLOOR(RAND() * 100);
+SET GLOBAL log_bin_trust_function_creators = 0;
+```
 
 ## 检查需要多长时间？ {#limits}
 

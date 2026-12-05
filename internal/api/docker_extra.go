@@ -61,8 +61,12 @@ func (s *Server) handleListCompose(w http.ResponseWriter, r *http.Request, a *au
 		s.opError(w, r, err)
 		return
 	}
+	// The plugin's version, and whether it comes from Docker's repository
+	// the panel set up for it (Debian 12, docker/composerepo.go).
+	version := s.docker.ComposeVersion(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{
-		"installed": true, "compose_installed": s.docker.ComposeInstalled(r.Context()), "projects": projects,
+		"installed": true, "compose_installed": version != "", "projects": projects,
+		"compose_version": version, "compose_repo": version != "" && docker.ComposeFromDockerRepo(),
 		"max_size": docker.MaxComposeSize,
 	})
 }

@@ -18,7 +18,7 @@ To report a vulnerability, see the [security policy](../security-policy).
 
 ## Security check
 
-**Security check**, in the **Security** group of the left menu, runs 22 quick checks of the server, such as SSH password sign-in, the firewall, waiting security updates, databases open to the internet, Docker ports, files a website serves by mistake and certificates. Each finding links to the page that fixes it. It runs on demand and once a day. See [Security check](./security-check).
+**Security check**, in the **Security** group of the left menu, runs 24 quick checks of the server, such as SSH password sign-in, the firewall, waiting security updates, databases open to the internet, Docker ports, files a website serves by mistake and certificates. Each finding links to the page that fixes it. It runs on demand and once a day. See [Security check](./security-check).
 
 ## The panel's own protection
 
@@ -35,6 +35,12 @@ nefo info
 It prints the URL with the server's first IP address, and also with the panel's domain once it has one (see below). If the server sits behind a separate public address, run `nefo info --host 203.0.113.10` to print the URL with it.
 
 The port and the path are stored as `listen` and `entrance` in `/etc/nefo/config.json`. The panel has no setting to change them. To change the path by hand, set `entrance` to 8 to 32 lowercase letters and digits, then run `systemctl restart nefo`.
+
+### The panel's ports stay taken {#socket-activation}
+
+systemd holds the panel's port and the [database tools' port](./databases#tools-port) with two socket units, `nefo.socket` and `nefo-tools.socket`, and hands them to the panel each time it starts. While the panel restarts (an update, **Restart the panel**, `systemctl restart nefo`), the ports stay taken, so no other program on the server, such as a website's code, can listen on them and show a sign-in page of its own.
+
+The panel writes both units from `/etc/nefo/config.json` at each start. A panel updated from 0.25.0 or older writes them at its first start and moves onto them a few seconds later by itself, without freeing its port. To stop the panel, stop the three units: `systemctl stop nefo.socket nefo-tools.socket nefo`. With `systemctl stop nefo` alone, the next connection to the port starts the panel again. To turn the units off for good, run `systemctl disable --now nefo.socket nefo-tools.socket`: the panel then listens on its ports itself, as before, and they are free for a moment each time it restarts. To turn them on again, run `systemctl enable nefo.socket nefo-tools.socket` and then `nefo sockets switch`, which moves the panel onto them without freeing its ports.
 
 ### HTTPS from the first start
 
@@ -146,7 +152,7 @@ apt install ufw
 ### Turn on the firewall
 
 1. Select **Turn on the firewall** and confirm.
-2. The panel first allows the SSH port (comment `SSH`) and the panel's port (comment `Nefo`). When a web server is installed, it also allows ports 80 and 443 for websites (comment `Websites`), and 443/UDP when OpenLiteSpeed answers HTTP/3. Then it turns ufw on. It adds these rules even if you added a rule for one of these ports while the firewall was off, for example one limited to your address, so turning the firewall on never locks you out. To keep only your rule, delete the one for everyone afterwards (see the end of [What the firewall refuses](#what-the-firewall-refuses)).
+2. The panel first allows the SSH port (comment `SSH`) and the panel's port (comment `Nefo`). When a web server is installed, it also allows ports 80 and 443 for websites (comment `Websites`), and 443/UDP when OpenLiteSpeed answers HTTP/3. The [database tools' port](./databases#tools-port) gets the panel port's rules (comment `Nefo DB tools`). Then it turns ufw on. It adds these rules even if you added a rule for one of these ports while the firewall was off, for example one limited to your address, so turning the firewall on never locks you out. To keep only your rule, delete the one for everyone afterwards (see the end of [What the firewall refuses](#what-the-firewall-refuses)).
 
 You can [add rules](#add-a-rule) before you turn the firewall on, for example for a port that another program on the server needs. While the firewall is off, the page shows them below **Turn on the firewall** as ufw commands, such as `ufw allow 8080/tcp`, in the **Rule (ufw command)** column, with each IPv4 and IPv6 pair shown once. They take effect when you turn the firewall on. ufw numbers its rules only while it is on, so to delete one of them, turn the firewall on first.
 
@@ -184,6 +190,7 @@ These guards stop you from locking yourself out:
 
 - A rule that allows the SSH port or the panel's port shows **protected** when it is your last way in from the address you use now (shown above the list). It can't be deleted here. When another rule also lets your address in, the rule can be deleted.
 - A **Deny** rule for the SSH port or the panel's port with an empty **From** is refused. A **Deny** rule for one address or network is allowed.
+- The rules for the database tools' port marked `Nefo DB tools` follow the panel port's rules: when you add or delete a rule for the panel's port, the panel does the same for the database tools' port. They show **phpMyAdmin · Adminer** and **protected**, and can't be deleted on their own.
 
 To let only your own address reach the panel: add an **Allow** rule for the panel's port with your address in **From**, then delete the rule that allows the port from anywhere (and its IPv6 copy). If your address changes later, use your provider's web console to run `ufw allow <port>/tcp`.
 
@@ -205,7 +212,7 @@ Nefo sets up two jails in `/etc/fail2ban/jail.d/panel.conf`:
 | `sshd` | SSH sign-ins, SFTP included | 5 failures within 10 minutes | 1 hour |
 | `panel` | sign-ins to the panel that fail, or that the sign-in limit refuses | 10 within 10 minutes | 1 hour |
 
-A blocked address can't reach the port that the jail protects. The panel's own sign-in limit (5 failures in 15 minutes) acts first. An address that keeps trying while it is locked out is then blocked by the `panel` jail in the firewall.
+A blocked address can't reach the port that the jail protects. The panel's own sign-in limit (5 failures in 15 minutes) acts first. An address that keeps trying while it is locked out is then blocked by the `panel` jail in the firewall, on the panel's port and the database tools' port.
 
 The panel rewrites this file, and its filter in `/etc/fail2ban/filter.d/panel.conf`, so don't edit them by hand. When you change the SSH port, the `sshd` jail follows it.
 

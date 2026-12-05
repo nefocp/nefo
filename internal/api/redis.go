@@ -1,17 +1,30 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
+	"github.com/nefocp/nefo/internal/jobs"
 	"github.com/nefocp/nefo/internal/redisui"
 	"github.com/nefocp/nefo/internal/usererr"
 )
 
-// redisClient talks to the local Redis server. It holds no connection, only
-// where Redis is; tests may replace it.
-var redisClient = redisui.New()
+// redisClient, when set (tests), replaces the client of the key browser.
+var redisClient *redisui.Client
+
+// redisUI returns the key browser's client. It holds no connection, only
+// where Redis is and who the panel signs in as: the panel's own account
+// over the Unix socket when the panel manages Redis's users
+// (software/redissecure.go), requirepass otherwise.
+func (s *Server) redisUI() *redisui.Client {
+	if redisClient != nil {
+		return redisClient
+	}
+	return s.software.RedisClient()
+}
 
 // redisDB reads the database number from the "db" query parameter (0 when
 // absent).
@@ -29,7 +42,7 @@ func redisDB(r *http.Request) (int, error) {
 
 // handleRedisInfo returns Redis's version, memory use and keys per database.
 func (s *Server) handleRedisInfo(w http.ResponseWriter, r *http.Request, a *authed) {
-	info, err := redisClient.Info(r.Context())
+	info, err := s.redisUI().Info(r.Context())
 	if err != nil {
 		s.opError(w, r, err)
 		return
@@ -45,7 +58,7 @@ func (s *Server) handleRedisScan(w http.ResponseWriter, r *http.Request, a *auth
 		return
 	}
 	q := r.URL.Query()
-	res, err := redisClient.Scan(r.Context(), db, q.Get("pattern"), q.Get("cursor"))
+	res, err := s.redisUI().Scan(r.Context(), db, q.Get("pattern"), q.Get("cursor"))
 	if err != nil {
 		s.opError(w, r, err)
 		return
@@ -66,7 +79,7 @@ func (s *Server) handleRedisKey(w http.ResponseWriter, r *http.Request, a *authe
 		s.opError(w, r, err)
 		return
 	}
-	k, err := redisClient.Get(r.Context(), db, key)
+	k, err := s.redisUI().Get(r.Context(), db, key)
 	if err != nil {
 		s.opError(w, r, err)
 		return
@@ -88,7 +101,7 @@ func (s *Server) handleRedisDeleteKey(w http.ResponseWriter, r *http.Request, a 
 		s.opError(w, r, err)
 		return
 	}
-	if err := redisClient.Delete(r.Context(), req.DB, key); err != nil {
+	if err := s.redisUI().Delete(r.Context(), req.DB, key); err != nil {
 		s.opError(w, r, err)
 		return
 	}
@@ -106,10 +119,125 @@ func (s *Server) handleRedisFlush(w http.ResponseWriter, r *http.Request, a *aut
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if err := redisClient.Flush(r.Context(), req.DB, req.Confirm); err != nil {
+	if err := s.redisUI().Flush(r.Context(), req.DB, req.Confirm); err != nil {
 		s.opError(w, r, err)
 		return
 	}
 	s.audit(r.Context(), a.user.Username, "redis_flushed", clientIP(r), fmt.Sprintf("db%d", req.DB))
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// ---- who may use Redis (software/redissecure.go) ----
+
+// handleRedisAccess answers GET /api/redis/access: whether Redis asks for a
+// password, whether the panel manages its users, and the websites' own
+// accounts (without their passwords).
+func (s *Server) handleRedisAccess(w http.ResponseWriter, r *http.Request, a *authed) {
+	st, err := s.software.RedisStatus(r.Context())
+	if err != nil {
+		s.opError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+// handleRedisSecure starts securing Redis (POST /api/redis/secure): its
+// users, the shared password and the Unix socket, with a restart.
+func (s *Server) handleRedisSecure(w http.ResponseWriter, r *http.Request, a *authed) {
+	user, ip := a.user.Username, clientIP(r)
+	st, err := s.software.RedisStatus(r.Context())
+	if err != nil {
+		s.opError(w, r, err)
+		return
+	}
+	if !st.Installed {
+		s.opError(w, r, usererr.New("redis_not_installed"))
+		return
+	}
+	if st.Blocked != "" {
+		s.opError(w, r, usererr.New(st.Blocked, st.BlockedDetail))
+		return
+	}
+	job, err := s.jobs.Start("redis_secure", "Redis", 5*time.Minute, func(ctx context.Context, j *jobs.Job) error {
+		if err := s.software.SecureRedis(ctx, j); err != nil {
+			return err
+		}
+		s.audit(ctx, user, "redis_secured", ip, "")
+		return nil
+	})
+	if err != nil {
+		s.opError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, job.Snapshot())
+}
+
+// handleRedisPassword answers GET /api/redis/password: the shared password
+// (the default user's), "" when the panel only knows its hash.
+func (s *Server) handleRedisPassword(w http.ResponseWriter, r *http.Request, a *authed) {
+	pw, err := s.software.RedisSharedPassword(r.Context())
+	if err != nil {
+		s.opError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"password": pw})
+}
+
+// handleRedisAccessGet answers GET /api/redis/access/{id}: one website's
+// account with its password, for the settings to paste.
+func (s *Server) handleRedisAccessGet(w http.ResponseWriter, r *http.Request, a *authed) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	acc, err := s.software.RedisAccessByID(r.Context(), id)
+	if err != nil {
+		s.opError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, acc)
+}
+
+// handleRedisAccessCreate gives a website its own account: {"site_id": 3}.
+// The answer has the password.
+func (s *Server) handleRedisAccessCreate(w http.ResponseWriter, r *http.Request, a *authed) {
+	var req struct {
+		SiteID int64 `json:"site_id"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	acc, err := s.software.CreateRedisAccess(r.Context(), req.SiteID)
+	if err != nil {
+		s.opError(w, r, err)
+		return
+	}
+	s.audit(r.Context(), a.user.Username, "redis_access_created", clientIP(r), fmt.Sprintf("%s (db%d)", acc.Domain, acc.DB))
+	writeJSON(w, http.StatusCreated, acc)
+}
+
+// handleRedisAccessDelete removes a website's account and empties its
+// database.
+func (s *Server) handleRedisAccessDelete(w http.ResponseWriter, r *http.Request, a *authed) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	acc, err := s.software.RemoveRedisAccess(r.Context(), id)
+	if err != nil {
+		s.opError(w, r, err)
+		return
+	}
+	s.audit(r.Context(), a.user.Username, "redis_access_removed", clientIP(r), fmt.Sprintf("%s (db%d)", acc.Domain, acc.DB))
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// syncRedisUsers drops the account of a deleted website from Redis's users
+// file, and brings that file up to date at start (a new Redis version).
+func (s *Server) syncRedisUsers(ctx context.Context) {
+	if err := s.software.SyncRedisUsers(ctx); err != nil {
+		s.log.Warn("Redis users", "err", err)
+	}
 }

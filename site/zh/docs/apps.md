@@ -107,6 +107,7 @@ PHP 应用会得到：
 - 应用的文件，下载后会对照目录中的校验和进行检查；
 - 应用的重写规则，以及应用需要时更高的 PHP 限制；
 - 对于 Moodle（每分钟）和 WooCommerce（每五分钟），一个以网站用户身份运行的定时任务。
+- 对于 Moodle 和 Drupal，在它们的配置文件（`config.php`、`public/sites/default/settings.php`）中加入几行代码，收回其他用户对这两个应用设为所有人可写的文件的权限：Moodle 编译后的容器，以及 Drupal 编译后模板所在的文件夹。用 Nefo 0.25 或更早版本安装的网站，会在更新后面板启动时加上这几行。
 
 如果安装失败，Nefo 会再次清空网站，并删除新建的数据库。WordPress 网站也会出现在 [WordPress 工具箱](./wordpress) 中。
 

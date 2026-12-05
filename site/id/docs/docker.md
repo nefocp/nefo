@@ -15,6 +15,10 @@ Buka **Perangkat lunak** → **Docker** dan pilih **Instal**. Panel menginstal `
 
 Jika plugin Compose hilang di kemudian hari, panel menginstalnya saat pertama kali Anda menjalankan proyek Compose.
 
+Debian 12 tidak punya Compose v2 sendiri. Di sana panel mengambil plugin Compose, dan hanya paket itu, dari repositori Docker (`download.docker.com`). Panel mencocokkan kunci tanda tangan repositori dengan kunci yang ada di dalam Nefo, dan menyematkan apt agar Docker sendiri (`docker.io`) tetap berasal dari Debian, dengan pembaruan keamanan dari Debian. Plugin diperbarui bersama paket Anda yang lain. Menghapus Docker juga menghapus repositori itu. Tab **Compose** menampilkan versi plugin dan asalnya.
+
+Di Debian 13, perintah `docker` ada di paketnya sendiri, `docker-cli`, dan Compose v2 adalah paket `docker-compose` milik Debian. Panel memasang keduanya bersama Docker, dari Debian.
+
 Untuk mencopot Docker, lihat [Perangkat lunak](./software#when-an-uninstall-is-refused). Pencopotan ditolak selama masih ada kontainer, proyek Compose, atau aplikasi Docker.
 
 ## Mengapa port tetap di 127.0.0.1 {#why-ports-stay-on-127-0-0-1}
@@ -154,7 +158,7 @@ Situs web bisa meneruskan pengunjungnya ke port kontainer di `127.0.0.1`. Server
 6. Biarkan **Perintah mulai (opsional)** kosong: Docker yang menjalankan aplikasinya.
 7. Pilih **Buat situs web**.
 
-Port harus antara 1024 dan 65535, dan bukan port panel, 3306 (MariaDB), 6379 (Redis), atau 7809 (pendengar webhook Git). Dua situs web aplikasi tidak bisa memakai port yang sama.
+Port harus antara 1024 dan 65535, dan bukan port panel, 3306 (MariaDB), 6379 (Redis), atau 7809 (tempat Nefo 0.25 dan sebelumnya menerima webhook Git). Dua situs web aplikasi tidak bisa memakai port yang sama.
 
 Lalu dapatkan sertifikat untuk situs itu, lihat [Sertifikat SSL](./ssl). Lihat [Situs web](./websites) untuk pengaturan lain situs tersebut.
 

@@ -15,6 +15,10 @@ Go to **Software** → **Docker** and select **Install**. The panel installs `do
 
 If the Compose plugin is missing later, the panel installs it the first time you start a Compose project.
 
+Debian 12 has no Compose v2 of its own. There the panel takes the Compose plugin, and only that package, from Docker's repository (`download.docker.com`). It checks the repository's signing key against the one built into Nefo, and pins apt so that Docker itself (`docker.io`) still comes from Debian, with Debian's security updates. The plugin gets its updates with your other packages. Removing Docker removes the repository too. The **Compose** tab shows the plugin's version and where it comes from.
+
+On Debian 13 the `docker` command comes in a package of its own, `docker-cli`, and Compose v2 is Debian's `docker-compose` package. The panel installs both with Docker, from Debian.
+
 To uninstall Docker, see [Software](./software#when-an-uninstall-is-refused). It is refused while containers, Compose projects or Docker apps exist.
 
 ## Why ports stay on 127.0.0.1
@@ -154,7 +158,7 @@ A website can forward its visitors to a container's port on `127.0.0.1`. The web
 6. Leave **Start command (optional)** empty: Docker runs the app.
 7. Select **Create website**.
 
-The port must be between 1024 and 65535, and not the panel's port, 3306 (MariaDB), 6379 (Redis) or 7809 (the Git webhook listener). Two app websites can't use the same port.
+The port must be between 1024 and 65535, and not the panel's port, 3306 (MariaDB), 6379 (Redis) or 7809 (where Nefo 0.25 and older received Git webhooks). Two app websites can't use the same port.
 
 Then get a certificate for the site, see [SSL certificates](./ssl). See [Websites](./websites) for the site's other settings.
 

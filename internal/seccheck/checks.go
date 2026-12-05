@@ -35,6 +35,7 @@ var checks = []check{
 	{"accounts_empty_password", checkEmptyPasswords},
 	{"public_services", checkPublicServices},
 	{"redis_password", checkRedisPassword},
+	{"memcached_shared", checkMemcachedShared}, // cache.go
 	{"docker_ports", checkDockerPorts},
 	{"site_https", checkSiteHTTPS},
 	{"site_certs", checkSiteCerts},
@@ -332,7 +333,7 @@ func checkRedisPassword(c *runner) ([]Finding, bool) {
 	if err != nil && len(listening) == 0 {
 		return nil, false // no Redis
 	}
-	if redisPassword(string(b)) {
+	if redisPassword(string(b), readACLFile) {
 		return nil, true
 	}
 	where, sev := "local", Info
@@ -346,13 +347,23 @@ func checkRedisPassword(c *runner) ([]Finding, bool) {
 			break
 		}
 	}
-	return []Finding{finding("redis_no_password", "redis_no_password", sev, page("databases", "tab", "redis"), "where", where)}, true
+	f := finding("redis_no_password", "redis_no_password", sev, page("databases", "tab", "redis"), "where", where)
+	// Only this server reaches it, but every website on it does (cache.go).
+	if n := codeSites(c.f.Sites); where == "local" && n > 1 {
+		f.Severity = Warning
+		f.Extra = map[string]string{"sites": itoa(n)}
+	}
+	return []Finding{f}, true
 }
 
-// redisPassword reports whether a redis.conf sets a password: requirepass,
-// or a user line for the default user with a password (">…" or "#…").
-func redisPassword(conf string) bool {
+// redisPassword reports whether a redis.conf makes clients sign in:
+// requirepass, or a user line for the default user with a password (">…"
+// or "#…"). With an aclfile, Redis ignores both and takes the default
+// user from that file (readACL reads it), where no default user at all
+// means one without a password.
+func redisPassword(conf string, readACL func(path string) (string, error)) bool {
 	pw := false
+	aclfile := ""
 	for _, line := range strings.Split(conf, "\n") {
 		f := strings.Fields(strings.TrimSpace(line))
 		if len(f) < 2 || strings.HasPrefix(f[0], "#") {
@@ -364,18 +375,47 @@ func redisPassword(conf string) bool {
 			pw = v != ""
 		case "user":
 			if f[1] == "default" {
-				for _, r := range f[2:] {
-					if strings.HasPrefix(r, ">") || strings.HasPrefix(r, "#") {
-						pw = true
-					}
-					if r == "nopass" {
-						pw = false
-					}
-				}
+				pw = defaultUserPassword(f[2:], pw)
 			}
+		case "aclfile":
+			aclfile = strings.Trim(f[1], `"'`)
+		}
+	}
+	if aclfile == "" {
+		return pw
+	}
+	acl, err := readACL(aclfile)
+	if err != nil {
+		return true // Redis would not start without it; nothing to say
+	}
+	pw = false
+	for _, line := range strings.Split(acl, "\n") {
+		if f := strings.Fields(strings.TrimSpace(line)); len(f) > 2 && f[0] == "user" && f[1] == "default" {
+			pw = defaultUserPassword(f[2:], false)
 		}
 	}
 	return pw
+}
+
+// defaultUserPassword applies the rules of a "user default" line to pw.
+// A default user that is off counts as a password: nobody signs in as it.
+func defaultUserPassword(rules []string, pw bool) bool {
+	off := false
+	for _, r := range rules {
+		switch {
+		case r == "on":
+			off = false
+		case r == "off":
+			off = true
+		case strings.HasPrefix(r, ">") || strings.HasPrefix(r, "#"):
+			pw = true
+		case r == "nopass" || r == "resetpass":
+			pw = false
+		case r == "reset":
+			pw, off = false, true
+		}
+	}
+	return pw || off
 }
 
 func checkDockerPorts(c *runner) ([]Finding, bool) {

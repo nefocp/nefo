@@ -61,23 +61,24 @@ O instalador se recusa a rodar uma segunda vez no mesmo servidor: quando `/etc/n
 | Porta | Usada por | Quando |
 |---|---|---|
 | Uma porta TCP aleatória entre 20000 e 49999 | O painel | Desde a instalação. O instalador a mostra. |
+| Por padrão, a porta do painel + 1 (TCP) | phpMyAdmin e Adminer ([a porta das ferramentas de banco de dados](./databases#tools-port)) | Quando você os usa. O instalador a mostra. |
 | 80 e 443 (TCP) | O servidor web | Assim que você instala um servidor web pelo painel |
 | 443 (UDP) | HTTP/3 no OpenLiteSpeed | Quando o OpenLiteSpeed é o servidor web |
 | A sua porta SSH (22 por padrão) | SSH | Sempre |
 | 3306 (TCP) | MariaDB ou MySQL | Só se você permitir o acesso remoto a um banco de dados, e só para os endereços que você listar |
 | 5432 (TCP) | PostgreSQL | Só se você permitir o acesso remoto a um banco de dados PostgreSQL, e só para os endereços que você listar |
 
-Alguns serviços escutam só no próprio servidor (127.0.0.1), por isso você não os abre: o receptor dos webhooks de push do Git (porta 7809, acessado pelo servidor web), as portas dos contêineres Docker e o relay de e-mail local.
+Alguns serviços escutam só no próprio servidor (127.0.0.1), por isso você não os abre: as portas dos contêineres Docker e o relay de e-mail local. O receptor dos webhooks de push do Git não usa porta nenhuma: o servidor web chega a ele por um socket Unix.
 
 ## Firewalls {#firewalls}
 
 ### O firewall do servidor (ufw) {#the-firewall-on-the-server-ufw}
 
-- Se o ufw estiver ativo na instalação, o instalador abre nele a porta do painel (ou no firewalld, se for ele que estiver rodando).
+- Se o ufw estiver ativo na instalação, o instalador abre nele a porta do painel e a porta das ferramentas de banco de dados (ou no firewalld, se for ele que estiver rodando).
 - Quando você instala um servidor web pelo painel e o ufw está ativo, o painel abre as portas 80 e 443. O painel não gerencia o firewalld: se o servidor usa o firewalld, abra essas portas você mesmo.
 - A página **Firewall e SSH** gerencia o ufw. Se o ufw não estiver instalado, a página diz "O ufw não está instalado neste servidor." Instale-o com `apt install ufw`.
 
-Quando você ativa o firewall pelo painel, ele mantém abertos o SSH e a porta do painel, e as portas 80 e 443 quando há um servidor web instalado. Veja [Segurança](./security).
+Quando você ativa o firewall pelo painel, ele mantém abertos o SSH, a porta do painel e a porta das ferramentas de banco de dados, e as portas 80 e 443 quando há um servidor web instalado. Veja [Segurança](./security).
 
 ### O firewall de nuvem do seu provedor {#your-provider-s-cloud-firewall}
 
@@ -85,7 +86,8 @@ Muitos provedores têm um firewall fora do servidor, muitas vezes chamado de sec
 
 1. A sua porta SSH.
 2. A porta TCP do painel, que o instalador mostra no final.
-3. As portas TCP 80 e 443, assim que você hospedar sites. O Let's Encrypt confere os seus domínios pela porta 80, por isso não é possível emitir certificados enquanto ela estiver fechada.
+3. A porta TCP das ferramentas de banco de dados, que o instalador também mostra, se você usa o phpMyAdmin ou o Adminer.
+4. As portas TCP 80 e 443, assim que você hospedar sites. O Let's Encrypt confere os seus domínios pela porta 80, por isso não é possível emitir certificados enquanto ela estiver fechada.
 
 ## Um nome de domínio {#a-domain-name}
 

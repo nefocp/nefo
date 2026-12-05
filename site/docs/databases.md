@@ -402,17 +402,18 @@ The panel downloads Adminer 6.3.1 (the build with all of Adminer's drivers) and 
 ### Open Adminer
 
 1. Select **Open in Adminer** at the top of the **Databases** page, or in a database's connection details card. **Software** → **Open Adminer** does the same.
-2. Adminer opens in a new tab, at your panel address followed by `adminer/`, for example `https://203.0.113.10:28443/k3x9p2qa7m1z/adminer/`.
+2. Adminer opens in a new tab on the database tools' port, for example `https://203.0.113.10:28444/dbtools/adminer/` (see [The database tools' port](#tools-port)).
 3. Sign in to Adminer with the database's user and password from **Show login**.
 
 ### How Adminer is protected
 
 Adminer is reachable only through the panel's sign-in:
 
-- It runs on an internal site of your web server that listens on 127.0.0.1 only, on a random port between 40000 and 59999.
+- It runs on an internal site of your web server that only this server can reach, at an address that other users of the server can't take: a socket in `/run/nefo-dbtools`, a folder only root can open (Nginx), `127.0.0.2` on port 80 (Apache), or a port between 225 and 241 on `127.0.0.1` (OpenLiteSpeed). phpMyAdmin has its own: `127.0.0.3` with Apache.
+- The panel only connects when the web server itself listens at that address, so the token never goes to another program.
 - That internal site answers only requests that carry a secret token. Other requests get `404`.
-- The panel adds the token only to requests from a signed-in panel session. Without a panel session, `adminer/` answers `401` and the request never reaches Adminer.
-- The panel's own session cookie is never passed to Adminer.
+- The panel adds the token only to requests from a tab it opened for you, while your panel session lasts. Other requests get `401` and never reach Adminer.
+- The panel's cookies are never sent to Adminer, and a script in one of Adminer's pages can't use the panel.
 
 So Adminer can't be reached from the internet, and other programs on the server can't use it without the token.
 
@@ -440,18 +441,78 @@ The panel writes phpMyAdmin's `config.inc.php`, with a random cookie encryption 
 ### Open phpMyAdmin
 
 1. Select **Open in phpMyAdmin** at the top of the **Databases** page, in a database's menu, or in the connection details card. **Software** → **Open phpMyAdmin** does the same.
-2. phpMyAdmin opens in a new tab, at your panel address followed by `phpmyadmin/`, for example `https://203.0.113.10:28443/k3x9p2qa7m1z/phpmyadmin/`.
+2. phpMyAdmin opens in a new tab on the database tools' port, for example `https://203.0.113.10:28444/dbtools/phpmyadmin/`.
 3. Sign in with the database's user and password from **Show login**.
 
-phpMyAdmin is protected like Adminer (see [How Adminer is protected](#how-adminer-is-protected)), on its own internal site with its own secret token. Without a panel session, `phpmyadmin/` answers `401`, and an API key can't reach it either. Only phpMyAdmin's three entry points run as PHP and only its scripts, styles and images are served as files; anything else answers `404`, the setup script included. phpMyAdmin sends its own Content-Security-Policy and checks its own form tokens.
+phpMyAdmin is protected like Adminer (see [How Adminer is protected](#how-adminer-is-protected)), on its own internal site with its own secret token. Without a tab the panel opened, it answers `401`, and an API key can't reach it either. Only phpMyAdmin's three entry points run as PHP and only its scripts, styles and images are served as files; anything else answers `404`, the setup script included. phpMyAdmin sends its own Content-Security-Policy and checks its own form tokens.
 
 Like Adminer, phpMyAdmin can import files of up to 256 MB, and a request can run for up to 600 seconds. Uninstalling phpMyAdmin removes its files, its internal site and its settings. Your databases aren't touched. Uninstalling the web server also removes phpMyAdmin.
+
+## The database tools' port {#tools-port}
+
+Adminer and phpMyAdmin open on a port of their own: the database tools' port, the panel's port + 1 by default (a random free port when that one is taken). **Settings** shows it next to the panel's port, as **phpMyAdmin, Adminer: port 28444**, and `nefo info` prints it. A panel updated from 0.25.0 or older chooses it at its first start.
+
+For your browser, that port is another site than the panel. A script in one of the tools' pages, from a bug of the tool or from a hostile value in a website's database, can't use the panel as you, and the panel's cookies are never sent to the tools. The port serves only the two tools, with the panel's certificate:
+
+- The panel opens the tool with a ticket that works once, within 30 seconds. The new tab trades it for a cookie of its own, which works only while your panel session lasts: when you sign out of the panel, the tab stops working.
+- An API key can't open the tools.
+- The old addresses on the panel's port, `<path>/phpmyadmin/` and `<path>/adminer/`, lead to the **Databases** page.
+
+### Open the port in your firewall {#tools-port-firewall}
+
+- ufw on the server: the panel lets into the database tools' port whoever it lets into the panel's port, with rules marked `Nefo DB tools`, and keeps them in step when you change the panel port's rules (see [Firewall (ufw)](./security#firewall-ufw)).
+- firewalld: the installer opens both ports. After an update from 0.25.0, open the new one yourself, for example `firewall-cmd --permanent --add-port=28444/tcp` and `firewall-cmd --reload`.
+- Your provider's cloud firewall (security group): allow the database tools' port like the panel's.
+
+If your browser can't reach the port, the panel says so instead of opening the tool: **Your browser cannot reach port 28444**, with what to open. With a self-signed certificate, your browser may also warn about the certificate on that port: open the address the panel shows once and accept it.
 
 ## Redis key browser
 
 When Redis is installed, the **Databases** page has a **Redis** tab. To install Redis, go to **Software** → **Redis** → **Install**. See [Software](./software#redis) for how it is set up.
 
 The tab shows the Redis version, how long it has been running, **Memory used** (with the memory limit) and the number of **Keys**. If it says **Redis is installed but not running.**, start Redis on the **Services** page.
+
+### Who can use Redis {#redis-access}
+
+Redis that the panel installs asks for a password. The top of the **Redis** tab shows who can use it:
+
+- **Shared password**: for software you set up by hand. It reaches every key of every database, but none of the administration commands (`CONFIG`, `MODULE`, `DEBUG`, `REPLICAOF`, `SHUTDOWN`, `ACL`, `MONITOR`…). Select **Show** to see it.
+- Each website's own access: a Redis user named after the website's Linux user, with its own password, its own database (1 to 15) and a key prefix (`<user>:`). It can only read and change the keys that start with its prefix, and has no administration, publish/subscribe or function commands. Up to 15 websites can have one.
+- The panel's own account, which only the panel uses, through Redis's Unix socket `/run/redis/redis-server.sock` (root and Redis only). The panel never sends a password over TCP to whatever listens on port 6379.
+
+The users are in `/etc/redis/users.acl`, which the panel writes whole: Redis keeps only a SHA-256 of each password. Don't edit it by hand.
+
+### Give a website its own access
+
+1. Select **Give a website its own access**, choose the website and select **Create the access**.
+2. The card **Redis access of …** shows the **Server**, the **User name**, the **Password**, the **Database** and the **Key prefix**. **Settings** in the access's row shows it again later.
+3. For WordPress with the Redis Object Cache plugin, put the lines the card shows in `wp-config.php`, above `/* That's all, stop editing! */`, in place of any `WP_REDIS_` lines already there. Then turn on the object cache in WordPress, under Settings → Redis. `WP_REDIS_GRACEFUL` keeps the website working, without its cache, when Redis can't be reached (stopped, or the access removed): without it, the plugin shows “Error establishing a Redis connection” instead of the pages.
+
+```php
+define( 'WP_REDIS_HOST', '127.0.0.1' );
+define( 'WP_REDIS_PORT', 6379 );
+define( 'WP_REDIS_PASSWORD', [ 'example_com', 'the password' ] );
+define( 'WP_REDIS_DATABASE', 1 );
+define( 'WP_REDIS_PREFIX', 'example_com:' );
+define( 'WP_REDIS_SELECTIVE_FLUSH', true );
+define( 'WP_REDIS_GRACEFUL', true );
+```
+
+Other applications sign in with the user name and the password (`AUTH user password`), select the access's database, and start every key with the prefix: Redis refuses the other keys. For Laravel, set `REDIS_USERNAME` and `REDIS_PASSWORD`, `REDIS_DB` and `REDIS_CACHE_DB` to the access's database, and `REDIS_PREFIX` to its key prefix.
+
+**Remove** in the access's menu deletes the Redis user and empties its database: take the website's `WP_REDIS_` lines out of `wp-config.php` too. Deleting the website also removes its access.
+
+A website's account starts in database 0 until it selects its own. There it can list key names and empty the database, though not read its values: keep nothing private in database 0, and give each website that uses Redis its own access.
+
+### Secure an older Redis {#secure-redis}
+
+Redis installed by an earlier version of the panel has no password, and the panel doesn't change that by itself: the websites that use it could no longer reach it. The tab says **Redis has no password**, or **One password for every website** when you set `requirepass` yourself, and the [security check](./security-check) warns while two or more websites run code on the server.
+
+1. Select **Secure Redis…** (or **Give websites their own access…**), read what changes and select **Secure Redis**.
+2. The panel keeps a `requirepass` you set, so the websites that use it keep working; otherwise it makes a new shared password. It writes the users file, adds an `aclfile` line and the Unix socket in a block at the end of `/etc/redis/redis.conf`, turns `requirepass` and any `user default` line into comments, and restarts Redis. If Redis doesn't start, the old files are put back.
+3. Websites that used Redis without a password can no longer reach it until you give each its own access and paste its lines, or put the shared password in their settings. Meanwhile WordPress with the Redis Object Cache plugin shows “Error establishing a Redis connection” instead of its pages, unless its `wp-config.php` has `define( 'WP_REDIS_GRACEFUL', true );`: add that line before you secure Redis, and WordPress keeps working without its cache, a little slower. Other applications may show errors.
+
+If `redis.conf` defines users of its own, or an `aclfile` elsewhere, the panel leaves Redis's users alone and says so on the tab.
 
 ### Find keys
 
@@ -482,7 +543,7 @@ Websites that use Redis as a cache rebuild it. Data stored only in Redis is lost
 
 The browser doesn't edit values or expiry times. Use `redis-cli` on the server for that.
 
-If Redis has a password (`requirepass` in `/etc/redis/redis.conf`), the panel reads it from that file and signs in with it.
+The browser signs in as the panel's own account, through the Unix socket. On a Redis the panel doesn't manage, it signs in with `requirepass` from `/etc/redis/redis.conf`: through Redis's Unix socket when it has one, otherwise over TCP once it has checked that the program on port 6379 runs as Redis or root.
 
 ## Delete a database
 
@@ -514,3 +575,5 @@ PostgreSQL runs next to MariaDB or MySQL, on its own **PostgreSQL** tab of this 
 When Memcached is installed (**Software** → **Memcached**), the **Databases** page has a **Memcached** tab. It shows the version, how long it has been running, **Memory used** with the limit, the number of **Items**, the hit rate and the open connections. It also shows what Memcached itself reports: that it listens on 127.0.0.1 only and that UDP is off.
 
 **Restart** empties the cache. See [Software](./software#memcached) for how it is set up.
+
+Memcached has no passwords: every website on the server can read and change what the others keep in it, such as sessions or cached WordPress options. The [security check](./security-check) warns when Memcached runs and two or more websites run code. For several websites, use Redis with an [access for each website](#redis-access), and keep Memcached for one website.

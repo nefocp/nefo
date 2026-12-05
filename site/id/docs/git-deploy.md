@@ -94,7 +94,7 @@ Di situs web aplikasi, skrip berjalan di folder `app`, misalnya `npm ci` diikuti
 
 ## Deploy pada setiap push {#deploy-on-every-push}
 
-Di bawah **Deploy saat push**, Nefo menampilkan **URL webhook**, seperti `https://example.com/.panel/deploy/12`, dan **Rahasia**-nya. Webhook berada di domain milik situs web, jadi host repositori tidak pernah perlu menjangkau port panel. Server web meneruskannya ke pendengar kecil milik panel di `127.0.0.1:7809`.
+Di bawah **Deploy saat push**, Nefo menampilkan **URL webhook**, seperti `https://example.com/.panel/deploy/12`, dan **Rahasia**-nya. Webhook berada di domain milik situs web, jadi host repositori tidak pernah perlu menjangkau port panel. Server web meneruskannya ke pendengar kecil milik panel melalui soket Unix, `/run/nefo-git/webhook.sock`, yang hanya bisa dibuka oleh root dan server web: program milik situs web tidak bisa menjangkaunya atau menggantikannya.
 
 ::: warning
 Tanpa HTTPS, URL webhook memakai `http://`, dan GitLab akan mengirim rahasia tanpa enkripsi. Aktifkan HTTPS terlebih dahulu: lihat [Sertifikat SSL](./ssl).
@@ -127,10 +127,11 @@ Gogs bekerja dengan cara yang sama: pilih Gogs di langkah 1.
 
 ### Bagaimana panel memeriksa webhook {#how-the-panel-checks-a-webhook}
 
-- GitHub, Gitea, Forgejo, dan Gogs menandatangani setiap webhook dengan rahasia (HMAC-SHA256). GitLab mengirim rahasia itu sendiri. Webhook dengan tanda tangan yang salah atau tidak ada mendapat HTTP 401 dan dicatat beserta alamat pengirimnya.
+- GitHub, Gitea, Forgejo, dan Gogs menandatangani setiap webhook dengan rahasia (HMAC-SHA256). GitLab mengirim rahasia itu sendiri. Webhook dengan tanda tangan yang salah atau tidak ada mendapat HTTP 401 dan dicatat beserta alamat pengirimnya. Pada OpenLiteSpeed, yang meneruskan header alamat buatan pengirim sendiri tanpa diperiksa, log menulis `local` sebagai gantinya.
 - Perlindungan kata sandi dan firewall web situs tidak berlaku untuk path webhook, jadi Anda tidak perlu membuat pengecualian untuknya.
 - Nefo menjalankan satu tugas dalam satu waktu. Jika ada tugas lain yang sedang berjalan saat push tiba, deploy menunggu dan dicoba lagi setiap 15 detik hingga satu jam. Beberapa push dalam waktu tersebut cukup dengan satu deploy: deploy itu mengambil commit terbaru.
 - **Rahasia baru** mengganti rahasia. Push ditolak sampai Anda menempelkan rahasia baru ke webhook repositori.
+- Selama panel berhenti atau sedang dimulai ulang, misalnya saat `nefo update`, webhook mendapat HTTP 502 atau 503 dan tidak ada yang di-deploy. Situs web itu sendiri tetap berjalan. Kirim ulang push dari daftar pengiriman terbaru di host repositori, atau klik **Deploy sekarang**.
 
 Host repositori menampilkan jawaban panel di daftar pengiriman terbarunya: `deploying`, `queued: another task is running`, `ignored: not branch main`, atau kesalahan seperti `bad_signature`.
 

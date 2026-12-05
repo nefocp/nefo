@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"math/big"
 	"os"
@@ -289,18 +290,59 @@ func apacheTestError(out string) string {
 	return strings.Join(keep, "\n")
 }
 
+// apacheWorkers and apacheMain are what reload watches; tests replace
+// them.
+var (
+	apacheWorkers = activeApacheWorkers
+	apacheMain    = apacheMainPID
+)
+
+// reload checks the configuration and reloads Apache gracefully. A reload
+// that did not take effect is an error (see awaitReload): Apache stops when
+// it cannot open a listener of the new configuration.
 func (a apacheServer) reload(ctx context.Context) error {
 	if out, err := a.test(ctx); err != nil {
 		return fmt.Errorf("apache configuration test failed:\n%s", apacheTestError(out))
 	}
-	before := activeApacheWorkers()
+	errorLog := filepath.Join(a.logDir(), "error.log")
+	mark := logMark(errorLog)
+	before, main := apacheWorkers(), apacheMain()
 	if err := a.m.systemctl(ctx, "reload", "apache2"); err != nil {
 		return err
 	}
-	if !waitWorkers(before, 5*time.Second, activeApacheWorkers) {
-		a.m.log.Warn("apache reload: old workers still accept connections after 5 seconds")
+	fresh, stale := awaitReload(func() (bool, bool) { return workerDiff(before, apacheWorkers()) },
+		func() bool { return main != 0 && apacheMain() != main }, reloadTimes.settle, reloadTimes.limit)
+	switch {
+	case !fresh:
+		msg := "apache did not apply the new configuration"
+		if main != 0 && apacheMain() != main {
+			msg = "apache stopped while reloading its configuration"
+		}
+		if lines := logSince(errorLog, mark, ":emerg]", ":alert]", "AH00072", "AH00015"); len(lines) > 0 {
+			msg += ":\n" + strings.Join(lines, "\n")
+		}
+		return errors.New(msg)
+	case stale:
+		a.m.log.Warn("apache reload: old workers still accept connections", "after", reloadTimes.settle)
 	}
 	return nil
+}
+
+// apacheMainPID returns Apache's main process, from its PID file, or 0.
+func apacheMainPID() int {
+	b, err := os.ReadFile("/run/apache2/apache2.pid")
+	if err != nil {
+		return 0
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || pid <= 1 {
+		return 0
+	}
+	comm, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "comm"))
+	if err != nil || strings.TrimSpace(string(comm)) != "apache2" {
+		return 0
+	}
+	return pid
 }
 
 func (a apacheServer) restart(ctx context.Context) error {
@@ -316,16 +358,13 @@ func (a apacheServer) restart(ctx context.Context) error {
 	return nil
 }
 
-var (
-	adminerTokenRe = regexp.MustCompile(`^[0-9a-f]{16,128}$`)
-	adminerPortRe  = regexp.MustCompile(`^[0-9]{2,5}$`)
-)
+var adminerTokenRe = regexp.MustCompile(`^[0-9a-f]{16,128}$`)
 
-func (a apacheServer) adminerConf(port, token, php string) []byte {
-	if !adminerTokenRe.MatchString(token) || !adminerPortRe.MatchString(port) || validate.PHPVersion(php) != nil {
+func (a apacheServer) adminerConf(addr, token, php string) []byte {
+	if !apacheDBToolAddr(addr) || !adminerTokenRe.MatchString(token) || validate.PHPVersion(php) != nil {
 		return nil
 	}
-	out, err := render(apacheAdminerTmpl, struct{ Port, Token, Dir, PHP string }{port, token, adminerDir, php})
+	out, err := render(apacheAdminerTmpl, struct{ Addr, Token, Dir, PHP string }{addr, token, adminerDir, php})
 	if err != nil {
 		return nil
 	}

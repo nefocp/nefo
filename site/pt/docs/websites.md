@@ -68,7 +68,7 @@ O Nefo recusa um domínio que não é válido (escreva os nomes internacionais e
 
 Para o tipo **App (Node.js, Python, Java…) atrás de um proxy**, o formulário pede mais duas coisas:
 
-- **Porta em que o app escuta (127.0.0.1)**: uma porta de 1024 a 65535. O Nefo recusa a própria porta do painel, a 3306 (MariaDB), a 6379 (Redis), a 7809 (o receptor dos webhooks do Git) e uma porta que outro site de app usa.
+- **Porta em que o app escuta (127.0.0.1)**: uma porta de 1024 a 65535. O Nefo recusa a própria porta do painel, a 3306 (MariaDB), a 6379 (Redis), a 7809 (onde o Nefo 0.25 e anteriores recebiam os webhooks do Git) e uma porta que outro site de app usa.
 - **Comando de início (opcional)**: uma linha de no máximo 1000 caracteres, como `node server.js`. O Nefo o roda na pasta `app` do site, com o usuário Linux do site, com `PORT`, `HOST=127.0.0.1` e `NODE_ENV=production` definidos. Ele roda como o serviço systemd `panel-app-<user>.service` e reinicia 3 segundos depois de parar. Deixe o comando vazio se o programa for iniciado de outro jeito, por exemplo no Docker.
 
 Coloque o seu código em `/var/www/example.com/app`, por [SFTP](#sftp-access) ou com o [deploy pelo Git](./git-deploy), que faz o deploy de um site de app nessa pasta. Depois, nas configurações do site:
@@ -128,7 +128,7 @@ Sem essa opção, o Nginx e o Apache conferem o certificado de um upstream `http
 
 - um endereço que não seja `http://` ou `https://` com um nome de host ou um endereço IP, uma porta opcional (1 a 65535) e um caminho, por exemplo um com nome de usuário, uma query (`?`), um fragmento (`#`), espaços, `..` no caminho, ou os endereços `0.0.0.0` e `::`;
 - um nome de host que não pode ser encontrado ("O nome de host … não foi encontrado. Confira-o ou use o endereço IP dele.");
-- o próprio painel: a porta do painel ou a `7809` (o receptor dos webhooks do Git) neste servidor, quer você escreva `127.0.0.1`, `localhost`, um dos próprios endereços IP do servidor ou um nome que aponte para eles;
+- o próprio painel: a porta do painel ou a `7809` (onde o Nefo 0.25 e anteriores recebiam os webhooks do Git) neste servidor, quer você escreva `127.0.0.1`, `localhost`, um dos próprios endereços IP do servidor ou um nome que aponte para eles;
 - as portas 80 e 443 neste servidor: o site encaminharia para o próprio servidor web;
 - um **Limite de tempo (segundos)** abaixo de 5 ou acima de 3600.
 

@@ -215,11 +215,14 @@ const apacheOpen = `
 {{- end}}`
 
 // apacheGitHook forwards a repository's push webhook to the panel's local
-// listener, without password, firewall or the site's .htaccess files.
+// listener (its Unix socket, hookSocket), without password, firewall or
+// the site's .htaccess files. Without the socket (the panel stopped) only
+// the webhook fails, with 503; retry=0 tries the socket again at the next
+// webhook instead of waiting a minute.
 const apacheGitHook = `
 
     # Deploy from Git on push. The panel checks the webhook's signature.
-    ProxyPass /.panel/deploy/{{.ID}} http://127.0.0.1:7809/git/{{.ID}} timeout=30
+    ProxyPass /.panel/deploy/{{.ID}} unix:` + hookSocket + `|http://localhost/git/{{.ID}} timeout=30 retry=0
     <Location /.panel/deploy/{{.ID}}>
         ProxyPreserveHost On
         RequestHeader set X-Real-IP expr=%{REMOTE_ADDR}
@@ -518,8 +521,9 @@ func dedent(s string) string {
 // ---- Adminer ----
 
 var apacheAdminerTmpl = mustApacheTemplate("apache-adminer", `# Managed by {{app}}. Adminer, reachable only through the panel.
-Listen 127.0.0.1:{{.Port}}
-<VirtualHost 127.0.0.1:{{.Port}}>
+# Its own loopback address on port 80, which Apache listens on anyway: no
+# port of its own that could fail to open and stop Apache.
+<VirtualHost {{.Addr}}>
     ServerName adminer.invalid
     DocumentRoot {{.Dir}}
     ProxyTimeout 600
@@ -530,6 +534,7 @@ Listen 127.0.0.1:{{.Port}}
     RewriteRule ^ - [R=404,L]
     RewriteCond expr "%{HTTP:Content-Length} -gt 268435456"
     RewriteRule ^ - [R=413,L]
+    RewriteRule ^/\.nefo-check$ - [G]
     RewriteRule ^ {{.Dir}}/index.php [L]
     SetEnvIf X-Panel-Https "^on$" HTTPS=on
     RequestHeader unset X-Panel-Adminer

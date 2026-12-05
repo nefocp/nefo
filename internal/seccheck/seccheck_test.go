@@ -45,6 +45,7 @@ func goodFacts(dir string) *Facts {
 		Ports: []procs.Port{
 			{Proto: "tcp", Address: "127.0.0.1", Port: 3306, Process: "mariadbd", Local: true},
 			{Proto: "tcp", Address: "127.0.0.1", Port: 6379, Process: "redis-server", Local: true},
+			{Proto: "tcp", Address: "127.0.0.1", Port: 11211, Process: "memcached", Local: true},
 			{Proto: "tcp", Address: "0.0.0.0", Port: 80, Process: "nginx"},
 		},
 		Docker: []docker.Container{{Name: "db", State: "running", Ports: "127.0.0.1:5432->5432/tcp"}},
@@ -52,6 +53,7 @@ func goodFacts(dir string) *Facts {
 		Sites: []Site{{ID: 1, Domain: "example.com", Dir: filepath.Join(dir, "www", "example.com"), SSL: true, ForceHTTPS: true,
 			CertExpiry: now.Add(60 * 24 * time.Hour)}},
 		WordPress: map[string]WordPress{"example.com": {CheckedAt: now.Add(-time.Hour)}},
+		Definers:  []Definer{},
 	}
 }
 
@@ -103,8 +105,8 @@ func TestSkipped(t *testing.T) {
 		Fail2ban: security.Fail2ban{Installed: true, Running: true}}
 	rep := Run(context.Background(), f, env)
 	want := []string{"ssh_root", "ssh_password", "ssh_port", "os_updates", "os_auto_updates", "os_reboot", "accounts_empty_password",
-		"public_services", "redis_password", "docker_ports", "site_https", "site_certs", "site_files", "site_permissions",
-		"php_display_errors", "php_expose", "wordpress"}
+		"public_services", "redis_password", "memcached_shared", "docker_ports", "site_https", "site_certs", "site_files", "site_permissions",
+		"php_display_errors", "php_expose", "wordpress", "db_definers"}
 	if !slices.Equal(rep.Skipped, want) {
 		t.Fatalf("skipped %v", rep.Skipped)
 	}
@@ -370,7 +372,7 @@ func TestRedisPassword(t *testing.T) {
 		"REQUIREPASS upper\n":                      true,
 		"  requirepass   indented  # comment ok\n": true,
 	} {
-		if got := redisPassword(conf); got != want {
+		if got := redisPassword(conf, noACL); got != want {
 			t.Errorf("%q: %v", conf, got)
 		}
 	}

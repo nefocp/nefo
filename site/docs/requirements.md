@@ -61,23 +61,24 @@ The installer refuses to run a second time on the same server: when `/etc/nefo/c
 | Port | Used by | When |
 |---|---|---|
 | A random TCP port from 20000 to 49999 | The panel | From the installation. The installer prints it. |
+| The panel's port + 1 by default (TCP) | phpMyAdmin and Adminer ([the database tools' port](./databases#tools-port)) | When you use them. The installer prints it. |
 | 80 and 443 (TCP) | The web server | Once you install a web server from the panel |
 | 443 (UDP) | HTTP/3 on OpenLiteSpeed | When OpenLiteSpeed is the web server |
 | Your SSH port (22 by default) | SSH | Always |
 | 3306 (TCP) | MariaDB or MySQL | Only if you allow remote access to a database, and only for the addresses you list |
 | 5432 (TCP) | PostgreSQL | Only if you allow remote access to a PostgreSQL database, and only for the addresses you list |
 
-Some services listen on the server itself only (127.0.0.1), so you don't open them: the receiver for Git push webhooks (port 7809, reached through the web server), the ports of Docker containers, and the local mail relay.
+Some services listen on the server itself only (127.0.0.1), so you don't open them: the ports of Docker containers and the local mail relay. The receiver for Git push webhooks has no port at all: the web server reaches it through a Unix socket.
 
 ## Firewalls
 
 ### The firewall on the server (ufw)
 
-- If ufw is active when you install, the installer opens the panel's port in it (or in firewalld, if that is running instead).
+- If ufw is active when you install, the installer opens the panel's port and the database tools' port in it (or in firewalld, if that is running instead).
 - When you install a web server from the panel and ufw is active, the panel opens ports 80 and 443. The panel doesn't manage firewalld: if the server uses it, open these ports yourself.
 - The **Firewall & SSH** page manages ufw. If ufw isn't installed, the page says "ufw is not installed on this server". Install it with `apt install ufw`.
 
-When you turn on the firewall from the panel, it keeps SSH and the panel's port open, and ports 80 and 443 when a web server is installed. See [Security](./security).
+When you turn on the firewall from the panel, it keeps SSH, the panel's port and the database tools' port open, and ports 80 and 443 when a web server is installed. See [Security](./security).
 
 ### Your provider's cloud firewall
 
@@ -85,7 +86,8 @@ Many providers have a firewall outside the server, often called a security group
 
 1. Your SSH port.
 2. The panel's TCP port, which the installer prints at the end.
-3. TCP ports 80 and 443, once you host websites. Let's Encrypt checks your domains over port 80, so certificates can't be issued while it is closed.
+3. The database tools' TCP port, which the installer prints too, if you use phpMyAdmin or Adminer.
+4. TCP ports 80 and 443, once you host websites. Let's Encrypt checks your domains over port 80, so certificates can't be issued while it is closed.
 
 ## A domain name
 

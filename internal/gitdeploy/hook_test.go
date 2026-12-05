@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -61,7 +62,7 @@ func newTestHook() (*HookHandler, *deployRecorder) {
 		8: {SiteID: 8, Repo: "https://github.com/o/r.git", Branch: "main", Target: "public"}, // no secret
 	}
 	d := &deployRecorder{}
-	return NewHookHandler(st, d.deploy, nil), d
+	return NewHookHandler(st, d.deploy, nil).TrustRealIP(func() bool { return true }), d // Nginx, Apache
 }
 
 func sign(secret, body string) string {
@@ -72,10 +73,15 @@ func sign(secret, body string) string {
 
 const pushMain = `{"ref":"refs/heads/main","after":"1111111111111111111111111111111111111111","deleted":false}`
 
+// viaSocket makes req look as if it came through the listener's socket.
+func viaSocket(req *http.Request) *http.Request {
+	req.RemoteAddr = "@"
+	return req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.UnixAddr{Name: HookSocket, Net: "unix"}))
+}
+
 func hookRequest(t *testing.T, h http.Handler, path, body string, headers map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
-	req.RemoteAddr = "127.0.0.1:50000"
+	req := viaSocket(httptest.NewRequest(http.MethodPost, path, strings.NewReader(body)))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Real-IP", "140.82.115.1")
 	for k, v := range headers {
@@ -278,33 +284,33 @@ func TestVerifyEmptySecret(t *testing.T) {
 	}
 }
 
-func TestListenAndServe(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	h, _ := newTestHook()
-	done := make(chan error, 1)
-	go func() { done <- ListenAndServe(ctx, "127.0.0.1:0", h) }()
-	cancel()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("ListenAndServe did not stop")
-	}
-}
-
 func TestRemoteIP(t *testing.T) {
+	trusted := NewHookHandler(nil, nil, nil).TrustRealIP(func() bool { return true }) // Nginx, Apache
+	ols := NewHookHandler(nil, nil, nil).TrustRealIP(func() bool { return false })    // OpenLiteSpeed
 	for _, c := range []struct {
+		h                       *HookHandler
+		socket                  bool
 		peer, realIP, xff, want string
 	}{
-		{"127.0.0.1:5000", "140.82.115.1", "", "140.82.115.1"},           // Nginx, Apache
-		{"127.0.0.1:5000", "", "10.9.9.9, 140.82.115.2", "140.82.115.2"}, // OpenLiteSpeed appends the sender
-		{"127.0.0.1:5000", "", "", "127.0.0.1"},                          // a local sender
-		{"192.0.2.10:4444", "10.0.0.1", "10.0.0.2", "192.0.2.10"},        // not through the web server
-		{"127.0.0.1:5000", "not-an-ip", "also-not", "127.0.0.1"},
+		{trusted, true, "@", "140.82.115.1", "", "140.82.115.1"},
+		{trusted, true, "@", "140.82.115.1", "203.0.113.8", "140.82.115.1"},
+		{trusted, true, "@", "", "", "local"}, // root or www-data on the socket itself
+		{trusted, true, "@", "not-an-ip", "also-not", "local"},
+		{trusted, true, "@", "", "10.9.9.9, 140.82.115.2", "local"}, // never X-Forwarded-For
+		// OpenLiteSpeed passes what the sender sent (measured on 1.8):
+		// nothing counts there.
+		{ols, true, "@", "203.0.113.7", "203.0.113.8", "local"},
+		{ols, true, "@", "", "203.0.113.8", "local"},
+		{NewHookHandler(nil, nil, nil), true, "@", "140.82.115.1", "", "local"}, // not told
+		// Not through the socket: the headers count for nothing, from
+		// loopback either (the 127.0.0.1:7809 listener of 0.25.0).
+		{trusted, false, "192.0.2.10:4444", "10.0.0.1", "10.0.0.2", "192.0.2.10"},
+		{trusted, false, "127.0.0.1:5000", "140.82.115.1", "", "127.0.0.1"},
 	} {
 		req := httptest.NewRequest(http.MethodPost, "/git/7", nil)
+		if c.socket {
+			req = viaSocket(req)
+		}
 		req.RemoteAddr = c.peer
 		if c.realIP != "" {
 			req.Header.Set("X-Real-IP", c.realIP)
@@ -312,7 +318,7 @@ func TestRemoteIP(t *testing.T) {
 		if c.xff != "" {
 			req.Header.Set("X-Forwarded-For", c.xff)
 		}
-		if got := remoteIP(req); got != c.want {
+		if got := c.h.remoteIP(req); got != c.want {
 			t.Errorf("%+v: got %s", c, got)
 		}
 	}

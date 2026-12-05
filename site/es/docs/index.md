@@ -50,7 +50,7 @@ Cada servidor tiene una sola cuenta del panel, `admin`. Nefo no tiene accesos se
 - Instala y desinstala cada componente (servidor web, versiones de PHP y el ionCube Loader, MariaDB o MySQL, PostgreSQL, Redis, Node.js, Python, Java, Docker y más). Nefo se niega a quitar uno que todavía usan sitios web, bases de datos o contenedores. Consulta [Software](./software).
 - Ejecuta contenedores Docker y proyectos de Compose. Nefo revisa los archivos de Compose en busca de ajustes inseguros, como contenedores privilegiados o puertos abiertos a internet. Consulta [Docker](./docker).
 - Controla el firewall (ufw), fail2ban, los ajustes de SSH, un firewall de aplicaciones web por sitio web y un escáner de malware. Consulta [Seguridad](./security).
-- Ejecuta la revisión de seguridad: 22 comprobaciones rápidas del servidor, cada una con un enlace a la solución, cuando la pidas o a diario. Consulta [Revisión de seguridad](./security-check).
+- Ejecuta la revisión de seguridad: 24 comprobaciones rápidas del servidor, cada una con un enlace a la solución, cuando la pidas o a diario. Consulta [Revisión de seguridad](./security-check).
 - Usa una terminal en el navegador y administra servicios, procesos, programas en segundo plano y tareas cron. Consulta [Herramientas del sistema](./system).
 - Comprueba que cada sitio web responde, con su disponibilidad y sus tiempos de respuesta. Consulta [Monitoreo](./websites#monitoring).
 - Permite que los sitios web envíen correo a través de un relay SMTP y recibe alertas por Telegram, correo electrónico, Discord, Slack o un webhook, también cuando alguien inicia sesión. Consulta [Correo y alertas](./mail-alerts).

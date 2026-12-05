@@ -44,12 +44,12 @@ API-ключ позволяет скрипту пользоваться пане
 | WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
 | DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
 | Приложения и Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
-| Базы данных | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis` |
+| Базы данных | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Резервные копии | `/api/backups`, `/api/backups/remote-scan` |
 
 В этих ответах секреты скрыты, как и на страницах самой панели: токены и пароли оповещений, пароль почтового релея, токен Cloudflare и учётные данные удалённого хранилища.
 
-Ключу только для чтения недоступны, среди прочего: журналы задач (`/api/jobs`), журнал действий (`/api/audit`), журналы служб, сайтов, приложений, контейнеров, демонов и заданий cron, журнал медленных запросов, входы по SSH, запущенные процессы, задания cron и демоны (их команды), файлы Compose, файловый менеджер, конфигурация Nginx, результаты проверки на вредоносный код, ключи и значения Redis, администраторы WordPress, настройки развёртывания из Git, импорт, пароли баз данных и приложений, экспорт баз данных и скачивание резервных копий.
+Ключу только для чтения недоступны, среди прочего: журналы задач (`/api/jobs`), журнал действий (`/api/audit`), журналы служб, сайтов, приложений, контейнеров, демонов и заданий cron, журнал медленных запросов, входы по SSH, запущенные процессы, задания cron и демоны (их команды), файлы Compose, файловый менеджер, конфигурация Nginx, результаты проверки на вредоносный код, ключи и значения Redis, пароли Redis, администраторы WordPress, настройки развёртывания из Git, импорт, пароли баз данных и приложений, экспорт баз данных и скачивание резервных копий.
 
 ## Создание ключа {#create-a-key}
 

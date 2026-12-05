@@ -64,21 +64,37 @@ func (s *Server) authenticate(h authedHandler, sessionOnly bool) http.Handler {
 	})
 }
 
+// session returns the browser session of a request. Cookies do not tell
+// ports apart, so a script on the database tools' port (same host) could
+// set a panel_session cookie with a narrower path, which the browser sends
+// first: every panel_session cookie is tried (at most four), so such a
+// cookie can neither hide the real one nor plant a session.
 func (s *Server) session(r *http.Request) (*authed, error) {
-	c, err := r.Cookie(auth.CookieName)
-	if err != nil || c.Value == "" {
-		return nil, errNoSession
+	err := errNoSession
+	tried := 0
+	for _, c := range r.Cookies() {
+		if c.Name != auth.CookieName || c.Value == "" {
+			continue
+		}
+		if tried++; tried > 4 {
+			break
+		}
+		hash := auth.HashToken(c.Value)
+		sess, serr := s.store.ValidSession(r.Context(), hash, s.now())
+		if errors.Is(serr, store.ErrNotFound) {
+			err = serr
+			continue
+		}
+		if serr != nil {
+			return nil, serr
+		}
+		u, err := s.store.UserByID(r.Context(), sess.UserID)
+		if err != nil {
+			return nil, err
+		}
+		return &authed{user: u, tokenHash: hash}, nil
 	}
-	hash := auth.HashToken(c.Value)
-	sess, err := s.store.ValidSession(r.Context(), hash, s.now())
-	if err != nil {
-		return nil, err
-	}
-	u, err := s.store.UserByID(r.Context(), sess.UserID)
-	if err != nil {
-		return nil, err
-	}
-	return &authed{user: u, tokenHash: hash}, nil
+	return nil, err
 }
 
 func (s *Server) cookie(value string, maxAge int) *http.Cookie {

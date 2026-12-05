@@ -15,6 +15,10 @@ Nefo 从你的发行版安装 Docker，在 **Docker** 页面管理容器、Compo
 
 如果之后缺少 Compose 插件，面板会在你第一次启动 Compose 项目时安装它。
 
+Debian 12 自带的软件源里没有 Compose v2。在 Debian 12 上，面板从 Docker 的软件源（`download.docker.com`）获取 Compose 插件，并且只获取这一个软件包。面板会用 Nefo 内置的密钥核对该软件源的签名密钥，并固定 apt 的优先级，让 Docker 本身（`docker.io`）仍来自 Debian，继续获得 Debian 的安全更新。插件会随你的其他软件包一起更新。卸载 Docker 时，这个软件源也会一并移除。**Compose** 标签页会显示插件的版本和来源。
+
+在 Debian 13 上，`docker` 命令在单独的软件包 `docker-cli` 中，Compose v2 则是 Debian 的 `docker-compose` 软件包。面板会从 Debian 安装 Docker 时一并安装这两个软件包。
+
 卸载 Docker 见 [软件](./software#when-an-uninstall-is-refused)。还有容器、Compose 项目或 Docker 应用时，卸载会被拒绝。
 
 ## 为什么端口只开在 127.0.0.1 上 {#why-ports-stay-on-127-0-0-1}
@@ -154,7 +158,7 @@ services:
 6. **启动命令（可选）** 留空：由 Docker 运行应用。
 7. 点击 **创建网站**。
 
-端口必须在 1024 到 65535 之间，并且不能是面板的端口、3306（MariaDB）、6379（Redis）或 7809（Git Webhook 监听程序）。两个应用网站不能使用同一个端口。
+端口必须在 1024 到 65535 之间，并且不能是面板的端口、3306（MariaDB）、6379（Redis）或 7809（Nefo 0.25 及更早版本接收 Git Webhook 的端口）。两个应用网站不能使用同一个端口。
 
 然后为网站获取证书，见 [SSL 证书](./ssl)。网站的其他设置见 [网站](./websites)。
 

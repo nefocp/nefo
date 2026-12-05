@@ -402,17 +402,18 @@ O painel baixa o Adminer 6.3.1 (o build com todos os drivers do Adminer) e o con
 ### Abrir o Adminer {#open-adminer}
 
 1. Selecione **Abrir no Adminer** no topo da página **Bancos de dados**, ou no cartão com os dados de conexão de um banco de dados. **Software** → **Abrir Adminer** faz o mesmo.
-2. O Adminer abre em uma nova aba, no endereço do seu painel seguido de `adminer/`, por exemplo `https://203.0.113.10:28443/k3x9p2qa7m1z/adminer/`.
+2. O Adminer abre em uma nova aba, na porta das ferramentas de banco de dados, por exemplo `https://203.0.113.10:28444/dbtools/adminer/` (veja [A porta das ferramentas de banco de dados](#tools-port)).
 3. Entre no Adminer com o usuário e a senha do banco de dados, de **Mostrar login**.
 
 ### Como o Adminer é protegido {#how-adminer-is-protected}
 
 O Adminer só é acessível pelo login do painel:
 
-- Ele roda em um site interno do seu servidor web que escuta só em 127.0.0.1, em uma porta aleatória entre 40000 e 59999.
+- Ele roda em um site interno do seu servidor web que só este servidor alcança, em um endereço que os outros usuários do servidor não conseguem ocupar: um socket em `/run/nefo-dbtools`, uma pasta que só o root abre (Nginx), `127.0.0.2` na porta 80 (Apache) ou uma porta entre 225 e 241 em `127.0.0.1` (OpenLiteSpeed). O phpMyAdmin tem o seu: `127.0.0.3` com Apache.
+- O painel só se conecta quando é o próprio servidor web que escuta nesse endereço, então o token nunca vai para outro programa.
 - Esse site interno só responde a requisições que trazem um token secreto. As outras requisições recebem `404`.
-- O painel só acrescenta o token às requisições de uma sessão do painel com login. Sem uma sessão do painel, `adminer/` responde `401`, e a requisição nunca chega ao Adminer.
-- O cookie de sessão do próprio painel nunca é repassado ao Adminer.
+- O painel só acrescenta o token às requisições de uma aba que ele abriu para você, enquanto a sua sessão do painel durar. As outras requisições recebem `401` e nunca chegam ao Adminer.
+- Os cookies do painel nunca são enviados ao Adminer, e um script em uma das páginas do Adminer não consegue usar o painel.
 
 Por isso o Adminer não pode ser acessado pela internet, e outros programas do servidor não conseguem usá-lo sem o token.
 
@@ -440,18 +441,78 @@ O painel grava o `config.inc.php` do phpMyAdmin, com uma chave aleatória de cri
 ### Abrir o phpMyAdmin {#open-phpmyadmin}
 
 1. Selecione **Abrir no phpMyAdmin** no topo da página **Bancos de dados**, no menu de um banco de dados ou no cartão com os dados de conexão. **Software** → **Abrir phpMyAdmin** faz o mesmo.
-2. O phpMyAdmin abre em uma nova aba, no endereço do seu painel seguido de `phpmyadmin/`, por exemplo `https://203.0.113.10:28443/k3x9p2qa7m1z/phpmyadmin/`.
+2. O phpMyAdmin abre em uma nova aba, na porta das ferramentas de banco de dados, por exemplo `https://203.0.113.10:28444/dbtools/phpmyadmin/`.
 3. Entre com o usuário e a senha do banco de dados, de **Mostrar login**.
 
-O phpMyAdmin é protegido como o Adminer (veja [Como o Adminer é protegido](#how-adminer-is-protected)), no seu próprio site interno, com o seu próprio token secreto. Sem uma sessão do painel, `phpmyadmin/` responde `401`, e uma chave de API também não consegue chegar a ele. Só os três pontos de entrada do phpMyAdmin rodam como PHP, e só os scripts, os estilos e as imagens dele são servidos como arquivos; qualquer outra coisa responde `404`, inclusive o script de configuração. O phpMyAdmin envia a sua própria Content-Security-Policy e confere os seus próprios tokens de formulário.
+O phpMyAdmin é protegido como o Adminer (veja [Como o Adminer é protegido](#how-adminer-is-protected)), no seu próprio site interno, com o seu próprio token secreto. Fora de uma aba aberta pelo painel, ele responde `401`, e uma chave de API também não consegue chegar a ele. Só os três pontos de entrada do phpMyAdmin rodam como PHP, e só os scripts, os estilos e as imagens dele são servidos como arquivos; qualquer outra coisa responde `404`, inclusive o script de configuração. O phpMyAdmin envia a sua própria Content-Security-Policy e confere os seus próprios tokens de formulário.
 
 Como o Adminer, o phpMyAdmin pode importar arquivos de até 256 MB, e uma requisição pode rodar por até 600 segundos. Desinstalar o phpMyAdmin remove os arquivos, o site interno e as configurações dele. Os seus bancos de dados não são tocados. Desinstalar o servidor web também remove o phpMyAdmin.
+
+## A porta das ferramentas de banco de dados {#tools-port}
+
+O Adminer e o phpMyAdmin abrem em uma porta própria: a porta das ferramentas de banco de dados, por padrão a porta do painel + 1 (uma porta livre aleatória quando essa está ocupada). **Configurações** a mostra ao lado da porta do painel, como **phpMyAdmin, Adminer: porta 28444**, e o `nefo info` também a mostra. Um painel atualizado a partir da 0.25.0 ou anterior a escolhe na primeira inicialização.
+
+Para o seu navegador, essa porta é um site diferente do painel. Um script em uma página das ferramentas, vindo de um bug da ferramenta ou de um valor malicioso no banco de dados de um site, não consegue usar o painel em seu nome, e os cookies do painel nunca são enviados às ferramentas. A porta serve só as duas ferramentas, com o certificado do painel:
+
+- O painel abre a ferramenta com um ticket que funciona uma única vez, dentro de 30 segundos. A nova aba o troca por um cookie próprio, que só funciona enquanto a sua sessão do painel durar: quando você sai do painel, a aba para de funcionar.
+- Uma chave de API não consegue abrir as ferramentas.
+- Os endereços antigos na porta do painel, `<path>/phpmyadmin/` e `<path>/adminer/`, levam à página **Bancos de dados**.
+
+### Abra a porta no seu firewall {#tools-port-firewall}
+
+- ufw no servidor: o painel deixa entrar na porta das ferramentas de banco de dados quem ele deixa entrar na porta do painel, com regras marcadas `Nefo DB tools`, e as mantém em dia quando você muda as regras da porta do painel (veja [Firewall (ufw)](./security#firewall-ufw)).
+- firewalld: o instalador abre as duas portas. Depois de uma atualização a partir da 0.25.0, abra a nova você mesmo, por exemplo `firewall-cmd --permanent --add-port=28444/tcp` e `firewall-cmd --reload`.
+- O firewall de nuvem do seu provedor (security group): libere a porta das ferramentas de banco de dados como a do painel.
+
+Se o seu navegador não consegue acessar a porta, o painel avisa em vez de abrir a ferramenta: **O seu navegador não consegue acessar a porta 28444**, com o que é preciso abrir. Com um certificado autoassinado, o navegador também pode alertar sobre o certificado nessa porta: abra uma vez o endereço que o painel mostra e aceite-o.
 
 ## Explorador de chaves do Redis {#redis-key-browser}
 
 Quando o Redis está instalado, a página **Bancos de dados** tem uma aba **Redis**. Para instalar o Redis, vá até **Software** → **Redis** → **Instalar**. Veja [Software](./software#redis) para saber como ele é configurado.
 
 A aba mostra a versão do Redis, há quanto tempo ele está rodando, a **Memória usada** (com o limite de memória) e o número de **Chaves**. Se ela disser **O Redis está instalado, mas não está rodando.**, inicie o Redis na página **Serviços**.
+
+### Quem pode usar o Redis {#redis-access}
+
+O Redis que o painel instala pede senha. A parte de cima da aba **Redis** mostra quem pode usá-lo:
+
+- **Senha compartilhada**: para o software que você configura à mão. Ela alcança todas as chaves de todos os bancos de dados, mas nenhum dos comandos de administração (`CONFIG`, `MODULE`, `DEBUG`, `REPLICAOF`, `SHUTDOWN`, `ACL`, `MONITOR`…). Selecione **Mostrar** para vê-la.
+- O acesso próprio de cada site: um usuário do Redis com o nome do usuário Linux do site, com senha própria, banco de dados próprio (de 1 a 15) e um prefixo de chaves (`<user>:`). Ele só pode ler e alterar as chaves que começam com o prefixo dele, e não tem comandos de administração, de publicação/assinatura nem de funções. Até 15 sites podem ter um.
+- A conta própria do painel, que só o painel usa, pelo socket Unix do Redis `/run/redis/redis-server.sock` (só root e Redis). O painel nunca envia uma senha por TCP para o que estiver escutando na porta 6379.
+
+Os usuários ficam em `/etc/redis/users.acl`, que o painel grava inteiro: o Redis só guarda um SHA-256 de cada senha. Não edite esse arquivo à mão.
+
+### Dar a um site o próprio acesso {#give-a-website-its-own-access}
+
+1. Selecione **Dar a um site o próprio acesso**, escolha o site e selecione **Criar o acesso**.
+2. O cartão **Acesso ao Redis de …** mostra o **Servidor**, o **Nome de usuário**, a **Senha**, o **Banco de dados** e o **Prefixo das chaves**. Depois, **Configurações** na linha do acesso mostra tudo de novo.
+3. Para o WordPress com o plugin Redis Object Cache, coloque as linhas que o cartão mostra no `wp-config.php`, acima de `/* That's all, stop editing! */`, no lugar das linhas `WP_REDIS_` que já existirem. Depois ative o cache de objetos no WordPress, em Configurações → Redis. `WP_REDIS_GRACEFUL` mantém o site funcionando, sem cache, quando não consegue se conectar ao Redis (parado, ou o acesso removido): sem essa linha, o plugin mostra “Error establishing a Redis connection” no lugar das páginas.
+
+```php
+define( 'WP_REDIS_HOST', '127.0.0.1' );
+define( 'WP_REDIS_PORT', 6379 );
+define( 'WP_REDIS_PASSWORD', [ 'example_com', 'the password' ] );
+define( 'WP_REDIS_DATABASE', 1 );
+define( 'WP_REDIS_PREFIX', 'example_com:' );
+define( 'WP_REDIS_SELECTIVE_FLUSH', true );
+define( 'WP_REDIS_GRACEFUL', true );
+```
+
+As outras aplicações entram com o nome de usuário e a senha (`AUTH user password`), selecionam o banco de dados do acesso e começam cada chave com o prefixo: o Redis recusa as outras chaves. No Laravel, defina `REDIS_USERNAME` e `REDIS_PASSWORD`, `REDIS_DB` e `REDIS_CACHE_DB` com o banco de dados do acesso, e `REDIS_PREFIX` com o prefixo das chaves dele.
+
+**Remover** no menu do acesso exclui o usuário do Redis e esvazia o banco de dados dele: tire também as linhas `WP_REDIS_` do `wp-config.php` do site. Excluir o site também remove o acesso dele.
+
+A conta de um site começa no banco de dados 0 até selecionar o seu. Ali ela pode listar nomes de chaves e esvaziar o banco de dados, embora não possa ler os valores: não guarde nada privado no banco de dados 0, e dê o próprio acesso a cada site que usa o Redis.
+
+### Proteger um Redis antigo {#secure-redis}
+
+O Redis instalado por uma versão anterior do painel não tem senha, e o painel não muda isso sozinho: os sites que o usam não conseguiriam mais se conectar. A aba diz **O Redis não tem senha**, ou **Uma senha para todos os sites** quando você mesmo definiu `requirepass`, e a [verificação de segurança](./security-check) avisa enquanto dois ou mais sites executam código no servidor.
+
+1. Selecione **Proteger o Redis…** (ou **Dar aos sites o próprio acesso…**), leia o que muda e selecione **Proteger o Redis**.
+2. O painel mantém o `requirepass` que você definiu, então os sites que o usam continuam funcionando; senão, cria uma nova senha compartilhada. Ele grava o arquivo de usuários, adiciona uma linha `aclfile` e o socket Unix em um bloco no fim de `/etc/redis/redis.conf`, transforma `requirepass` e qualquer linha `user default` em comentários e reinicia o Redis. Se o Redis não iniciar, os arquivos antigos voltam.
+3. Os sites que usavam o Redis sem senha não conseguem mais se conectar até você dar a cada um o próprio acesso e colar as linhas dele, ou colocar a senha compartilhada nas configurações deles. Enquanto isso o WordPress com o plugin Redis Object Cache mostra “Error establishing a Redis connection” no lugar das páginas, a não ser que o `wp-config.php` dele tenha `define( 'WP_REDIS_GRACEFUL', true );`: adicione essa linha antes de proteger o Redis, e o WordPress continua funcionando sem cache, um pouco mais lento. Outras aplicações podem mostrar erros.
+
+Se o `redis.conf` define usuários próprios, ou um `aclfile` em outro lugar, o painel não mexe nos usuários do Redis e avisa isso na aba.
 
 ### Encontrar chaves {#find-keys}
 
@@ -482,7 +543,7 @@ Os sites que usam o Redis como cache o reconstroem. Os dados guardados só no Re
 
 O explorador não edita valores nem tempos de expiração. Use o `redis-cli` no servidor para isso.
 
-Se o Redis tiver uma senha (`requirepass` em `/etc/redis/redis.conf`), o painel a lê desse arquivo e entra com ela.
+O navegador entra com a conta própria do painel, pelo socket Unix. Em um Redis que o painel não gerencia, ele entra com o `requirepass` de `/etc/redis/redis.conf`: pelo socket Unix do Redis quando ele tem um; senão, por TCP, depois de verificar que o programa na porta 6379 roda como Redis ou root.
 
 ## Excluir um banco de dados {#delete-a-database}
 
@@ -514,3 +575,5 @@ O PostgreSQL roda ao lado do MariaDB ou do MySQL, na sua própria aba **PostgreS
 Quando o Memcached está instalado (**Software** → **Memcached**), a página **Bancos de dados** tem uma aba **Memcached**. Ela mostra a versão, há quanto tempo ele está rodando, a **Memória usada** com o limite, o número de **Itens**, a taxa de acertos e as conexões abertas. Ela também mostra o que o próprio Memcached informa: que ele escuta só em 127.0.0.1 e que o UDP está desativado.
 
 **Reiniciar** esvazia o cache. Veja [Software](./software#memcached) para saber como ele é configurado.
+
+O Memcached não tem senhas: cada site do servidor pode ler e alterar o que os outros guardam nele, como sessões ou opções do WordPress em cache. A [verificação de segurança](./security-check) avisa quando o Memcached está rodando e dois ou mais sites executam código. Para vários sites, use o Redis com um [acesso para cada site](#redis-access), e deixe o Memcached para um só site.

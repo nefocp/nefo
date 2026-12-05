@@ -19,7 +19,10 @@ import DbRemoteAccess from '../components/DbRemoteAccess.vue'
 import DbSlowLog from '../components/DbSlowLog.vue'
 import DbPostgres from '../components/DbPostgres.vue'
 import DbMemcached from '../components/DbMemcached.vue'
+import DbDefiners from '../components/DbDefiners.vue'
 import { useJob } from '../composables/useJob.js'
+import DbToolBlocked from '../components/DbToolBlocked.vue'
+import { openDBTool } from '../dbtools.js'
 
 // Databases: MariaDB (the list, logins, import and export, remote access),
 // its slow query log, and PostgreSQL, Redis and Memcached when they are
@@ -280,14 +283,28 @@ api('GET', 'api/software')
     phpmyadmin.value = on('phpmyadmin')
   })
   .catch(() => {})
+// phpMyAdmin and Adminer open in a new tab on their own port (dbtools.js).
 // phpMyAdmin opens on the database; its sign-in comes first.
-const pmaLink = (name) => `phpmyadmin/index.php?route=/database/structure&db=${encodeURIComponent(name)}`
+const pmaPath = (name) => `index.php?route=/database/structure&db=${encodeURIComponent(name)}`
+async function openTool(tool, path = '') {
+  clearMessages()
+  try {
+    await openDBTool(tool, path)
+  } catch (e) {
+    error.value = errorMessage(e)
+  }
+}
+// The tools' old addresses on the panel's port lead here (?dbtool=).
+const movedTool = computed(() => ({ phpmyadmin: 'phpMyAdmin', adminer: 'Adminer' })[route.query.dbtool] || '')
+function dismissMoved() {
+  router.replace({ query: { ...route.query, dbtool: undefined } })
+}
 
 function actions(d) {
   return [
     { label: t('databases.show'), icon: 'key', inline: true, onClick: () => showCredentials(d) },
     { label: t('databases.export'), icon: 'download', href: `api/databases/${d.id}/export` },
-    ...(phpmyadmin.value ? [{ label: t('databases.open_phpmyadmin'), icon: 'external', href: pmaLink(d.name) }] : []),
+    ...(phpmyadmin.value ? [{ label: t('databases.open_phpmyadmin'), icon: 'external', onClick: () => openTool('phpmyadmin', pmaPath(d.name)) }] : []),
     { label: t('databases.import'), icon: 'upload', onClick: () => openImport(d) },
     { label: t('databases.change_password'), icon: 'refresh', onClick: () => newPassword(d) },
     { label: t('databases.remote'), icon: 'globe', disabled: jobRunning.value, onClick: () => openRemote(d) },
@@ -300,9 +317,18 @@ watch(
   () => clearMessages(),
 )
 
+// ---- stored programs that run as another account (?definers=1, from the security check) ----
+function closeDefiners() {
+  router.replace({ query: { ...route.query, definers: undefined } })
+}
+function definersStarted(j) {
+  closeDefiners()
+  watchJob(j)
+}
+
 onMounted(async () => {
   await load()
-  resume(['install_db', 'db_restart'])
+  resume(['install_db', 'db_restart', 'fix_db_definers'])
 })
 </script>
 
@@ -317,6 +343,16 @@ onMounted(async () => {
 
     <p v-if="error" class="alert alert-crit pre-wrap" role="alert">{{ error }}</p>
     <p v-if="notice" class="alert alert-ok" role="status">{{ notice }}</p>
+    <div v-if="movedTool" class="alert alert-info alert-row dbtool-moved" role="status">
+      <span class="alert-row-text">{{ t('databases.dbtool_moved', { tool: movedTool }) }}</span>
+      <span style="display: flex; gap: 8px; align-items: center">
+        <button v-if="route.query.dbtool === 'phpmyadmin' ? phpmyadmin : adminer" type="button" class="btn btn-sm" @click="openTool(route.query.dbtool); dismissMoved()">
+          <Icon name="external" :size="15" />{{ route.query.dbtool === 'phpmyadmin' ? t('databases.open_phpmyadmin') : t('databases.open_adminer') }}
+        </button>
+        <button type="button" class="icon-btn" :aria-label="t('common.close')" @click="dismissMoved"><Icon name="x" /></button>
+      </span>
+    </div>
+    <DbToolBlocked />
     <JobLog v-if="job" :job="job" @close="clearJob" />
 
     <template v-if="loading">
@@ -343,8 +379,8 @@ onMounted(async () => {
           <div v-else class="svc-meta">{{ t('databases.subtitle') }}</div>
         </div>
         <div v-if="status.installed" class="svc-actions">
-          <a v-if="adminer" class="btn" href="adminer/" target="_blank" rel="noopener"><AppLogo name="adminer" size="xs" />{{ t('databases.open_adminer') }}</a>
-          <a v-if="phpmyadmin" class="btn" href="phpmyadmin/" target="_blank" rel="noopener"><AppLogo name="phpmyadmin" icon="sliders" size="xs" />{{ t('databases.open_phpmyadmin') }}</a>
+          <button v-if="adminer" type="button" class="btn" @click="openTool('adminer')"><AppLogo name="adminer" size="xs" />{{ t('databases.open_adminer') }}</button>
+          <button v-if="phpmyadmin" type="button" class="btn" @click="openTool('phpmyadmin')"><AppLogo name="phpmyadmin" icon="sliders" size="xs" />{{ t('databases.open_phpmyadmin') }}</button>
           <button type="button" class="btn" :disabled="jobRunning" @click="restart"><Icon name="refresh" :size="15" />{{ t('pg.restart') }}</button>
         </div>
       </section>
@@ -392,10 +428,10 @@ onMounted(async () => {
               <CopyField :label="t('databases.host')" :value="creds.host" />
             </div>
             <p v-if="adminer" class="note">
-              <a class="btn btn-sm" href="adminer/" target="_blank" rel="noopener"><Icon name="external" :size="15" />{{ t('databases.open_adminer') }}</a>
+              <button type="button" class="btn btn-sm" @click="openTool('adminer')"><Icon name="external" :size="15" />{{ t('databases.open_adminer') }}</button>
             </p>
             <p v-if="phpmyadmin" class="note">
-              <a class="btn btn-sm" :href="pmaLink(creds.name)" target="_blank" rel="noopener"><Icon name="external" :size="15" />{{ t('databases.open_phpmyadmin') }}</a>
+              <button type="button" class="btn btn-sm" @click="openTool('phpmyadmin', pmaPath(creds.name))"><Icon name="external" :size="15" />{{ t('databases.open_phpmyadmin') }}</button>
             </p>
           </section>
 
@@ -527,6 +563,7 @@ onMounted(async () => {
     </Modal>
 
     <DbRemoteAccess v-if="remote" :db="remote" @close="remote = null" @saved="remoteSaved" />
+    <DbDefiners v-if="route.query.definers && status?.installed" @close="closeDefiners" @started="definersStarted" />
 
     <Modal v-if="importing" :title="t('databases.import_title', { name: importing.name })" @close="importing = null">
       <p v-if="importError" class="alert alert-crit pre-wrap" role="alert">{{ importError }}</p>
@@ -550,4 +587,7 @@ onMounted(async () => {
 .db-install { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 8px; }
 .creds-card .card-head h2 { display: flex; align-items: center; gap: 9px; }
 .accent-ico { color: var(--accent); }
+/* on a phone the buttons go under the text instead of squeezing it */
+.dbtool-moved { flex-wrap: wrap; }
+.dbtool-moved .alert-row-text { flex: 1 1 240px; }
 </style>

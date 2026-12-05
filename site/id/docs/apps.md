@@ -107,6 +107,7 @@ Aplikasi PHP mendapatkan:
 - file aplikasi, yang diunduh dan diperiksa terhadap checksum di katalog;
 - aturan rewrite aplikasi, dan batas PHP yang lebih tinggi jika aplikasi membutuhkannya;
 - tugas cron yang dijalankan sebagai pengguna situs web untuk Moodle (setiap menit) dan WooCommerce (setiap lima menit).
+- untuk Moodle dan Drupal, beberapa baris di file pengaturannya (`config.php`, `public/sites/default/settings.php`) yang mencabut hak pengguna lain atas file yang dibuat kedua aplikasi ini dapat ditulis oleh semua orang: container terkompilasi Moodle dan folder template terkompilasi Drupal. Situs web yang dipasang dengan Nefo 0.25 atau lebih lama mendapatkannya saat panel dimulai setelah pembaruan.
 
 Jika instalasi gagal, Nefo mengosongkan situs web lagi dan menghapus basis data baru. Situs WordPress juga muncul di [Toolkit WordPress](./wordpress).
 

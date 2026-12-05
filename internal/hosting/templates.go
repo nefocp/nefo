@@ -258,9 +258,11 @@ server {
 `
 
 // vhostGitHook forwards a repository's push webhook (Websites, Git) to the
-// panel's local listener, which checks its signature. Every site has it, so
-// saving or removing Git settings needs no vhost rewrite: the listener answers
-// 404 for a site without settings. An exact match wins over the dot-file rule.
+// panel's local listener (its Unix socket, hookSocket), which checks its
+// signature. Every site has it, so saving or removing Git settings needs no
+// vhost rewrite: the listener answers 404 for a site without settings. An
+// exact match wins over the dot-file rule. Without the socket (the panel
+// stopped) only the webhook fails, with 502.
 const vhostGitHook = `
 
     # Deploy from Git on push. The panel checks the webhook's signature.
@@ -270,7 +272,7 @@ const vhostGitHook = `
         modsecurity off;
 {{- end}}
         client_max_body_size 1m;
-        proxy_pass http://127.0.0.1:7809/git/{{.ID}};
+        proxy_pass http://unix:` + hookSocket + `:/git/{{.ID}};
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_read_timeout 30s;
