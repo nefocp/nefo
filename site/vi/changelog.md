@@ -8,8 +8,48 @@ description: Mỗi bản phát hành của Nefo thay đổi những gì, từ m�
 Mọi bản phát hành của Nefo, bản mới nhất ở trên cùng, kèm những gì mới, những gì thay đổi, những gì đã sửa, và những điều cần biết trước khi cập nhật. Mỗi bản có liên kết tới trang của nó trên GitHub, nơi có chương trình cho amd64 và arm64, trình cài đặt, danh sách checksum và chữ ký. Cách cập nhật xem ở trang [Cập nhật](./docs/update).
 
 ::: warning Quay về bản cũ sau khi cập nhật
-v0.21.0, v0.22.0, v0.23.0 và v0.24.0 đều đổi định dạng cơ sở dữ liệu của panel ở lần chạy đầu tiên. Sau đó, bản cũ hơn sẽ không chịu chạy với dữ liệu này nữa. Nếu muốn giữ đường lui, hãy chép thư mục `/var/lib/nefo` trước khi cập nhật, như hướng dẫn ở trang [Cập nhật](./docs/update#if-an-update-fails).
+v0.21.0, v0.22.0, v0.23.0, v0.24.0 và v0.25.0 đều đổi định dạng cơ sở dữ liệu của panel ở lần chạy đầu tiên. Sau đó, bản cũ hơn sẽ không chịu chạy với dữ liệu này nữa. Nếu muốn giữ đường lui, hãy chép thư mục `/var/lib/nefo` trước khi cập nhật, như hướng dẫn ở trang [Cập nhật](./docs/update#if-an-update-fails).
 :::
+
+## v0.25.0
+
+Ngày 5/12/2026 · [Bản phát hành trên GitHub](https://github.com/nefocp/nefo/releases/tag/v0.25.0)
+
+Địa chỉ thật của khách sau proxy của Cloudflare, và một bản phát hành bảo mật. Một đợt rà soát panel đã tìm ra những cách để người dùng của một website, một tệp được nhập, một bản sao lưu hay một khóa API chỉ-đọc vươn xa hơn mức được phép. Tất cả đều được sửa trong bản này: hãy cập nhật sớm, và đọc mục **Trước khi cập nhật** trước.
+
+**Mới**
+
+- **Khách vào qua proxy của Cloudflare:** một công tắc cho từng website, ở thẻ **Chặn truy cập**. Khi bật, web server lấy địa chỉ của khách từ header `CF-Connecting-IP`, nhưng chỉ với những yêu cầu đến từ địa chỉ của Cloudflare. Nhờ vậy log truy cập, PHP, danh sách địa chỉ bị chặn, giới hạn tốc độ, thống kê lượt truy cập và các ứng dụng thấy địa chỉ của khách thay vì của Cloudflare. Tính năng chạy trên Nginx và Apache. OpenLiteSpeed chỉ làm được việc này cho cả máy chủ, nên không có ở đó. Khi có website dùng tính năng này, panel cập nhật danh sách địa chỉ của Cloudflare mỗi tháng một lần. Xem [Khi đứng sau proxy của Cloudflare](./docs/websites#behind-cloudflare-s-proxy).
+
+**Bảo mật**
+
+- **Nhập SQL** (tải lên cơ sở dữ liệu, nhập website, khôi phục bản sao lưu) chạy client `mysql` bằng quyền root, nên một tệp dump có thể dùng các lệnh riêng của client: `\!` mở được shell root, còn `LOAD DATA LOCAL INFILE` đọc được bất kỳ tệp nào trên máy chủ. Cả hai giờ đều bị tắt, và việc nhập dừng lại kèm số dòng. Các procedure, function, trigger, event và view trong tệp dump được nhập giờ thuộc về tài khoản import riêng của cơ sở dữ liệu đó, không phải tài khoản mà tệp dump ghi (ví dụ `root`), nên chúng chỉ chạm được vào cơ sở dữ liệu của chính mình. Ngoài ra, quyền của người dùng cơ sở dữ liệu trên những tên có `_` còn với tới cả cơ sở dữ liệu khác (trong phân quyền của MySQL, `_` khớp với mọi ký tự): panel sửa lại các quyền này khi khởi động.
+- **Bản sao lưu tìm thấy trên kho** không còn được tin như bản sao lưu của chính panel. Trước khi khôi phục, bạn đọc được bản sao lưu sẽ thiết lập những gì, và các chỉ thị Nginx riêng của nó cũng như reverse proxy về một địa chỉ trên chính máy chủ này chỉ được dùng nếu bạn tick chọn. Bản sao lưu website tìm thấy chỉ nạp các cơ sở dữ liệu của chính nó, các tệp mà bản lưu trữ gán cho root hoặc đánh dấu setuid được chuyển cho người dùng của website, và các liên kết trỏ ra ngoài website bị bỏ qua. Bản sao tên `.enc` mà không được mã hóa sẽ bị từ chối, còn bản sao không mã hóa trên một kho có mã hóa chỉ được đưa vào danh sách sau khi bạn xác nhận. Xem [Bản sao lưu tìm thấy trên kho](./docs/backups#found-backups).
+- **Bản sao lưu ứng dụng:** khi khôi phục, panel chỉ lấy dữ liệu của ứng dụng từ bản lưu trữ và từ chối liên kết đặt ở chỗ các thư mục của ứng dụng. Tệp Compose và các secret của ứng dụng được kiểm tra trước mỗi lần khởi động.
+- **Liên kết do người dùng của website đặt:** panel làm việc bằng quyền root trong thư mục của các website, và một liên kết tượng trưng (symlink) do người dùng PHP hoặc SFTP của website đặt có thể khiến khóa tệp, việc cài ứng dụng (WooCommerce, Moodle và các ứng dụng khác), việc đẩy bản staging WordPress, việc nhập website, việc giải nén hay trình quản lý tệp thay đổi tệp nằm ngoài website. Giờ chúng từ chối đi qua liên kết. Nginx chỉ phục vụ một tệp qua liên kết khi liên kết và tệp có cùng chủ sở hữu, nên một website không thể phục vụ tệp của website khác. Một named pipe (FIFO) không còn làm treo việc tải xuống, sao lưu hay quét mã độc.
+- **OpenLiteSpeed** lấy địa chỉ của khách từ header `X-Forwarded-For`, `X-Real-IP` hoặc `CF-Connecting-IP`, mà khách nào cũng gửi được, nên có thể vượt qua danh sách địa chỉ bị chặn và chặn theo quốc gia. Giờ nó dùng địa chỉ của kết nối; panel sửa cài đặt của máy chủ khi khởi động. Ngoài ra, các dòng trong `.htaccess` của website có ký tự điều khiển, hoặc có `CacheKeyModify` khác với của plugin LiteSpeed Cache, có thể thêm cài đặt riêng vào cấu hình OpenLiteSpeed của website: giờ chúng bị bỏ qua.
+- **Đăng nhập:** nhiều lượt thử gửi cùng lúc có thể đều được kiểm tra trước khi lượt sai đầu tiên được tính, vượt quá giới hạn 5 lần sai. Giờ mỗi lượt được tính trước khi kiểm tra, và các lượt dư nhận thông báo "Có quá nhiều lượt đăng nhập cùng lúc" mà không bị tính là sai. Mã 2FA và các biểu mẫu hỏi lại mật khẩu cũng vậy.
+- **Khóa API:** khóa chỉ-đọc giờ chỉ đọc được trạng thái và các danh sách. Nó không còn đọc được log, nhật ký hoạt động, tác vụ, tiến trình, cron job, tệp hay bất cứ thứ gì chứa mật khẩu. Tạo khóa mới phải nhập mật khẩu, và mã 2FA nếu đã bật. Đổi mật khẩu cũng thu hồi luôn các khóa API, trừ khi bạn bỏ chọn **Xóa luôn các khóa API của tôi**, và `nefo reset-password` cũng vậy (`--keep-api-keys` để giữ lại). Terminal đang mở sẽ đóng khi bạn đăng xuất hoặc đổi mật khẩu. Xem [Khóa API](./docs/api).
+- **phpMyAdmin và Adminer:** một giá trị trong cơ sở dữ liệu (ví dụ ảnh SVG) được hiện hoặc tải xuống qua hai công cụ này có thể chạy script tại địa chỉ của panel. Những gì chúng gửi mà không phải trang hay tệp của chính công cụ giờ được đặt trong sandbox hoặc gửi dưới dạng tệp tải xuống, và transformation wrapper của phpMyAdmin bị từ chối, trừ ảnh.
+- **Cập nhật:** bản phát hành giờ ký cả số phiên bản. `nefo update` và **Kiểm tra cập nhật** từ chối bản phát hành không mới hơn phiên bản đang chạy (dùng `nefo update --downgrade` khi bạn thật sự muốn), nên ai đó phục vụ được các tệp phát hành cũ cũng không đưa được panel của bạn về một phiên bản có lỗi đã biết. Xem [Bản phát hành được kiểm tra thế nào](./docs/update#how-releases-are-verified).
+- **Kho SFTP:** khi bạn lưu một kho mà máy chủ của nó giờ đưa ra khóa máy chủ (host key) khác với khóa đã tin cậy, panel dừng lại trước khi gửi mật khẩu hay khóa, và hiện cả hai dấu vân tay. Chỉ chọn **Tin cậy khóa mới và lưu** nếu bạn biết trước sự thay đổi này.
+- Bản sao được mã hóa mà header của nó đòi thông số scrypt quá lớn sẽ bị từ chối, thay vì khiến việc khôi phục tốn rất nhiều bộ nhớ và thời gian.
+
+**Thay đổi**
+
+- Khi khóa tệp không khóa lại được sau một thay đổi, website hiện **Chưa khóa: không khóa lại được** kèm nút **Khóa lại**, thay vì trông như vẫn đang khóa, và panel thử lại mỗi giờ.
+
+**Đã sửa**
+
+- Cài Laravel hoặc Drupal bị lỗi ("//vendor/composer does not exist"), vì Composer chạy trong `/`.
+
+**Trước khi cập nhật**
+
+- v0.25.0 đổi định dạng cơ sở dữ liệu của panel (xem cảnh báo ở trên), và các bản phát hành đến v0.24.1 không ký số phiên bản, nên `nefo update` từ chối chúng. Muốn quay về thì phải cài bản cũ bằng tay, cùng bản chép `/var/lib/nefo` bạn đã làm trước khi cập nhật.
+- Ở lần chạy đầu tiên, v0.25.0 viết lại cấu hình Nginx và OpenLiteSpeed của các website và sửa quyền cơ sở dữ liệu. Các website vẫn chạy bình thường.
+- Website được khôi phục từ bản sao lưu tìm thấy trên kho trước bản cập nhật này đã được thiết lập theo mọi thứ bản sao lưu yêu cầu, kể cả chỉ thị Nginx riêng và địa chỉ proxy, và giờ panel coi các bản sao lưu đó là của chính mình. Nếu bạn từng khôi phục một bản sao lưu không phải do bạn tạo, hãy kiểm tra lại các website đó.
+- Nhập tệp dump có lệnh của client `mysql` (dòng bắt đầu bằng `\`, như `\!` hay `\.`) hoặc có `LOAD DATA LOCAL INFILE` giờ sẽ dừng kèm lỗi. Tệp dump do `mysqldump`, phpMyAdmin và các panel khác tạo không có những thứ này. Procedure đọc cơ sở dữ liệu khác sẽ ngừng hoạt động, vì giờ nó chạy bằng tài khoản import của chính cơ sở dữ liệu của nó.
+- Script đọc log hay tệp bằng khóa API chỉ-đọc giờ cần khóa toàn quyền, và tạo khóa qua API cần `password` (và `code` khi bật 2FA).
 
 ## v0.24.1
 

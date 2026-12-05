@@ -178,8 +178,8 @@ func nginxVhostCases() map[string]vhostData {
 		for _, c := range cc {
 			d.GeoFiles = append(d.GeoFiles, "/etc/apache2/panel/geo/"+c+".conf")
 		}
-		d.GeoTrusted = []string{"173.245.48.0/20", "2400:cb00::/32", "2a06:98c0::/29"}
-		d.GeoCF = addrRegex(d.GeoTrusted)
+		d.CFTrusted = []string{"173.245.48.0/20", "2400:cb00::/32", "2a06:98c0::/29"}
+		d.GeoCF = addrRegex(d.CFTrusted)
 		d.GeoSelf = addrRegex([]string{"203.0.113.10/32", "2001:db8::10/128"})
 		return d
 	}
@@ -196,6 +196,26 @@ func nginxVhostCases() map[string]vhostData {
 			return d
 		}(), GeoBlock, "CN"),
 		"country-everything": geo(everythingVhost(php(force(base))), GeoAllow, "VN", "ZZ"),
+	} {
+		cases[n] = d
+	}
+	// The visitor's address behind Cloudflare's proxy (realip.go), with the
+	// fields of every server: Nginx includes the shared file, Apache trusts
+	// the prefixes, OpenLiteSpeed has neither.
+	cf := func(d vhostData) vhostData {
+		d.CFInclude = "/etc/nginx/panel/cloudflare-realip.conf"
+		d.CFTrusted = []string{"173.245.48.0/20", "2400:cb00::/32", "2a06:98c0::/29"}
+		return d
+	}
+	for n, d := range map[string]vhostData{
+		"cloudflare-php":        cf(php(base)),
+		"cloudflare-ssl":        cf(ssl(php(base))),
+		"cloudflare-force":      cf(force(php(base))),
+		"cloudflare-blocked":    cf(func() vhostData { d := php(base); d.BlockedIPs = []string{"198.51.100.7"}; return d }()),
+		"cloudflare-app":        cf(app(base)),
+		"cloudflare-proxy":      cf(proxyGoldenCases(base, ssl, force)["proxy-ssl"]),
+		"cloudflare-country":    cf(geo(force(php(base)), GeoBlock, "CN")),
+		"cloudflare-everything": cf(everythingVhost(php(force(base)))),
 	} {
 		cases[n] = d
 	}
@@ -385,8 +405,15 @@ func goldenSites() []*store.Site {
 		// A reverse proxy site (an IP upstream: no resolver read from the machine).
 		{ID: 11, Domain: "proxy.example.com", SysUser: "proxy_example_com", ProxyURL: "https://10.0.0.5:8443/app",
 			ProxyOpts: store.ProxyOptions{WebSocket: true, Forwarded: true, Timeout: 90}, SSL: true, PHPUpload: 64, PHPTime: 300},
+		// Behind Cloudflare's proxy (see goldenProtect).
+		{ID: 12, Domain: "cf.example.com", SysUser: "cf_example_com", PHPVersion: "8.3", SSL: true, ForceHTTPS: true,
+			PHPMemory: 256, PHPUpload: 64, PHPTime: 300, BlockedIPs: "198.51.100.7", RateLimit: 10},
 	}
 }
+
+// goldenProtect are the protection settings of goldenSites: the visitor's
+// address from Cloudflare's proxy for cf.example.com.
+var goldenProtect = []*store.SiteProtect{{SiteID: 12, CFRealIP: true}}
 
 func TestNginxGoldenManager(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -396,6 +423,17 @@ func TestNginxGoldenManager(t *testing.T) {
 	for _, version := range []string{"1.24.0", "1.26.3"} {
 		m := goldenManager(t, version)
 		suffix := fmt.Sprintf("-%s-ipv6=%v", version, ipv6Enabled())
+		for _, s := range goldenSites() {
+			// The store gives sites their own IDs: protections need them.
+			if err := m.store.CreateSite(ctx, &store.Site{Domain: s.Domain, SysUser: s.SysUser}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, p := range goldenProtect {
+			if err := m.store.SetSiteProtect(ctx, p); err != nil {
+				t.Fatal(err)
+			}
+		}
 		for _, s := range goldenSites() {
 			out, err := m.vhostBytes(ctx, s)
 			if err != nil {

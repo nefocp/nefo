@@ -148,6 +148,22 @@ func checkTree(t *testing.T, dir string) {
 	}
 }
 
+// checkTreeFound is checkTree for a backup found on a storage: the link
+// that points out of the folder is left out, the rest is as it was.
+func checkTreeFound(t *testing.T, dir string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		checkTree(t, dir)
+		return
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "outside")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a link out of the folder was restored from a found backup: %v", err)
+	}
+	os.Symlink("/etc/hostname", filepath.Join(dir, "outside"))
+	checkTree(t, dir)
+	os.Remove(filepath.Join(dir, "outside"))
+}
+
 func archiveNames(t *testing.T, file string) []string {
 	t.Helper()
 	f, err := os.Open(file)

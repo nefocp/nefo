@@ -343,6 +343,10 @@ var migrations = []string{
 	// for other sites.
 	`ALTER TABLE sites ADD COLUMN proxy_url TEXT NOT NULL DEFAULT '';
 	ALTER TABLE sites ADD COLUMN proxy_opts TEXT NOT NULL DEFAULT '';`,
+	// 28: the website's visitors come through Cloudflare's proxy: the web
+	// server takes their address from CF-Connecting-IP, trusted only from
+	// Cloudflare's addresses (see hosting/realip.go). Off for every site.
+	`ALTER TABLE site_protect ADD COLUMN cf_real_ip INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // Open opens (and creates or upgrades) the database in dataDir.
@@ -457,22 +461,42 @@ func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 
 // SetPassword replaces a user's password hash and signs out all of their sessions.
 func (s *Store) SetPassword(ctx context.Context, userID int64, passwordHash string) error {
+	_, err := s.setPassword(ctx, userID, passwordHash, false)
+	return err
+}
+
+// SetPasswordAndRevokeKeys is SetPassword that also revokes all of the
+// user's API keys, in the same transaction. It returns how many keys it
+// revoked.
+func (s *Store) SetPasswordAndRevokeKeys(ctx context.Context, userID int64, passwordHash string) (int64, error) {
+	return s.setPassword(ctx, userID, passwordHash, true)
+}
+
+func (s *Store) setPassword(ctx context.Context, userID int64, passwordHash string, revokeKeys bool) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, passwordHash, userID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
+		return 0, ErrNotFound
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID); err != nil {
-		return err
+		return 0, err
 	}
-	return tx.Commit()
+	var revoked int64
+	if revokeKeys {
+		res, err := tx.ExecContext(ctx, `DELETE FROM api_keys WHERE user_id = ?`, userID)
+		if err != nil {
+			return 0, err
+		}
+		revoked, _ = res.RowsAffected()
+	}
+	return revoked, tx.Commit()
 }
 
 // SetTOTP stores a user's 2FA secret and whether 2FA is switched on.

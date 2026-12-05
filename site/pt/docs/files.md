@@ -27,7 +27,7 @@ Dentro da pasta de um site, `/var/www/example.com`, cada operação fica restrit
 - Os caminhos não conseguem subir para fora com `..`, e os links simbólicos não conseguem apontar para fora da pasta. Um site invadido que plante um link para `/etc` não consegue enganar o painel para mexer em arquivos do sistema.
 - Os novos arquivos e pastas pertencem ao usuário do site, para que o PHP dele possa usá-los.
 - Mover, compactar ou extrair entre a pasta de um site e qualquer outra pasta é recusado. Baixe o arquivo e envie-o para onde você precisa.
-- Enquanto os [arquivos do site estiverem bloqueados](./website-protection#lock-a-website-s-files), você só pode alterar as pastas graváveis dele e as pastas `tmp` e `logs`. No resto da pasta do site, o gerenciador de arquivos recusa, com uma mensagem de que os arquivos estão bloqueados.
+- Enquanto os [arquivos do site estiverem bloqueados](./website-protection#lock-a-website-s-files), você só pode alterar as pastas graváveis dele e as pastas `tmp` e `logs`. No resto da pasta do site, o gerenciador de arquivos recusa, com uma mensagem de que os arquivos estão bloqueados. Ele também não altera nada através de um link simbólico ali, já que o usuário do site poderia colocar em uma pasta gravável um link que aponte para uma pasta bloqueada.
 
 Estas pastas não podem ser excluídas, renomeadas nem ter as permissões alteradas:
 
@@ -42,7 +42,7 @@ Estas pastas não podem ser excluídas, renomeadas nem ter as permissões altera
 2. Faça as alterações. Ctrl+S salva, e a tecla Tab insere uma tabulação.
 3. Selecione **Salvar** e depois **Fechar**.
 
-O editor abre arquivos de texto de até 2 MB. Arquivos binários e arquivos maiores são recusados: baixe-os. Um arquivo salvo mantém as permissões e o proprietário. Se você fechar o editor com alterações não salvas, o painel pergunta antes.
+O editor abre arquivos de texto de até 2 MB. Arquivos binários e arquivos maiores são recusados: baixe-os. FIFOs e outros arquivos especiais também são recusados, mesmo quando um arquivo é trocado por um deles enquanto abre. Um arquivo salvo mantém as permissões e o proprietário. Se você fechar o editor com alterações não salvas, o painel pergunta antes.
 
 Para criar um arquivo, selecione **Novo arquivo**, informe um nome em **Nome do novo arquivo** e selecione **OK**. Para criar uma pasta, selecione **Nova pasta**. Os novos arquivos recebem as permissões `0644`, e as novas pastas, `0755`.
 
@@ -56,7 +56,7 @@ Uma barra de progresso mostra o envio. Um envio pode ter até 4 GB no total. Os 
 
 ## Baixar um arquivo {#download-a-file}
 
-Abra o menu de um arquivo e selecione **Baixar**. Só arquivos podem ser baixados. Para baixar uma pasta, compacte-a antes.
+Abra o menu de um arquivo e selecione **Baixar**. Só arquivos podem ser baixados, não FIFOs ou outros arquivos especiais. Para baixar uma pasta, compacte-a antes.
 
 ## Baixar de uma URL {#download-from-a-url}
 
@@ -114,6 +114,8 @@ O painel extrai arquivos compactados `.zip`, `.tar.gz`, `.tgz` e `.tar`:
 
 - Os arquivos existentes com o mesmo nome são sobrescritos.
 - Os links simbólicos e os arquivos especiais do arquivo compactado são pulados.
+- Nada é gravado através de um link simbólico: se uma pasta dos caminhos do arquivo compactado for um link simbólico no servidor, a extração para com uma mensagem, e um arquivo que o arquivo compactado traz substitui um link simbólico com o mesmo nome em vez de gravar onde ele aponta. Dentro da pasta de um site, a pasta de destino também não pode ser um link simbólico.
+- Em um site com os [arquivos bloqueados](./website-protection#lock-a-website-s-files), cada arquivo e pasta que o arquivo compactado cria precisa estar em uma pasta gravável.
 - Os arquivos recebem as permissões `0644`, ou `0755` quando eram executáveis. Eles pertencem ao usuário do site dentro da pasta de um site, e ao root nas outras.
 - Arquivos compactados com mais de 20 GB de conteúdo ou mais de 500.000 arquivos são recusados.
 

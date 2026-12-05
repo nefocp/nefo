@@ -2,7 +2,10 @@
 //
 // A release publishes VERSION, checksums.txt and nefo-linux-<arch>. The
 // downloaded binary must match its SHA-256 in checksums.txt, and is moved
-// into place atomically before the service restarts.
+// into place atomically before the service restarts. checksums.txt also
+// lists the SHA-256 of VERSION (releases after 0.24.1), so the signature covers the
+// version: an older signed release, replayed by whoever can change the
+// download, is refused unless the administrator asks for a downgrade.
 package update
 
 import (
@@ -40,6 +43,11 @@ type Updater struct {
 	binary string
 	run    run.Runner
 	client *http.Client
+
+	// AllowDowngrade lets Apply install a release that is not newer than
+	// the running version ("nefo update --downgrade").
+	AllowDowngrade bool
+	current        string // the running version: version.Version, replaced in tests
 }
 
 // New returns an Updater. base must be https (http is allowed for localhost,
@@ -52,7 +60,8 @@ func New(base, binary string, r run.Runner) (*Updater, error) {
 	if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost"))) {
 		return nil, fmt.Errorf("update_url must be an https:// address")
 	}
-	return &Updater{base: strings.TrimRight(base, "/"), binary: binary, run: r, client: &http.Client{Timeout: 10 * time.Minute}}, nil
+	return &Updater{base: strings.TrimRight(base, "/"), binary: binary, run: r, client: &http.Client{Timeout: 10 * time.Minute},
+		current: version.Version}, nil
 }
 
 var versionRe = regexp.MustCompile(`^v?[0-9A-Za-z.+-]{1,40}$`)
@@ -78,23 +87,34 @@ func (u *Updater) get(ctx context.Context, name string, max int64, w io.Writer) 
 	return err
 }
 
-// Latest returns the version of the latest release.
+// Latest returns the version of the latest release, to show what is
+// available. It is not checked against the signature: Apply checks it.
 func (u *Updater) Latest(ctx context.Context) (string, error) {
-	var b strings.Builder
+	v, _, err := u.latest(ctx)
+	return v, err
+}
+
+// latest returns the version of the latest release and its VERSION file as
+// downloaded.
+func (u *Updater) latest(ctx context.Context) (string, []byte, error) {
+	var b bytes.Buffer
 	if err := u.get(ctx, "VERSION", 100, &b); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	v := strings.TrimSpace(b.String())
 	if !versionRe.MatchString(v) {
-		return "", errors.New("the release has an invalid VERSION file")
+		return "", nil, errors.New("the release has an invalid VERSION file")
 	}
-	return v, nil
+	return v, b.Bytes(), nil
 }
 
 // Apply downloads the latest binary, checks it and replaces the installed
-// one, then asks systemd to restart the panel.
+// one, then asks systemd to restart the panel. It refuses a release whose
+// checksums.txt does not list VERSION (releases up to 0.24.1: their version
+// is not signed), and one that is not newer than the running version
+// unless AllowDowngrade.
 func (u *Updater) Apply(ctx context.Context, lg Logger) (string, error) {
-	latest, err := u.Latest(ctx)
+	latest, versionFile, err := u.latest(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -119,14 +139,23 @@ func (u *Updater) Apply(ctx context.Context, lg Logger) (string, error) {
 	} else {
 		lg.Logf("Development build: the release signature is not checked")
 	}
-	want := ""
-	for _, line := range strings.Split(sums.String(), "\n") {
-		if f := strings.Fields(line); len(f) == 2 && strings.TrimPrefix(f[1], "*") == asset {
-			want = f[0]
-		}
-	}
+	want, wantVersion := checksumOf(sums.String(), asset), checksumOf(sums.String(), "VERSION")
 	if len(want) != 64 {
 		return "", fmt.Errorf("checksums.txt has no entry for %s", asset)
+	}
+	if len(wantVersion) != 64 {
+		return "", errors.New("the release does not sign its version (checksums.txt has no entry for VERSION): not installed")
+	}
+	if sum := sha256.Sum256(versionFile); hex.EncodeToString(sum[:]) != wantVersion {
+		return "", errors.New("the VERSION file does not match checksums.txt: not installed")
+	}
+	switch newer, known := Newer(latest, u.current); {
+	case !known:
+		// A development build ("dev", a commit): any release is an update.
+	case !newer && !u.AllowDowngrade:
+		return "", &NotNewerError{Latest: latest, Current: u.current}
+	case !newer:
+		lg.Logf("Installing %s over %s, as asked: a downgrade", latest, u.current)
 	}
 
 	lg.Logf("Downloading %s %s", asset, latest)

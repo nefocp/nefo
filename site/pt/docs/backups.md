@@ -63,6 +63,8 @@ O painel recusa estas pastas, qualquer pasta dentro delas e qualquer pasta que c
 
 Por isso `/var` e `/var/lib` não podem ter backup inteiros, mas `/var/www` ou `/etc` podem.
 
+Uma pasta cujo caminho passa por um link simbólico que um usuário diferente do root pode ter criado ou alterado também é recusada, no backup e na restauração: do contrário, o usuário de um site poderia pôr um link no lugar de uma pasta dentro do site, e a restauração esvaziaria e preencheria a pasta para a qual o link aponta, como `/etc/profile.d`. Links que só o root pode alterar, como `/lib` → `/usr/lib`, são seguidos. Use o caminho real da pasta.
+
 ## Backups automáticos {#automatic-backups}
 
 1. Vá até **Backups** e selecione **Adicionar agendamento**.
@@ -134,7 +136,7 @@ Selecione **Testar e salvar**. O painel se conecta, grava, lista, lê e exclui u
 
 ### Fixação da chave de host {#host-key-pinning}
 
-**Testar e salvar** confia na chave de host que o servidor SFTP apresenta naquele momento, e a mostra em **Chave de host confiável**. Toda conexão posterior precisa apresentar exatamente essa chave, ou o envio do backup falha.
+O primeiro **Testar e salvar** confia na chave de host que o servidor SFTP apresenta naquele momento, e a mostra em **Chave de host confiável**. Toda conexão posterior precisa apresentar exatamente essa chave, ou o envio do backup falha. Isso inclui **Testar e salvar** para o mesmo servidor e porta: alterar a conta, a pasta ou a criptografia mantém a chave confiável.
 
 Antes de confiar no armazenamento, compare a impressão digital com a chave do próprio servidor de backup. No servidor de backup, rode:
 
@@ -142,7 +144,7 @@ Antes de confiar no armazenamento, compare a impressão digital com a chave do p
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-Se o servidor de backup foi reinstalado ou as chaves dele mudaram de propósito, selecione **Alterar** e **Testar e salvar** de novo para confiar na nova chave. O painel então avisa que a chave foi substituída.
+Se o servidor apresentar outra chave, **Testar e salvar** para e mostra **O servidor apresenta outra chave de host**, com a impressão digital confiável e a apresentada agora. Nada é salvo. Se o servidor de backup foi reinstalado ou as chaves dele mudaram de propósito, confira a nova impressão digital no servidor de backup e selecione **Confiar na nova chave e salvar**: o painel confia exatamente nessa chave e avisa que a chave foi substituída. Salvar outro servidor ou outra porta confia na chave que ele apresenta, como na primeira vez.
 
 ::: warning
 Uma chave de host alterada também pode significar que alguém está interceptando a conexão. Se você não esperava a mudança, confira o servidor de backup antes de confiar na nova chave.
@@ -230,7 +232,7 @@ Sem a frase secreta, os backups criptografados não podem ser restaurados: nem p
 
 O que muda:
 
-- A cópia criptografada tem o nome do backup com `.enc` acrescentado: `example.com_20261126-030000.tar.gz.enc`.
+- A cópia criptografada tem o nome do backup com `.enc` acrescentado: `example.com_20261126-030000.tar.gz.enc`. Um arquivo com esse nome precisa estar criptografado: um arquivo compactado sem criptografia chamado `.enc` é recusado, porque o painel nunca envia um assim.
 - Na lista de **Backups**, a etiqueta do armazenamento na coluna **Armazenado em** mostra um cadeado em vez de uma nuvem.
 - A linha do armazenamento em **Armazenamento remoto** mostra **Criptografado**.
 - A frase secreta nunca é mostrada de novo. Para mantê-la quando você alterar outras configurações, deixe a **Frase secreta** vazia.
@@ -259,7 +261,7 @@ Criptografar custa pouco: derivar a chave leva cerca de um quarto de segundo e 6
 2. Selecione **Restaurar** na linha dele.
 3. Digite o nome que a janela pede (o domínio, o nome do banco de dados, o caminho da pasta ou o nome do app) e selecione **Restaurar**.
 
-O painel primeiro confere o checksum SHA-256 do arquivo compactado, e recusa um arquivo danificado antes de alterar qualquer coisa. Se o arquivo não estiver mais neste servidor, ele é baixado do armazenamento remoto.
+O painel primeiro confere o checksum SHA-256 do arquivo compactado, e recusa um arquivo danificado antes de alterar qualquer coisa. Se o arquivo não estiver mais neste servidor, ele é baixado do armazenamento remoto. Um backup encontrado em um armazenamento não tem checksum: em vez disso, o painel o lê inteiro, e o restaura com menos permissões (veja [Backups encontrados em um armazenamento](#found-backups)).
 
 Se a cópia estiver criptografada, o painel a descriptografa enquanto a baixa, com a frase secreta do armazenamento (ou uma anterior que este servidor lembra). A conferência do SHA-256 roda então no arquivo compactado descriptografado, como em qualquer outro backup. Quando um backup só está no armazenamento remoto e a cópia dele está criptografada, a janela **Restaurar** tem um campo **Frase secreta da criptografia (opcional)**. Deixe-o vazio para usar a frase secreta do armazenamento. Informe a frase secreta que estava em uso quando a cópia foi enviada se o armazenamento foi configurado de novo desde então, por exemplo depois de você removê-lo e acrescentá-lo com uma nova frase secreta.
 
@@ -282,9 +284,20 @@ O que uma restauração substitui:
 | **Site** | Todos os arquivos da pasta do site são excluídos, exceto `tmp` e `logs`, e os arquivos do backup são colocados de volta, com o usuário do site como proprietário. Cada banco de dados do backup é esvaziado e preenchido a partir do dump dele. Um banco de dados que não existe mais é criado de novo, ligado ao site, com a senha do usuário dele tirada do backup (os backups feitos antes da v0.24.0 não a têm: o banco de dados então recebe uma nova senha). Um banco de dados que não está mais ligado a um site é ligado ao site restaurado. No WordPress, a senha atual do banco de dados é gravada no `wp-config.php` |
 | **Banco de dados** | O banco de dados é apagado, criado de novo vazio e preenchido a partir do dump |
 | **Pasta** | O backup é descompactado primeiro ao lado do conteúdo atual. Só quando isso funciona o conteúdo da pasta é substituído, por isso um backup quebrado deixa a pasta como estava. Os arquivos acrescentados depois do backup são excluídos. Os proprietários, as permissões e os links simbólicos voltam. Uma pasta que não existe é criada |
-| **App** | Os contêineres do app param, a pasta e os dados dele são substituídos, os contêineres iniciam de novo e os dumps dos bancos de dados são carregados. As senhas salvas no backup também voltam |
+| **App** | Os contêineres do app param, os dados dele são substituídos, os contêineres iniciam de novo e os dumps dos bancos de dados são carregados. As senhas salvas no backup também voltam. O arquivo Compose e os arquivos de segredos são gravados de novo pelo painel, nunca tirados do backup (veja [Backups de apps](#app-backups)) |
 
 Os dumps dos backups de sites e de bancos de dados são carregados como uma [importação](./databases#import) na página **Bancos de dados**: com um usuário temporário do MariaDB ou do MySQL que só pode usar aquele banco de dados, por isso um dump nunca grava em outro banco de dados.
+
+### Backups encontrados em um armazenamento {#found-backups}
+
+Um backup que **Encontrar backups** achou em um armazenamento e que você adicionou à lista não tem checksum registrado: o painel não tem como saber quem o fez, já que qualquer pessoa que pode gravar no armazenamento pode colocar um arquivo ali. A caixa de diálogo de restauração mostra o que o backup configura antes de você confirmar, e a restauração tira dele menos do que dos backups do próprio painel:
+
+- só os bancos de dados que o backup lista, e para um site só os bancos de dados dele ou os que ainda não existem aqui;
+- as diretivas próprias do servidor web do site só se você marcar **Usar estas diretivas** na caixa de diálogo;
+- um proxy reverso para este próprio servidor só se você marcar **Recriar este proxy para um endereço deste servidor** na janela, e nunca um para um endereço link-local ou de metadados da nuvem;
+- para uma pasta: nenhum arquivo do root, nenhum bit setuid ou setgid e nenhum link simbólico para fora da pasta.
+
+Veja os detalhes em [Backups encontrados em um armazenamento](./restore-new-server#found-backups).
 
 ### Restaurar um site que foi excluído {#restore-a-website-that-was-deleted}
 
@@ -305,6 +318,8 @@ Os apps Docker da [loja de aplicativos](./apps) guardam os seus dados fora da pa
 - Antes da atualização de um app, o painel faz um backup. Se esse backup falhar, a atualização não começa.
 
 Dependendo do app, o painel pausa os contêineres dele enquanto copia os arquivos, ou faz antes o dump dos bancos de dados dele com as ferramentas próprias deles. Restaure os backups de apps na página **Backups**, como qualquer outro. Uma restauração precisa que o app esteja instalado. Depois que você desinstala um app, os backups dele ficam na lista com o nome e o logotipo dele: instale o app de novo (um app com site, no mesmo domínio) e depois restaure.
+
+Uma restauração tira do backup só os dados do app (`data/` na pasta dele). O arquivo Compose e os arquivos de segredos são gravados de novo para o app como ele está instalado, e conferidos com as [verificações de segurança](./apps#the-safety-checks-on-docker-apps) antes de os contêineres iniciarem. A pasta de dados e cada pasta de volume precisam ser pastas reais: um link simbólico ou um arquivo especial ali faz o backup ser recusado antes de qualquer alteração. As senhas salvas no backup só voltam se tiverem a forma das que o painel gera.
 
 ## Excluir um backup {#delete-a-backup}
 

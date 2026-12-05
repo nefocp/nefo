@@ -25,7 +25,9 @@ const olsErrorDir = "/usr/local/lsws/panel-errors"
 func olsCases() map[string]olsVhost {
 	cases := map[string]olsVhost{}
 	for n, d := range nginxVhostCases() {
-		if d.CacheZone != "" { // Nginx only
+		// Nginx only; OpenLiteSpeed ignores the Cloudflare fields (see
+		// TestRealIPRender).
+		if d.CacheZone != "" || strings.HasPrefix(n, "cloudflare-") {
 			continue
 		}
 		d.LogDir, d.SnippetDir, d.EmptyRoot = "/var/log/openlitespeed", "/usr/local/lsws/panel", "/var/lib/panel-acme"
@@ -479,7 +481,7 @@ func TestOLSShared(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := string(hook)
-		mustContain(t, s, "disableWebAdmin           1", "followSymbolLink        2", "forceStrictOwnership    1",
+		mustContain(t, s, "disableWebAdmin           1", "useIpInProxyHeader        0", "followSymbolLink        2", "forceStrictOwnership    1",
 			"include                   /usr/local/lsws/panel/sites/*.conf", "map                     _default *",
 			"enableCache             0", "dir                     /usr/local/lsws/panel/*", "address                 127.0.0.1:7809")
 		mustNotContain(t, s, ":7080", "lsphp", "scriptHandler", "lsapi")

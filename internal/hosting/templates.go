@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	htmltemplate "html/template"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,7 +19,7 @@ import (
 // poolData check them again before rendering, so a bug elsewhere can never
 // inject directives into Nginx or PHP configuration.
 
-var funcs = template.FuncMap{"app": func() string { return version.AppName }}
+var funcs = template.FuncMap{"app": func() string { return version.AppName }, "dir": path.Dir}
 
 func mustTemplate(name, text string) *template.Template {
 	return template.Must(template.New(name).Funcs(funcs).Option("missingkey=error").Parse(text))
@@ -167,8 +168,20 @@ var vhostTmpl = func() *template.Template {
 	template.Must(t.New("pagecache").Parse(vhostPageCache))
 	template.Must(t.New("geo").Parse(vhostGeo))
 	template.Must(t.New("upstream").Parse(vhostUpstream))
+	template.Must(t.New("realip").Parse(vhostRealIP))
 	return t
 }()
+
+// vhostRealIP takes the visitor's address from Cloudflare's CF-Connecting-IP
+// for a site behind Cloudflare's proxy (see realip.go): the shared file
+// trusts the header from Cloudflare's addresses only. Both server blocks
+// have it, so the redirect to HTTPS and the Git webhook see the visitor too.
+const vhostRealIP = `
+{{- if .CFInclude}}
+    # Visitors come through Cloudflare's proxy: their address is the one in
+    # CF-Connecting-IP, trusted only from Cloudflare's addresses.
+    include {{.CFInclude}};
+{{- end}}`
 
 // vhostGeo refuses the visitors of blocked countries (see geo.go, which
 // defines $panel_country at http level). It runs before the locations, so
@@ -205,6 +218,7 @@ server {
     listen [::]:80;
 {{- end}}
     server_name {{.ServerNames}};
+{{- template "realip" .}}
 
     include {{.SnippetDir}}/acme.conf;
 {{- if and .SSL .ForceHTTPS}}
@@ -228,6 +242,7 @@ server {
     http2 on;
 {{- end}}
     server_name {{.ServerNames}};
+{{- template "realip" .}}
 
     ssl_certificate     {{.CertFile}};
     ssl_certificate_key {{.KeyFile}};
@@ -315,8 +330,10 @@ const vhostBody = `
 {{- else}}
     root {{.Public}};
     # Follow a symlink only if it has the same owner as its target: a site
-    # (over SFTP, say) cannot link to another site's files.
-    disable_symlinks if_not_owner from=$document_root;
+    # (over SFTP, say) cannot link to another site's files. Checked from the
+    # site's folder on (its parent is root's), so public/ itself cannot be
+    # swapped for a link either.
+    disable_symlinks if_not_owner from={{dir .Public}};
     index {{if .PHPSocket}}index.php {{end}}index.html index.htm;
     access_log {{.LogDir}}/{{.Domain}}.access.log;
     error_log {{.LogDir}}/{{.Domain}}.error.log;
@@ -472,17 +489,20 @@ type vhostData struct {
 	// Country blocking (see geo.go): GeoMode is "block" or "allow", and
 	// GeoRegex the countries ("CN|RU"; an allow list has ZZ, the reserved
 	// addresses, too). Apache includes GeoFiles (a "Require ip" list per
-	// country) and takes the visitor's address from CF-Connecting-IP for
-	// requests from GeoTrusted (Cloudflare). OpenLiteSpeed looks nothing up
-	// for the server's own addresses (GeoSelf) and takes Cloudflare's
-	// CF-IPCountry for requests from Cloudflare (GeoCF); both are regular
-	// expressions of addresses.
-	GeoMode    string
-	GeoRegex   string
-	GeoFiles   []string
-	GeoTrusted []string
-	GeoSelf    string
-	GeoCF      string
+	// country). OpenLiteSpeed looks nothing up for the server's own
+	// addresses (GeoSelf) and takes Cloudflare's CF-IPCountry for requests
+	// from Cloudflare (GeoCF); both are regular expressions of addresses.
+	GeoMode  string
+	GeoRegex string
+	GeoFiles []string
+	GeoSelf  string
+	GeoCF    string
+	// The visitor's address behind Cloudflare's proxy (see realip.go):
+	// Nginx includes CFInclude, the shared file that trusts CF-Connecting-IP
+	// from Cloudflare's addresses; Apache trusts it from CFTrusted
+	// (Cloudflare's prefixes), for the setting and for country blocking.
+	CFInclude string
+	CFTrusted []string
 }
 
 func (d *vhostData) check() error {
@@ -501,6 +521,9 @@ func (d *vhostData) check() error {
 		return err
 	}
 	if err := d.checkGeo(); err != nil {
+		return err
+	}
+	if err := d.checkRealIP(); err != nil {
 		return err
 	}
 	for _, n := range d.HotlinkAllow {

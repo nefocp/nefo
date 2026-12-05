@@ -86,7 +86,8 @@ async function copySecret() {
 }
 
 // ---- password ----
-const pw = ref({ current: '', next: '', confirm: '' })
+// revokeKeys: also revoke the account's API keys (on by default).
+const pw = ref({ current: '', next: '', confirm: '', revokeKeys: true })
 const pwBusy = ref(false)
 const pwError = ref('')
 
@@ -98,9 +99,11 @@ async function changePassword() {
   }
   pwBusy.value = true
   try {
-    await api('POST', 'api/auth/password', { current_password: pw.value.current, new_password: pw.value.next })
+    const res = await api('POST', 'api/auth/password', { current_password: pw.value.current, new_password: pw.value.next, revoke_api_keys: pw.value.revokeKeys })
     auth.user = null
-    router.replace({ name: 'login', query: { changed: '1' } })
+    const query = { changed: '1' }
+    if (res?.keys_revoked > 0) query.keys = String(res.keys_revoked)
+    router.replace({ name: 'login', query })
   } catch (e) {
     pwError.value = errorMessage(e)
   } finally {
@@ -232,6 +235,10 @@ onMounted(loadAudit)
               <input v-model="pw.confirm" class="input" type="password" autocomplete="new-password" minlength="12" maxlength="72" required />
               <small class="muted">{{ t('security.password_hint') }}</small>
             </label>
+            <div class="field">
+              <label class="check"><input v-model="pw.revokeKeys" type="checkbox" /><span>{{ t('security.revoke_keys') }}</span></label>
+              <small class="muted">{{ t('security.revoke_keys_hint') }}</small>
+            </div>
             <div><button class="btn btn-primary" :disabled="pwBusy">{{ t('security.change_password') }}</button></div>
           </form>
         </div>

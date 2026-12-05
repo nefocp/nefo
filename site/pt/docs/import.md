@@ -93,7 +93,7 @@ O plano diz por que um domínio não pode ser importado, por exemplo quando um s
 ## Arquivos compactados de sites {#website-archives}
 
 - Uma única pasta no topo do arquivo compactado (como nos backups do aaPanel) não é mantida: o que está dentro dela vira o site. Uma pasta pessoal com `public_html` dentro também funciona.
-- O site pode ser um novo (o domínio, o `www.` e a versão do PHP são perguntados) ou um existente vazio: um site PHP ou estático cuja pasta `public` não tem nada além da página de boas-vindas e cujos arquivos não estão [bloqueados](./website-protection#lock-a-website-s-files).
+- O site pode ser um novo (o domínio, o `www.` e a versão do PHP são perguntados) ou um existente vazio: um site PHP ou estático cuja pasta `public` é uma pasta de verdade (não um link simbólico) que não tem nada além da página de boas-vindas e cujos arquivos não estão [bloqueados](./website-protection#lock-a-website-s-files).
 - Cada dump SQL vira um novo banco de dados com um usuário do mesmo nome e uma nova senha. O `wp-config.php` de um WordPress é apontado para o dump que ele cita (ou para o único). Para outras aplicações, mude a configuração delas para o novo banco de dados, usuário e senha (**Mostrar login** na página **Bancos de dados**).
 
 ## Dumps do MySQL 8 {#dumps-from-mysql-8}

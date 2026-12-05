@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/secure"
 	"github.com/nefocp/nefo/internal/store"
 	"github.com/nefocp/nefo/internal/usererr"
@@ -44,23 +45,37 @@ func (t *Toolkit) SetMaintenance(ctx context.Context, site *store.Site, on bool)
 // removed (see maintenanceFile). wp-cli created the file as the site's
 // user, so it keeps that owner.
 func (t *Toolkit) pinMaintenance(site *store.Site) error {
-	root, err := os.OpenRoot(t.public(site))
+	root, err := t.openPublic(site)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	fi, err := root.Lstat(".maintenance")
+	return rewriteRegular(root, ".maintenance", []byte(maintenanceFile))
+}
+
+// rewriteRegular replaces the content of the regular file name inside root,
+// which keeps its owner and mode. A link, FIFO or anything else in its
+// place is refused, not written through.
+func rewriteRegular(root *os.Root, name string, data []byte) error {
+	f, fi, err := fsutil.OpenNoFollow(root, name, os.O_WRONLY)
 	if err != nil {
 		return err
 	}
+	defer f.Close()
 	if !fi.Mode().IsRegular() {
-		return errors.New(".maintenance is not a regular file")
+		return fmt.Errorf("%s is not a regular file", name)
 	}
-	return root.WriteFile(".maintenance", []byte(maintenanceFile), 0o640)
+	if err := f.Truncate(0); err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	return f.Close()
 }
 
 func (t *Toolkit) removeMaintenance(site *store.Site) error {
-	root, err := os.OpenRoot(t.public(site))
+	root, err := t.openPublic(site)
 	if err != nil {
 		return err
 	}
@@ -94,14 +109,14 @@ func pickAnchor(cfg string) (string, bool) {
 // readConfig reads wp-config.php, which WordPress also finds one folder
 // above public/.
 func (t *Toolkit) readConfig(site *store.Site) (string, error) {
-	b, err := readSiteFile(t.public(site), "wp-config.php", 1<<20)
+	b, err := readSiteFile(t.root(site.Domain), "public/wp-config.php", 1<<20)
 	if errors.Is(err, os.ErrNotExist) {
 		b, err = readSiteFile(t.root(site.Domain), "wp-config.php", 1<<20)
 	}
 	if errors.Is(err, os.ErrNotExist) {
 		return "", usererr.New("wp_config_missing", site.Domain)
 	}
-	return string(b), err
+	return string(b), t.linkErr(site, err)
 }
 
 // setConstants runs "wp config set" for each constant. Values are not
@@ -274,7 +289,7 @@ func (t *Toolkit) Backup(ctx context.Context, site *store.Site, lg Logger) (stri
 	}
 	name := "panel-wp-backup-" + t.now().UTC().Format("20060102-150405") + ".sql"
 	file := filepath.Join(t.tmp(site), name)
-	root, err := os.OpenRoot(t.tmp(site))
+	root, err := fsutil.OpenRootIn(t.root(site.Domain), "tmp")
 	if err != nil {
 		return "", err
 	}
@@ -284,7 +299,7 @@ func (t *Toolkit) Backup(ctx context.Context, site *store.Site, lg Logger) (stri
 		root.Remove(name) // a failed export leaves an empty or partial file
 		return "", err
 	}
-	if err := root.Chmod(name, 0o600); err != nil {
+	if err := fsutil.ChmodNoFollow(root, name, 0o600); err != nil {
 		return "", err
 	}
 	t.pruneBackups(root, lg)

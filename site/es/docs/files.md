@@ -27,7 +27,7 @@ Dentro de la carpeta de un sitio web, `/var/www/example.com`, cada operación qu
 - Las rutas no pueden salir con `..`, y los enlaces simbólicos no pueden apuntar fuera de la carpeta. Un sitio hackeado que coloca un enlace a `/etc` no puede engañar al panel para que toque archivos del sistema.
 - Los archivos y carpetas nuevos pertenecen al usuario del sitio web, para que su PHP pueda usarlos.
 - Se rechaza mover, comprimir o extraer entre la carpeta de un sitio web y cualquier otra carpeta. En su lugar, descarga el archivo y súbelo donde lo necesites.
-- Mientras los [archivos del sitio web están bloqueados](./website-protection#lock-a-website-s-files), solo puedes cambiar sus carpetas con permiso de escritura y sus carpetas `tmp` y `logs`. En el resto de la carpeta del sitio web, el administrador de archivos se niega con un mensaje que indica que los archivos están bloqueados.
+- Mientras los [archivos del sitio web están bloqueados](./website-protection#lock-a-website-s-files), solo puedes cambiar sus carpetas con permiso de escritura y sus carpetas `tmp` y `logs`. En el resto de la carpeta del sitio web, el administrador de archivos se niega con un mensaje que indica que los archivos están bloqueados. Tampoco cambia nada a través de un enlace simbólico allí, ya que el usuario del sitio web podría poner en una carpeta con permiso de escritura uno que apunte a una carpeta bloqueada.
 
 Estas carpetas no se pueden eliminar, renombrar ni cambiar de permisos:
 
@@ -42,7 +42,7 @@ Estas carpetas no se pueden eliminar, renombrar ni cambiar de permisos:
 2. Haz tus cambios. Ctrl+S guarda, y la tecla Tab inserta una tabulación.
 3. Selecciona **Guardar** y luego **Cerrar**.
 
-El editor abre archivos de texto de hasta 2 MB. Los archivos binarios y los más grandes se rechazan: descárgalos. Un archivo guardado conserva sus permisos y su propietario. Si cierras el editor con cambios sin guardar, el panel pregunta primero.
+El editor abre archivos de texto de hasta 2 MB. Los archivos binarios y los más grandes se rechazan: descárgalos. También se rechazan los FIFO y otros archivos especiales, incluso cuando un archivo se cambia por uno de ellos mientras se abre. Un archivo guardado conserva sus permisos y su propietario. Si cierras el editor con cambios sin guardar, el panel pregunta primero.
 
 Para crear un archivo, selecciona **Archivo nuevo**, escribe un nombre en **Nombre del archivo nuevo** y selecciona **Aceptar**. Para crear una carpeta, selecciona **Carpeta nueva**. Los archivos nuevos reciben los permisos `0644` y las carpetas nuevas `0755`.
 
@@ -56,7 +56,7 @@ Una barra de progreso muestra la subida. Una subida puede ocupar hasta 4 GB en t
 
 ## Descargar un archivo {#download-a-file}
 
-Abre el menú de un archivo y selecciona **Descargar**. Solo se pueden descargar archivos. Para descargar una carpeta, comprímela primero.
+Abre el menú de un archivo y selecciona **Descargar**. Solo se pueden descargar archivos, no FIFO ni otros archivos especiales. Para descargar una carpeta, comprímela primero.
 
 ## Descargar desde una URL {#download-from-a-url}
 
@@ -114,6 +114,8 @@ El panel extrae archivos comprimidos `.zip`, `.tar.gz`, `.tgz` y `.tar`:
 
 - Los archivos existentes con el mismo nombre se sobrescriben.
 - Los enlaces simbólicos y los archivos especiales del archivo comprimido se omiten.
+- No se escribe nada a través de un enlace simbólico: si una carpeta de las rutas del archivo comprimido es un enlace simbólico en el servidor, la extracción se detiene con un mensaje, y un archivo que trae el archivo comprimido reemplaza un enlace simbólico con el mismo nombre en lugar de escribir donde apunta. Dentro de la carpeta de un sitio web, la carpeta de destino tampoco puede ser un enlace simbólico.
+- En un sitio web cuyos [archivos están bloqueados](./website-protection#lock-a-website-s-files), cada archivo y carpeta que crea el archivo comprimido debe estar en una carpeta con permiso de escritura.
 - Los archivos reciben los permisos `0644`, o `0755` cuando eran ejecutables. Pertenecen al usuario del sitio web dentro de la carpeta de un sitio web, y a root en otros lugares.
 - Se rechazan los archivos comprimidos con más de 20 GB de contenido o más de 500 000 archivos.
 

@@ -41,6 +41,8 @@ Quando o registro DNS de um site passa pelo proxy do Cloudflare, todas as requis
 
 O Nefo mantém uma lista embutida dos endereços do Cloudflare e a atualiza a partir do Cloudflare todo mês, junto com o banco de dados de países.
 
+No Nginx, o bloqueio por país sozinho não muda o que o log de acesso e o PHP veem. Para que o log de acesso, o PHP, os endereços IP bloqueados e o limite de requisições vejam o endereço de cada visitante no Nginx ou no Apache, ative **Os visitantes chegam pelo proxy do Cloudflare** na aba **Bloquear acesso** do site: veja [Atrás do proxy do Cloudflare](./websites#behind-cloudflare-s-proxy).
+
 ### Limites por servidor web {#limits-per-web-server}
 
 | Servidor web | Como funciona | Limite |
@@ -89,7 +91,7 @@ As pastas predefinidas:
 | Symfony | `var` |
 | CodeIgniter | `writable` |
 
-Uma pasta gravável que ainda não existe é criada, para o usuário do site, quando você bloqueia os arquivos, se a pasta acima dela existir. A aba lista as que ela não encontrou.
+Uma pasta gravável que ainda não existe é criada, para o usuário do site, quando você bloqueia os arquivos, se a pasta acima dela existir. A aba lista as que ela não encontrou. Um nome que é um link simbólico nunca é seguido nem usado para criar nada: ele aparece como não encontrado.
 
 ### O que muda enquanto os arquivos estão bloqueados {#what-changes-while-the-files-are-locked}
 
@@ -97,7 +99,7 @@ Uma pasta gravável que ainda não existe é criada, para o usuário do site, qu
 - O WordPress não consegue se atualizar, instalar ou atualizar plugins e temas pelo painel dele, nem reescrever o `wp-config.php` ou o `.htaccess`. Atualize-o pela aba **WordPress** (veja abaixo).
 - O site continua funcionando: o servidor web e o PHP ainda leem todos os arquivos que conseguiam ler antes. Os arquivos que só o usuário do site conseguia ler, como o `wp-config.php` (modo `0600`), continuam ilegíveis para o servidor web.
 
-Como funciona: os arquivos e as pastas que eram do usuário do site passam a pertencer ao root, sem permissão de gravação para mais ninguém. Os arquivos que o grupo do site podia ler mantêm esse grupo. Os arquivos que só o proprietário podia ler recebem o grupo de bloqueio próprio do site (`panel-lock-<uid>`, cujo único membro é o usuário do site). Nenhum módulo do kernel, nenhum `chattr`. O que o bloqueio alterou fica registrado em `/var/lib/nefo/filelock/`, por isso o desbloqueio restaura tudo exatamente, mesmo depois de uma pane.
+Como funciona: os arquivos e as pastas que eram do usuário do site passam a pertencer ao root, sem permissão de gravação para mais ninguém. Os arquivos que o grupo do site podia ler mantêm esse grupo. Os arquivos que só o proprietário podia ler recebem o grupo de bloqueio próprio do site (`panel-lock-<uid>`, cujo único membro é o usuário do site). Nenhum módulo do kernel, nenhum `chattr`. O que o bloqueio alterou fica registrado em `/var/lib/nefo/filelock/`, por isso o desbloqueio restaura tudo exatamente, mesmo depois de uma pane. O bloqueio e o desbloqueio alteram cada arquivo pelo próprio arquivo, nunca pelo caminho dele, então um site que troca uma pasta por um link simbólico enquanto eles rodam não consegue fazer com que alterem nada fora da pasta dele. Arquivos que somem nesse meio-tempo são pulados.
 
 ### Operações do painel em um site bloqueado {#panel-operations-on-a-locked-website}
 
@@ -114,7 +116,7 @@ Como funciona: os arquivos e as pastas que eram do usuário do site passam a per
 | Importar um site para este site (vazio) | Recusado: desbloqueie os arquivos antes |
 | Clonar o site, uma cópia de staging dele, backups | Funcionam: eles só leem os arquivos, inclusive os que só o site conseguia ler (como o `wp-config.php`). A cópia pertence ao seu próprio site e não fica bloqueada |
 
-Depois de um envio, um deploy ou uma restauração, os novos arquivos ficam sob o bloqueio como os outros; os arquivos que chegam em uma pasta gravável continuam sendo do site. Cada operação que desbloqueia os arquivos grava "Unlocking the files of example.com for this change" (desbloqueando os arquivos de example.com) e "Locking the files of example.com again" (bloqueando de novo os arquivos de example.com) no log da tarefa. Se o novo bloqueio falhar, a tarefa avisa e o painel tenta de novo a cada hora. Enquanto uma operação roda, a aba mostra que os arquivos estão desbloqueados para ela.
+Depois de um envio, um deploy ou uma restauração, os novos arquivos ficam sob o bloqueio como os outros; os arquivos que chegam em uma pasta gravável continuam sendo do site. Cada operação que desbloqueia os arquivos grava "Unlocking the files of example.com for this change" (desbloqueando os arquivos de example.com) e "Locking the files of example.com again" (bloqueando de novo os arquivos de example.com) no log da tarefa. Se o novo bloqueio falhar, a tarefa avisa e o painel tenta de novo a cada hora. Até lá, a aba **Bloqueio de arquivos** mostra **Não bloqueado: não foi possível bloquear de novo**, com o motivo e um botão **Bloquear de novo**, e o site deixa de aparecer como bloqueado na lista de sites. Enquanto uma operação roda, a aba mostra que os arquivos estão desbloqueados para ela.
 
 ::: warning
 O bloqueio impede o próprio usuário do site, não o root. Qualquer coisa que rode como root, como uma sessão SSH como root ou o terminal do painel, ainda pode alterar os arquivos. Antes de remover o painel, rode `nefo unlock-files` (veja [Desinstalação](./uninstall#unlock-the-websites-files)), ou os arquivos dos sites bloqueados continuam pertencendo ao root.

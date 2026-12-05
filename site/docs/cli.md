@@ -14,7 +14,7 @@ This page lists the commands, then shows how to manage the `nefo` service and wh
 | Command | What it does |
 |---|---|
 | `nefo info` | Show the panel's URL |
-| `nefo reset-password` | Set a new random password and sign out all sessions |
+| `nefo reset-password` | Set a new random password, sign out all sessions and revoke the API keys |
 | `nefo update` | Install the latest release and restart the panel |
 | `nefo setup` | Install a web server, PHP versions, a database server and extras |
 | `nefo unlock-files` | Give the locked websites their files back (before you remove the panel) |
@@ -57,7 +57,7 @@ nefo info --host 203.0.113.10
 
 ## nefo reset-password
 
-Sets a new random password for the account, signs it out on every device, and prints the password. Use it when you forgot the password.
+Sets a new random password for the account, signs it out on every device, revokes its API keys, and prints the password. Use it when you forgot the password.
 
 ```sh
 nefo reset-password
@@ -65,7 +65,10 @@ nefo reset-password
 
 ```
 New password for admin: ••••••••••••••••••••
+2 API keys were revoked: make new ones in Settings → API keys.
 ```
+
+Whoever knew the old password could have made API keys, so they are revoked. If you are sure no one else had the password, add `--keep-api-keys` to keep them.
 
 If you also lost the phone with your authenticator app, add `--disable-2fa`. It turns off two-factor authentication for the account:
 
@@ -81,10 +84,11 @@ Two-factor authentication is off. Turn it on again after signing in.
 | Option | What it does |
 |---|---|
 | `--disable-2fa` | Also turn off two-factor authentication |
+| `--keep-api-keys` | Keep the account's API keys |
 | `--user` | The account name (default `admin`, the panel's only account) |
 | `--config` | The configuration file to read |
 
-The panel keeps running: you don't need to restart it. The reset is written to the activity log.
+The panel keeps running: you don't need to restart it. The reset is written to the activity log. Open web terminals close within 30 seconds.
 
 ## nefo update
 
@@ -105,9 +109,12 @@ Installed: v0.1.0
 Latest:    v0.2.0
 ```
 
+If the latest release is older than the installed version, the command says so and installs nothing. Add `--downgrade` to install it anyway.
+
 | Option | What it does |
 |---|---|
 | `--check` | Only show the installed and the latest version |
+| `--downgrade` | Install the latest release even if it isn't newer than the installed version |
 | `--config` | The configuration file to read |
 
 See [Update](./update) for what the update checks and what to do if it fails.

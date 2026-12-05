@@ -93,7 +93,7 @@ Kế hoạch nhập cho biết vì sao một tên miền không nhập được,
 ## File nén website {#website-archives}
 
 - Một thư mục duy nhất ở cấp trên cùng của file nén (như bản sao lưu của aaPanel) không được giữ lại: những gì bên trong nó thành website. Thư mục home có `public_html` bên trong cũng được.
-- Website có thể là website mới (bạn nhập tên miền, `www.` và phiên bản PHP) hoặc một website trống có sẵn: website PHP hoặc website tĩnh mà thư mục `public` chỉ có trang chào, và file của nó không bị [khóa](./website-protection#lock-a-website-s-files).
+- Website có thể là website mới (bạn nhập tên miền, `www.` và phiên bản PHP) hoặc một website trống có sẵn: website PHP hoặc website tĩnh mà thư mục `public` là thư mục thật (không phải liên kết tượng trưng) và chỉ có trang chào, và file của nó không bị [khóa](./website-protection#lock-a-website-s-files).
 - Mỗi bản dump SQL thành một database mới với user cùng tên và mật khẩu mới. `wp-config.php` của WordPress được trỏ tới bản dump mà nó ghi (hoặc bản dump duy nhất). Với ứng dụng khác, hãy sửa cấu hình của nó theo database, user và mật khẩu mới (**Xem đăng nhập** ở trang **Cơ sở dữ liệu**).
 
 ## Bản dump từ MySQL 8 {#dumps-from-mysql-8}

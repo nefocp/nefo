@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/nefocp/nefo/internal/database"
+	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/hosting"
 	"github.com/nefocp/nefo/internal/jobs"
 	"github.com/nefocp/nefo/internal/secure"
@@ -528,16 +529,24 @@ func (s *Server) handleImportDelete(w http.ResponseWriter, r *http.Request, a *a
 // hosting.renderWelcome): a public folder with only that page is empty.
 const placeholderText = "This placeholder page was created by the server's control panel."
 
-// emptySite tells whether a website's public folder holds nothing but its
-// welcome page.
-func (s *Server) emptySite(site *store.Site) bool {
-	return emptyPublic(filepath.Join(s.hosting.Root(site.Domain), "public"))
+// emptySite refuses a website whose public folder holds more than its
+// welcome page, or is a link (the import would write wherever it leads).
+func (s *Server) emptySite(site *store.Site) error {
+	dir := s.hosting.Root(site.Domain)
+	if fi, err := os.Lstat(filepath.Join(dir, "public")); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return usererr.New("folder_is_link", filepath.Join(dir, "public"))
+	}
+	if !emptyPublic(dir) {
+		return usererr.New("import_site_not_empty", site.Domain)
+	}
+	return nil
 }
 
-// emptyPublic tells whether a public folder holds nothing but the welcome
-// page.
-func emptyPublic(public string) bool {
-	root, err := os.OpenRoot(public)
+// emptyPublic tells whether the public folder of the website whose folder
+// is dir holds nothing but the welcome page. It is reached and read without
+// following a link the site's user put there.
+func emptyPublic(dir string) bool {
+	root, err := fsutil.OpenRootIn(dir, "public")
 	if err != nil {
 		return false
 	}
@@ -555,11 +564,7 @@ func emptyPublic(public string) bool {
 		if n != "index.html" {
 			return false
 		}
-		fi, err := root.Lstat(n)
-		if err != nil || !fi.Mode().IsRegular() || fi.Size() > 64<<10 {
-			return false
-		}
-		b, err := root.ReadFile(n)
+		b, err := fsutil.ReadRegular(root, n, 64<<10)
 		if err != nil || !strings.Contains(string(b), placeholderText) {
 			return false
 		}
@@ -631,8 +636,9 @@ func (s *Server) handleImportRun(w http.ResponseWriter, r *http.Request, a *auth
 			case needsPHP && site.PHPVersion == "":
 				s.opError(w, r, usererr.New("import_needs_php", site.Domain))
 				return
-			case !s.emptySite(site):
-				s.opError(w, r, usererr.New("import_site_not_empty", site.Domain))
+			}
+			if err := s.emptySite(site); err != nil {
+				s.opError(w, r, err)
 				return
 			}
 			// An import writes the whole site: unlock its files first.

@@ -93,7 +93,7 @@ El plan indica por qué un dominio no se puede importar, por ejemplo cuando un s
 ## Archivos comprimidos de sitios web {#website-archives}
 
 - No se conserva una carpeta única en el nivel superior del archivo comprimido (como en las copias de seguridad de aaPanel): lo que hay dentro se convierte en el sitio web. También funciona una carpeta personal que contiene `public_html`.
-- El sitio web puede ser uno nuevo (se te piden su dominio, `www.` y versión de PHP) o uno existente vacío: un sitio web PHP o estático cuya carpeta `public` no contiene nada más que su página de bienvenida, y cuyos archivos no están [bloqueados](./website-protection#lock-a-website-s-files).
+- El sitio web puede ser uno nuevo (se te piden su dominio, `www.` y versión de PHP) o uno existente vacío: un sitio web PHP o estático cuya carpeta `public` es una carpeta real (no un enlace simbólico) que no contiene nada más que su página de bienvenida, y cuyos archivos no están [bloqueados](./website-protection#lock-a-website-s-files).
 - Cada volcado SQL se convierte en una base de datos nueva con un usuario del mismo nombre y una contraseña nueva. Un `wp-config.php` de WordPress se apunta al volcado que nombra (o al único que haya). Para otras aplicaciones, cambia su configuración a la nueva base de datos, usuario y contraseña (**Mostrar acceso** en la página **Bases de datos**).
 
 ## Volcados de MySQL 8 {#dumps-from-mysql-8}

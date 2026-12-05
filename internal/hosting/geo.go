@@ -297,7 +297,9 @@ func (m *Manager) refreshCloudflare(ctx context.Context) {
 // RefreshGeoDB replaces the database with DB-IP's new monthly edition, once
 // it is out, and rewrites the web server's country files. It runs from the
 // hourly maintenance loop and does nothing while no site uses country
-// blocking; it tries at most every 12 hours.
+// blocking; it tries at most every 12 hours. Cloudflare's list of addresses
+// is refreshed too, also while a site uses the visitor's address from
+// Cloudflare (see realip.go).
 func (m *Manager) RefreshGeoDB(ctx context.Context) {
 	if !m.Supported() || !fileExists(m.web().hookFile()) {
 		return
@@ -306,13 +308,20 @@ func (m *Manager) RefreshGeoDB(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	inUse := false
+	geo, realIP := false, false
 	for _, p := range prot {
-		inUse = inUse || p.GeoOn()
+		geo = geo || p.GeoOn()
+		realIP = realIP || p.CFRealIP
 	}
-	if !inUse {
-		return
+	if geo {
+		m.refreshGeoDB(ctx)
 	}
+	if geo || realIP {
+		m.refreshCloudflareIPs(ctx)
+	}
+}
+
+func (m *Manager) refreshGeoDB(ctx context.Context) {
 	m.geoMu.Lock()
 	format := m.geoFormat()
 	all := m.readGeoMeta()
@@ -350,6 +359,10 @@ func (m *Manager) RefreshGeoDB(ctx context.Context) {
 	if err := m.applyGeo(ctx, nil); err != nil {
 		m.log.Warn("country files after the database refresh", "err", err)
 		return
+	}
+	// Cloudflare's list came with it: the sites that trust it follow.
+	if err := m.applyCloudflareIPs(ctx); err != nil {
+		m.log.Warn("files after the Cloudflare address refresh", "err", err)
 	}
 	m.log.Info("country database updated", "month", meta.Month)
 }
@@ -1006,13 +1019,18 @@ func (m *Manager) apacheEnableRemoteIP(ctx context.Context) error {
 // ---- the site's part ----
 
 // geoVhost fills in a site's country blocking for its vhost, if it uses it
-// and the web server has the data.
+// and the web server has the data, and the visitor's address behind
+// Cloudflare (see realip.go).
 func (m *Manager) geoVhost(ctx context.Context, site *store.Site, d *vhostData) {
 	if m.store == nil {
 		return
 	}
 	p, err := m.store.SiteProtect(ctx, site.ID)
-	if err != nil || !p.GeoOn() || !m.geoReady() {
+	if err != nil {
+		return
+	}
+	m.realIPVhost(p, d)
+	if !p.GeoOn() || !m.geoReady() {
 		return
 	}
 	countries := slices.Clone(p.GeoCountries)
@@ -1026,7 +1044,9 @@ func (m *Manager) geoVhost(ctx context.Context, site *store.Site, d *vhostData) 
 		for _, c := range countries {
 			d.GeoFiles = append(d.GeoFiles, m.apacheGeoFile(c))
 		}
-		d.GeoTrusted = m.geoCloudflare()
+		// Country blocking looks up the visitor's address, which Apache
+		// takes from Cloudflare's header (on even without the setting).
+		d.CFTrusted = m.geoCloudflare()
 	case ServerOLS:
 		d.GeoCF = addrRegex(m.geoCloudflare())
 		d.GeoSelf = addrRegex(serverAddrs())
@@ -1232,7 +1252,7 @@ var geoRegexRe = func() func(string) bool {
 // checkGeo validates the country fields of vhostData.
 func (d *vhostData) checkGeo() error {
 	if d.GeoMode == "" {
-		if d.GeoRegex != "" || len(d.GeoFiles) > 0 || len(d.GeoTrusted) > 0 {
+		if d.GeoRegex != "" || len(d.GeoFiles) > 0 {
 			return errors.New("refusing to render country lists without a mode")
 		}
 		return nil
@@ -1243,11 +1263,6 @@ func (d *vhostData) checkGeo() error {
 	for _, f := range d.GeoFiles {
 		if !safePath(f) || !strings.HasSuffix(f, ".conf") {
 			return fmt.Errorf("refusing to render the country file %q", f)
-		}
-	}
-	for _, c := range d.GeoTrusted {
-		if !safeCIDR(c) {
-			return fmt.Errorf("refusing to render the trusted address %q", c)
 		}
 	}
 	for _, r := range []string{d.GeoSelf, d.GeoCF} {

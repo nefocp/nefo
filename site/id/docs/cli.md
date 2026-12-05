@@ -14,7 +14,7 @@ Halaman ini mencantumkan perintah-perintah itu, lalu menunjukkan cara mengelola 
 | Perintah | Fungsinya |
 |---|---|
 | `nefo info` | Menampilkan URL panel |
-| `nefo reset-password` | Mengatur kata sandi acak baru dan mengakhiri semua sesi |
+| `nefo reset-password` | Mengatur kata sandi acak baru, mengakhiri semua sesi, dan mencabut kunci API |
 | `nefo update` | Menginstal rilis terbaru dan memulai ulang panel |
 | `nefo setup` | Menginstal server web, versi PHP, server basis data, dan tambahan |
 | `nefo unlock-files` | Mengembalikan file situs web yang terkunci (sebelum Anda menghapus panel) |
@@ -57,7 +57,7 @@ nefo info --host 203.0.113.10
 
 ## nefo reset-password {#nefo-reset-password}
 
-Mengatur kata sandi acak baru untuk akun, mengeluarkan akun itu dari semua perangkat, dan mencetak kata sandinya. Gunakan perintah ini jika Anda lupa kata sandi.
+Mengatur kata sandi acak baru untuk akun, mengeluarkan akun itu dari semua perangkat, mencabut kunci API-nya, dan mencetak kata sandinya. Gunakan perintah ini jika Anda lupa kata sandi.
 
 ```sh
 nefo reset-password
@@ -65,7 +65,10 @@ nefo reset-password
 
 ```
 New password for admin: ••••••••••••••••••••
+2 API keys were revoked: make new ones in Settings → API keys.
 ```
+
+Siapa pun yang tahu kata sandi lama mungkin sudah membuat kunci API, jadi kunci-kunci itu dicabut. Jika Anda yakin tidak ada orang lain yang punya kata sandinya, tambahkan `--keep-api-keys` untuk mempertahankannya.
 
 Jika ponsel dengan aplikasi autentikator Anda juga hilang, tambahkan `--disable-2fa`. Opsi ini menonaktifkan autentikasi dua faktor untuk akun tersebut:
 
@@ -81,10 +84,11 @@ Two-factor authentication is off. Turn it on again after signing in.
 | Opsi | Fungsinya |
 |---|---|
 | `--disable-2fa` | Juga menonaktifkan autentikasi dua faktor |
+| `--keep-api-keys` | Mempertahankan kunci API akun |
 | `--user` | Nama akun (bawaan `admin`, satu-satunya akun panel) |
 | `--config` | File konfigurasi yang dibaca |
 
-Panel tetap berjalan: Anda tidak perlu memulai ulang panel. Reset ini dicatat di log aktivitas.
+Panel tetap berjalan: Anda tidak perlu memulai ulang panel. Reset ini dicatat di log aktivitas. Terminal web yang terbuka ditutup dalam 30 detik.
 
 ## nefo update {#nefo-update}
 
@@ -105,9 +109,12 @@ Installed: v0.1.0
 Latest:    v0.2.0
 ```
 
+Jika rilis terbaru lebih lama daripada versi yang terinstal, perintah ini memberi tahu dan tidak menginstal apa pun. Tambahkan `--downgrade` untuk tetap menginstalnya.
+
 | Opsi | Fungsinya |
 |---|---|
 | `--check` | Hanya menampilkan versi yang terinstal dan versi terbaru |
+| `--downgrade` | Menginstal rilis terbaru meskipun tidak lebih baru daripada versi yang terinstal |
 | `--config` | File konfigurasi yang dibaca |
 
 Lihat [Pembaruan](./update) untuk mengetahui apa yang diperiksa saat pembaruan dan apa yang harus dilakukan jika pembaruan gagal.

@@ -102,7 +102,7 @@ Nefo 没有遥测、没有使用统计，也没有许可证检查。Web 界面�
 其他一切都只在你要求时才会发生：
 
 - **更新**：只有你点击 **检查更新** 或运行 `nefo update` 时，Nefo 才会检查新版本。它从不自行更新。见 [更新](./update)。
-- **你设置的功能**：告警（Telegram、你的 SMTP 服务器、Discord、Slack 或你的 Webhook）、网站监控（像访客一样按域名访问你的网站）、远程备份（你的 S3 或 SFTP 存储，或 Google Drive）、DNS 验证和 DNS 页面（Cloudflare API）、邮件中继（你的邮件服务商），以及国家/地区拦截：有网站使用它时，每月下载一次 DB-IP 的国家数据库和 Cloudflare 的地址列表。
+- **你设置的功能**：告警（Telegram、你的 SMTP 服务器、Discord、Slack 或你的 Webhook）、网站监控（像访客一样按域名访问你的网站）、远程备份（你的 S3 或 SFTP 存储，或 Google Drive）、DNS 验证和 DNS 页面（Cloudflare API）、邮件中继（你的邮件服务商），以及国家/地区拦截：有网站使用它时，每月下载一次 DB-IP 的国家数据库和 Cloudflare 的地址列表（有网站开启 **访客经由 Cloudflare 代理访问** 时，也会下载 Cloudflare 的地址列表）。
 - **你安装的软件**：软件包通过 apt 来自你的发行版，有些组件来自它们自己的项目，例如来自 nodejs.org 的 Node.js、来自 packages.sury.org 软件源的额外 PHP 版本、来自 LiteSpeed 软件源的 OpenLiteSpeed、你选择时来自各自项目软件源的 MariaDB 和 PostgreSQL 版本，以及来自 ionCube 的 ionCube Loader。有些已安装的软件会自己连接外部：例如，ClamAV 会下载它的病毒库。
 
 安全检查不会向服务器之外发送任何东西。面板发出的大多数请求会标明自己是 `Nefo/<version>`。除了任务需要的信息（例如证书申请中的域名），这些请求不包含关于你的服务器或网站的任何信息。

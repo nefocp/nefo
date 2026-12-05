@@ -3,10 +3,9 @@ package hosting
 import (
 	"bytes"
 	"context"
-	"errors"
-	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -14,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/store"
 )
 
@@ -65,30 +65,26 @@ func (m *Manager) scanHtaccess(id int64, public string) olsHtaccess {
 		m.htaccess[id] = htaccessState{files: stamps, found: time.Now()}
 		m.htaccessMu.Unlock()
 	}()
-	root, err := os.OpenRoot(public)
+	root, err := m.openDocRoot(public)
 	if err != nil {
 		return ht
 	}
 	defer root.Close()
 	entries := 0
-	fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if d != nil && d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
+	// fsutil.Walk follows no link and opens no FIFO, so a site's user cannot
+	// make the panel wait here or read another site's folder.
+	fsutil.Walk(root, ".", func(p string, info fs.FileInfo) error {
 		entries++
 		if entries > maxHtaccessEntries {
 			return fs.SkipAll
 		}
-		if d.IsDir() {
-			if p != "." && (strings.HasPrefix(d.Name(), ".") || olsRelPath(p) == "") {
+		if info.IsDir() {
+			if p != "." && (strings.HasPrefix(path.Base(p), ".") || olsRelPath(p) == "") {
 				return fs.SkipDir
 			}
 			return nil
 		}
-		if d.Name() != ".htaccess" || !d.Type().IsRegular() {
+		if path.Base(p) != ".htaccess" || !info.Mode().IsRegular() {
 			return nil
 		}
 		dir := filepath.Dir(filepath.FromSlash(p))
@@ -96,16 +92,12 @@ func (m *Manager) scanHtaccess(id int64, public string) olsHtaccess {
 		if uri == "" {
 			return nil
 		}
-		info, err := d.Info()
-		if err != nil {
-			return nil
-		}
-		stamps[filepath.ToSlash(p)] = fileStamp{info.Size(), info.ModTime()}
+		stamps[p] = fileStamp{info.Size(), info.ModTime()}
 		if info.Size() > maxHtaccessSize {
 			m.log.Warn("htaccess file too large, ignored", "file", filepath.Join(public, p))
 			return nil
 		}
-		b, err := readRootFile(root, p)
+		b, err := fsutil.ReadRegular(root, p, maxHtaccessSize)
 		if err != nil {
 			return nil
 		}
@@ -122,26 +114,24 @@ func (m *Manager) scanHtaccess(id int64, public string) olsHtaccess {
 		}
 		ht.Contexts = append(ht.Contexts, olsHtContext{URI: uri, Location: public + uri, Rules: rules})
 		return nil
-	})
+	}, nil)
 	sort.Slice(ht.Contexts, func(i, j int) bool { return ht.Contexts[i].URI < ht.Contexts[j].URI })
 	return ht
 }
 
-// readRootFile reads a regular file inside root, refusing symlinks.
-func readRootFile(root *os.Root, name string) ([]byte, error) {
-	fi, err := root.Lstat(name)
-	if err != nil {
-		return nil, err
+// openDocRoot opens a site's document root, reached from the site's folder
+// (/var/www/<domain>, whose parent is root's) without following a link: a
+// public folder swapped for a link to another site's is refused.
+func (m *Manager) openDocRoot(public string) (*os.Root, error) {
+	dir, rel := filepath.Dir(public), filepath.Base(public)
+	if www := m.paths.WWW; www != "" {
+		if r, err := filepath.Rel(www, public); err == nil && filepath.IsLocal(r) {
+			if parts := strings.SplitN(filepath.ToSlash(r), "/", 2); len(parts) == 2 {
+				dir, rel = filepath.Join(www, parts[0]), parts[1]
+			}
+		}
 	}
-	if !fi.Mode().IsRegular() {
-		return nil, errors.New("not a regular file")
-	}
-	f, err := root.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, maxHtaccessSize+1))
+	return fsutil.OpenRootIn(dir, filepath.ToSlash(rel))
 }
 
 var (
@@ -162,12 +152,22 @@ var (
 	}
 )
 
+// htCacheKeyRe is the only CacheKeyModify kept: the LiteSpeed Cache plugin's
+// "drop query string" lines. OpenLiteSpeed turns the directive into the rule
+// "^" "-" [E="cache-key-mod:X"], so a quote or a comma in X would add flags
+// of its own.
+var htCacheKeyRe = regexp.MustCompile(`(?i)^CacheKeyModify[ \t]+-qs:[A-Za-z0-9_.*~-]{1,128}$`)
+
 // sanitizeHtaccess keeps the lines of a .htaccess file that OpenLiteSpeed's
 // rewrite engine reads (RewriteEngine, RewriteBase, RewriteCond,
 // RewriteRule, CacheKeyModify and IfModule sections) and drops:
 //   - rules that set a forbidden environment variable, or one whose name is
 //     not a constant (E=%1:... could name any);
 //   - rules that proxy ([P]): they could reach any app's backend by name;
+//   - lines with a control character other than tab: OpenLiteSpeed splits
+//     arguments on all of them (form feed and vertical tab too), so its
+//     reading of such a line could differ from the panel's;
+//   - CacheKeyModify lines other than the LiteSpeed Cache plugin's -qs: ones;
 //   - RewriteFile, which reads rules from any file, and everything else.
 func sanitizeHtaccess(b []byte) string {
 	if len(b) > maxHtaccessSize {
@@ -187,9 +187,14 @@ func sanitizeHtaccess(b []byte) string {
 		return true
 	}
 	for _, line := range strings.Split(string(b), "\n") {
-		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
-		if line == "" || strings.HasPrefix(line, "#") || len(line) > maxHtaccessLine ||
-			strings.ContainsAny(line, "\x00\r") {
+		line = strings.TrimSuffix(line, "\r")
+		if htControlChar(line) {
+			continue
+		}
+		// Only spaces and tabs are left to trim (TrimSpace would also trim
+		// Unicode spaces, which OpenLiteSpeed keeps).
+		line = strings.Trim(line, " \t")
+		if line == "" || strings.HasPrefix(line, "#") || len(line) > maxHtaccessLine {
 			continue
 		}
 		lower := strings.ToLower(line)
@@ -213,7 +218,7 @@ func sanitizeHtaccess(b []byte) string {
 		case htEngineRe.MatchString(line):
 			line = "RewriteEngine " + strings.ToLower(htEngineRe.FindStringSubmatch(line)[1])
 		case htBaseRe.MatchString(line):
-		case htDirectiveRe.MatchString(line): // CacheKeyModify
+		case htCacheKeyRe.MatchString(line):
 		default:
 			continue
 		}
@@ -227,10 +232,21 @@ func sanitizeHtaccess(b []byte) string {
 	return strings.Join(keep, "\n")
 }
 
+// htControlChar reports whether a line holds a control character other
+// than tab (DEL included).
+func htControlChar(line string) bool {
+	for i := 0; i < len(line); i++ {
+		if c := line[i]; (c < 0x20 && c != '\t') || c == 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
 // safeRewriteRule checks the flags of a RewriteRule line.
 func safeRewriteRule(line string) bool {
 	args, ok := rewriteArgs(line)
-	if !ok || len(args) < 3 || len(args) > 4 {
+	if !ok || len(args) < 3 || len(args) > 4 || slices.Contains(args, "") {
 		return false
 	}
 	if len(args) == 3 {
@@ -240,16 +256,19 @@ func safeRewriteRule(line string) bool {
 	if !strings.HasPrefix(flags, "[") || !strings.HasSuffix(flags, "]") {
 		return false
 	}
+	// OpenLiteSpeed reads the flags with a parser of their own, in which a
+	// quoted E= value runs to the next such quote anywhere in the line:
+	// quoted or escaped flags could read differently there.
+	if strings.ContainsAny(flags, "\"'\\") {
+		return false
+	}
 	for _, f := range strings.Split(flags[1:len(flags)-1], ",") {
-		f = strings.TrimSpace(f)
 		name, value, _ := strings.Cut(f, "=")
 		switch strings.ToLower(name) {
 		case "p", "proxy":
 			return false
 		case "e", "env":
-			value = strings.Trim(value, `"'`)
 			key, _, _ := strings.Cut(value, ":")
-			key = strings.TrimSpace(key)
 			if !htEnvNameRe.MatchString(key) {
 				return false
 			}
@@ -261,35 +280,56 @@ func safeRewriteRule(line string) bool {
 	return true
 }
 
-// rewriteArgs splits a rewrite directive like OpenLiteSpeed does: by spaces,
-// with "double" or 'single' quotes around an argument.
+// htSpace is C's isspace in the "C" locale, with which OpenLiteSpeed
+// separates a directive's arguments.
+func htSpace(c byte) bool {
+	return c == ' ' || (c >= '\t' && c <= '\r')
+}
+
+// rewriteArgs splits a rewrite directive like OpenLiteSpeed's
+// ls_parsenextarg: arguments are separated by white space, an argument may
+// be in "double" or 'single' quotes, and a backslash escapes the next
+// character, in quotes or not (it stays in the argument). A line that
+// OpenLiteSpeed might read differently (an unclosed quote, a backslash at
+// the end) is refused.
 func rewriteArgs(line string) ([]string, bool) {
 	var args []string
 	i := 0
 	for i < len(line) {
-		for i < len(line) && (line[i] == ' ' || line[i] == '\t') {
+		for i < len(line) && htSpace(line[i]) {
 			i++
 		}
 		if i >= len(line) {
 			break
 		}
+		var quote byte
 		if q := line[i]; q == '"' || q == '\'' {
-			end := strings.IndexByte(line[i+1:], q)
-			if end < 0 {
-				return nil, false
-			}
-			args = append(args, line[i+1:i+1+end])
-			i += end + 2
-			continue
+			quote = q
+			i++
 		}
-		start := i
-		for i < len(line) && line[i] != ' ' && line[i] != '\t' {
-			if line[i] == '\\' && i+1 < len(line) {
-				i++
+		start, closed := i, false
+		for i < len(line) {
+			c := line[i]
+			if c == '\\' {
+				if i+1 >= len(line) {
+					return nil, false
+				}
+				i += 2
+				continue
+			}
+			if (quote != 0 && c == quote) || (quote == 0 && htSpace(c)) {
+				closed = true
+				break
 			}
 			i++
 		}
+		if quote != 0 && !closed {
+			return nil, false
+		}
 		args = append(args, line[start:i])
+		if closed {
+			i++ // the closing quote, or the white space after the argument
+		}
 	}
 	return args, true
 }

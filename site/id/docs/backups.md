@@ -63,6 +63,8 @@ Panel menolak folder-folder ini, folder apa pun di dalamnya, dan folder apa pun 
 
 Jadi `/var` dan `/var/lib` tidak bisa dicadangkan secara keseluruhan, tetapi `/var/www` atau `/etc` bisa.
 
+Folder yang path-nya melewati symbolic link yang bisa dibuat atau diubah oleh pengguna selain root juga ditolak, baik untuk pencadangan maupun pemulihan: jika tidak, pengguna sebuah situs web bisa menaruh link sebagai pengganti folder di dalam situs web, lalu pemulihan akan mengosongkan dan mengisi folder yang ditunjuk link itu, seperti `/etc/profile.d`. Link yang hanya bisa diubah root, seperti `/lib` → `/usr/lib`, tetap diikuti. Gunakan path asli folder tersebut.
+
 ## Pencadangan otomatis {#automatic-backups}
 
 1. Buka **Pencadangan** dan pilih **Tambah jadwal**.
@@ -134,7 +136,7 @@ Pilih **Uji dan simpan**. Panel terhubung, menulis, menampilkan daftar, membaca,
 
 ### Penyematan host key {#host-key-pinning}
 
-**Uji dan simpan** memercayai host key yang ditunjukkan server SFTP saat itu, dan menampilkannya di bawah **Host key tepercaya**. Setiap koneksi berikutnya harus menunjukkan kunci yang persis sama, atau unggahan cadangan gagal.
+**Uji dan simpan** yang pertama memercayai host key yang ditunjukkan server SFTP saat itu, dan menampilkannya di bawah **Host key tepercaya**. Setiap koneksi berikutnya harus menunjukkan kunci yang persis sama, atau unggahan cadangan gagal. Ini termasuk **Uji dan simpan** untuk server dan port yang sama: mengubah akun, folder, atau enkripsi tetap mempertahankan kunci yang dipercaya.
 
 Sebelum Anda mengandalkan penyimpanan ini, bandingkan fingerprint-nya dengan kunci milik server cadangan itu sendiri. Di server cadangan, jalankan:
 
@@ -142,7 +144,7 @@ Sebelum Anda mengandalkan penyimpanan ini, bandingkan fingerprint-nya dengan kun
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-Jika server cadangan diinstal ulang atau kuncinya sengaja diganti, pilih **Ubah** lalu **Uji dan simpan** lagi untuk memercayai kunci baru. Panel lalu memperingatkan bahwa kuncinya sudah diganti.
+Jika server menunjukkan kunci lain, **Uji dan simpan** berhenti dan menampilkan **Server menunjukkan host key lain**, beserta fingerprint yang dipercaya dan yang ditunjukkan sekarang. Tidak ada yang disimpan. Jika server cadangan diinstal ulang atau kuncinya sengaja diganti, periksa fingerprint baru di server cadangan, lalu pilih **Percayai kunci baru dan simpan**: panel memercayai persis kunci itu, dan memperingatkan bahwa kuncinya sudah diganti. Menyimpan server atau port lain memercayai kunci yang ditunjukkannya, seperti pertama kali.
 
 ::: warning
 Host key yang berubah juga bisa berarti ada seseorang yang menyadap koneksi. Jika Anda tidak menduga perubahan itu, periksa server cadangan sebelum memercayai kunci baru.
@@ -230,7 +232,7 @@ Tanpa passphrase, cadangan terenkripsi tidak bisa dipulihkan: tidak oleh Anda, t
 
 Yang berubah:
 
-- Salinan terenkripsi diberi nama seperti cadangannya dengan tambahan `.enc`: `example.com_20261126-030000.tar.gz.enc`.
+- Salinan terenkripsi diberi nama seperti cadangannya dengan tambahan `.enc`: `example.com_20261126-030000.tar.gz.enc`. File dengan nama seperti itu harus terenkripsi: arsip biasa bernama `.enc` ditolak, karena panel tidak pernah mengunggah file seperti itu.
 - Di daftar **Pencadangan**, tag penyimpanan di kolom **Disimpan** menampilkan gembok, bukan awan.
 - Baris penyimpanan di **Penyimpanan jarak jauh** menampilkan **Terenkripsi**.
 - Passphrase tidak pernah ditampilkan lagi. Untuk mempertahankannya saat mengubah pengaturan lain, kosongkan **Passphrase**.
@@ -259,7 +261,7 @@ Enkripsi hanya butuh sedikit sumber daya: menurunkan kunci memakan sekitar seper
 2. Pilih **Pulihkan** di barisnya.
 3. Ketik nama yang diminta dialog (domain, nama basis data, path folder, atau nama aplikasi) dan pilih **Pulihkan**.
 
-Panel lebih dulu memeriksa checksum SHA-256 arsip, dan menolak file yang rusak sebelum mengubah apa pun. Jika file tidak ada lagi di server ini, file itu diunduh dari penyimpanan jarak jauh.
+Panel lebih dulu memeriksa checksum SHA-256 arsip, dan menolak file yang rusak sebelum mengubah apa pun. Jika file tidak ada lagi di server ini, file itu diunduh dari penyimpanan jarak jauh. Cadangan yang ditemukan di penyimpanan tidak punya checksum: sebagai gantinya panel membacanya sampai habis, dan memulihkannya dengan hak yang lebih sedikit (lihat [Cadangan yang ditemukan di penyimpanan](#found-backups)).
 
 Jika salinannya terenkripsi, panel mendekripsinya sambil mengunduhnya, dengan passphrase penyimpanan (atau passphrase sebelumnya yang masih diingat server ini). Pemeriksaan SHA-256 lalu berjalan pada arsip yang sudah didekripsi, seperti cadangan lainnya. Jika cadangan hanya ada di penyimpanan jarak jauh dan salinannya terenkripsi, dialog **Pulihkan** punya kolom **Passphrase enkripsi (opsional)**. Kosongkan untuk memakai passphrase penyimpanan. Masukkan passphrase yang berlaku saat salinan diunggah jika penyimpanan itu sudah disiapkan ulang sejak saat itu, misalnya setelah Anda menghapusnya lalu menambahkannya dengan passphrase baru.
 
@@ -282,9 +284,20 @@ Apa yang diganti oleh pemulihan:
 | **Situs web** | Semua file di folder situs web dihapus, kecuali `tmp` dan `logs`, lalu file dari cadangan dikembalikan dengan pengguna situs web sebagai pemiliknya. Setiap basis data di cadangan dikosongkan dan diisi dari dump-nya. Basis data yang tidak ada lagi dibuat ulang, tertaut ke situs web, dengan kata sandi penggunanya dari cadangan (cadangan yang dibuat sebelum v0.24.0 tidak menyimpannya: basis data itu lalu mendapat kata sandi baru). Basis data yang tidak lagi tertaut ke situs web akan ditautkan ke situs web yang dipulihkan. Untuk WordPress, kata sandi basis data saat ini ditulis ke `wp-config.php` |
 | **Basis data** | Basis data dihapus, dibuat ulang dalam keadaan kosong, dan diisi dari dump |
 | **Folder** | Cadangan diekstrak lebih dulu di samping isi yang sekarang. Hanya jika itu berhasil, isi folder diganti, jadi cadangan yang rusak membiarkan folder seperti semula. File yang ditambahkan sejak pencadangan dihapus. Pemilik, izin, dan tautan simbolik dikembalikan. Folder yang tidak ada akan dibuat |
-| **Aplikasi** | Kontainer aplikasi berhenti, folder dan datanya diganti, kontainer berjalan lagi, dan dump basis data dimuat. Kata sandi yang tersimpan di cadangan juga dikembalikan |
+| **Aplikasi** | Kontainer aplikasi berhenti, datanya diganti, kontainer berjalan lagi, dan dump basis data dimuat. Kata sandi yang tersimpan di cadangan juga dikembalikan. File Compose dan file rahasia ditulis ulang oleh panel, tidak pernah diambil dari cadangan (lihat [Cadangan aplikasi](#app-backups)) |
 
 Dump dari cadangan situs web dan basis data dimuat seperti [impor](./databases#import) di halaman **Basis data**: sebagai pengguna MariaDB atau MySQL sementara yang hanya bisa memakai basis data tersebut, jadi dump tidak pernah menulis ke basis data lain.
+
+### Cadangan yang ditemukan di penyimpanan {#found-backups}
+
+Cadangan yang ditemukan **Cari cadangan** di penyimpanan dan yang Anda tambahkan ke daftar tidak punya checksum yang tercatat: panel tidak bisa tahu siapa yang membuatnya, karena siapa pun yang bisa menulis ke penyimpanan bisa menaruh file di sana. Dialog pemulihannya menampilkan apa yang akan disiapkan cadangan itu sebelum Anda mengonfirmasi, dan pemulihan mengambil lebih sedikit darinya daripada dari cadangan buatan panel sendiri:
+
+- hanya basis data yang dicantumkan cadangan, dan untuk situs web hanya basis datanya sendiri atau yang belum ada di sini;
+- direktif server web milik situs web hanya jika Anda mencentang **Gunakan direktif ini** di dialog;
+- reverse proxy ke server ini sendiri hanya jika Anda mencentang **Buat ulang proxy ini ke alamat di server ini** di dialog, dan tidak pernah ke alamat link-local atau alamat metadata cloud;
+- untuk folder: tidak ada file milik root, tidak ada bit setuid atau setgid, dan tidak ada symbolic link yang mengarah ke luar folder.
+
+Lihat detailnya di [Cadangan yang ditemukan di penyimpanan](./restore-new-server#found-backups).
 
 ### Memulihkan situs web yang sudah dihapus {#restore-a-website-that-was-deleted}
 
@@ -305,6 +318,8 @@ Aplikasi Docker dari [Toko aplikasi](./apps) menyimpan datanya di luar folder si
 - Sebelum pembaruan aplikasi, panel membuat cadangan lebih dulu. Jika pencadangan itu gagal, pembaruan tidak dimulai.
 
 Bergantung pada aplikasinya, panel menjeda kontainer selama menyalin file-filenya, atau lebih dulu membuat dump basis datanya dengan alat milik aplikasi itu sendiri. Pulihkan cadangan aplikasi di halaman **Pencadangan**, seperti cadangan lain. Pemulihan membutuhkan aplikasi yang terinstal. Setelah Anda mencopot aplikasi, cadangannya tetap ada di daftar dengan nama dan logonya: instal lagi aplikasinya (aplikasi dengan situs web di domain yang sama), lalu pulihkan.
+
+Pemulihan hanya mengambil data aplikasi (`data/` di foldernya) dari cadangan. File Compose dan file rahasia ditulis ulang untuk aplikasi sebagaimana terinstal sekarang, dan diperiksa dengan [pemeriksaan keamanan](./apps#the-safety-checks-on-docker-apps) sebelum kontainer berjalan. Folder data dan setiap folder volume harus berupa folder sungguhan: symbolic link atau file khusus di sana membuat cadangan ditolak sebelum ada yang berubah. Kata sandi yang tersimpan di cadangan hanya diambil kembali jika bentuknya seperti kata sandi buatan panel.
 
 ## Menghapus cadangan {#delete-a-backup}
 

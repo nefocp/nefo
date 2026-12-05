@@ -126,7 +126,7 @@ func TestEmptyPublic(t *testing.T) {
 	dir := t.TempDir()
 	pub := filepath.Join(dir, "public")
 	os.MkdirAll(pub, 0o755)
-	check := func() bool { return emptyPublic(pub) }
+	check := func() bool { return emptyPublic(dir) }
 	if !check() {
 		t.Fatal("an empty folder is not empty")
 	}
@@ -142,6 +142,12 @@ func TestEmptyPublic(t *testing.T) {
 	os.WriteFile(filepath.Join(pub, "app.php"), []byte("x"), 0o644)
 	if check() {
 		t.Fatal("a file is empty")
+	}
+	// A public folder swapped for a link to an empty folder elsewhere (another
+	// site's, say) is not an empty site: the import would write there.
+	os.RemoveAll(pub)
+	if os.Symlink(t.TempDir(), pub) == nil && check() {
+		t.Fatal("a link counts as an empty public folder")
 	}
 }
 

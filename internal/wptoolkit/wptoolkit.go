@@ -28,8 +28,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/run"
 	"github.com/nefocp/nefo/internal/store"
+	"github.com/nefocp/nefo/internal/usererr"
 	"github.com/nefocp/nefo/internal/validate"
 	"github.com/nefocp/nefo/internal/version"
 )
@@ -186,6 +188,22 @@ func (t *Toolkit) public(site *store.Site) string {
 	return filepath.Join(t.root(site.Domain), "public")
 }
 func (t *Toolkit) tmp(site *store.Site) string { return filepath.Join(t.root(site.Domain), "tmp") }
+
+// openPublic opens the site's public folder as an os.Root, refusing a link
+// the site's user may have put in its place (to another site's folder, say).
+func (t *Toolkit) openPublic(site *store.Site) (*os.Root, error) {
+	r, err := fsutil.OpenRootIn(t.root(site.Domain), "public")
+	return r, t.linkErr(site, err)
+}
+
+// linkErr turns a public folder that is a link into the message the UI
+// shows (folder_is_link); other errors stay as they are.
+func (t *Toolkit) linkErr(site *store.Site, err error) error {
+	if errors.Is(err, fsutil.ErrLink) {
+		return usererr.New("folder_is_link", t.public(site))
+	}
+	return err
+}
 
 // command builds "runuser -u <user> -- sh -c 'umask … && exec "$@"' sh env …
 // php<version> wp-cli.phar --path=<root>/public --skip-plugins … <args>".

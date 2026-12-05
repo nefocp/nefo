@@ -15,7 +15,7 @@ API 密钥让脚本无需浏览器就能使用 Nefo 面板，例如从 CI 部署
 
 每个密钥有以下两种访问权限之一：
 
-- **只读**：只能发 `GET` 和 `HEAD` 请求。它可以列出网站、数据库和备份，读取任务日志、统计数据和服务器状态，但不能更改任何东西。它也不能读取会让它获得更多权力的内容：数据库和应用的密码、数据库导出、文件（文件管理）、备份下载、Redis 的值以及 Git Webhook 密钥。这些请求，以及 `GET` 或 `HEAD` 以外的任何请求，都会得到带 `api_key_read_only` 的 `403`。
+- **只读**：只能向显示服务器状态和各种列表（如网站、数据库和备份）的路由发 `GET` 和 `HEAD` 请求，别的都不行（见 [只读密钥能读取什么](#what-a-read-only-key-can-read)）。它不能更改任何东西，也不能读取可能包含机密或会让它获得更多权力的内容：任何日志（包括任务日志和活动日志）、文件、命令、密码、导出和下载。这些请求，以及 `GET` 或 `HEAD` 以外的任何请求，都会得到带 `api_key_read_only` 的 `403`。
 - **完全访问**：可以以你的名义发出面板自己的页面会发出的每个请求。
 
 即使是完全访问的密钥也不能：
@@ -31,6 +31,26 @@ API 密钥让脚本无需浏览器就能使用 Nefo 面板，例如从 CI 部署
 完全访问的密钥和你本人一样强大：它可以写文件、添加以 root 运行的定时任务、安装软件。请像 root 密码一样保密它。只读密钥同样是机密：它可以读取你的网站和服务器的设置、日志和列表。
 :::
 
+### 只读密钥能读取什么 {#what-a-read-only-key-can-read}
+
+只读密钥可以读取下面这些路由，而且只能读取这些。其他所有路由都会返回带 `api_key_read_only` 的 `403`；以后版本新增的路由也一样，直到它们被加入这个列表。
+
+| 范围 | 路由 |
+|---|---|
+| 服务器 | `/api/system/info`, `/api/system/stats`, `/api/system/history`, `/api/system/addresses`, `/api/system/ports`, `/api/system/updates`, `/api/system/swap`, `/api/system/time`, `/api/system/timezones`, `/api/system/network`, `/api/system/cleanup`, `/api/services`, `/api/features`, `/api/software`, `/api/setup` |
+| 面板 | `/api/panel`, `/api/panel/update`, `/api/alerts`, `/api/mail-relay`, `/api/settings/cloudflare` |
+| 防火墙和 SSH | `/api/security`, `/api/security/ssh/keys`, `/api/security/check` |
+| 网站 | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
+| WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
+| DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
+| 应用和 Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
+| 数据库 | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis` |
+| 备份 | `/api/backups`, `/api/backups/remote-scan` |
+
+这些响应会像面板自己的页面一样隐藏机密：告警的令牌和密码、邮件中继的密码、Cloudflare 令牌，以及远程存储的凭据。
+
+只读密钥被拒绝读取的内容包括：任务日志（`/api/jobs`）、活动日志（`/api/audit`）、服务、网站、应用、容器、守护进程和定时任务的日志、慢查询日志、SSH 登录记录、正在运行的进程、定时任务和守护进程（它们的命令）、Compose 文件、文件管理、Nginx 配置、恶意软件扫描结果、Redis 的键和值、WordPress 管理员、Git 部署设置、导入、数据库和应用的密码、数据库导出以及备份下载。
+
 ## 创建密钥 {#create-a-key}
 
 1. 前往 **设置** → **API 密钥**，点击 **新建密钥**。
@@ -38,7 +58,8 @@ API 密钥让脚本无需浏览器就能使用 Nefo 面板，例如从 CI 部署
 3. 选择 **只读** 或 **完全访问**。
 4. 可选：在 **允许的地址（可选）** 下，输入可以使用该密钥的 IP 地址或网段，例如 `203.0.113.7` 或 `198.51.100.0/24`，IPv4 或 IPv6 均可，用空格或换行分隔。留空表示允许任何地址。
 5. 选择何时 **到期**：30、90 或 365 天后，或 **永不**。
-6. 点击 **新建密钥**。
+6. 输入 **你的密码**；如果开启了双因素认证，还要输入 **双因素验证码**。密钥以你的名义操作，所以创建密钥需要和修改密码一样的验证。
+7. 点击 **新建密钥**。
 
 面板只显示一次密钥，旁边有 **复制** 按钮：请立即复制，之后就看不到了。密钥的样子是 `nefo_` 后接 43 个随机字符。面板只保存它的 SHA-256 哈希值。
 
@@ -143,7 +164,7 @@ jq -n --rawfile cert fullchain.pem --rawfile key privkey.pem '{cert: $cert, key:
 | 状态码 | `error` | 含义 |
 |---|---|---|
 | 401 | `invalid_api_key` | 密钥未知、已吊销或已过期，或者从它不允许的地址使用。响应不会说明是哪一种；活动日志会说明。 |
-| 403 | `api_key_read_only` | 只读密钥发送了 `GET` 或 `HEAD` 以外的请求，或者请求了密码、文件、导出或备份下载。 |
+| 403 | `api_key_read_only` | 只读密钥发送了 `GET` 或 `HEAD` 以外的请求，或者请求了不在 [只读列表](#what-a-read-only-key-can-read) 中的路由。 |
 | 403 | `api_key_forbidden` | 只有已登录的会话才能做这件事（见 [密钥能做什么](#what-a-key-can-do)）。 |
 | 429 | `too_many_attempts` | 这个地址失败的尝试太多。等待 `retry_after` 秒，`Retry-After` 请求头中也有这个值。 |
 | 400 | 例如 `bad_request` | 请求有误；`detail` 可能会说明原因。 |
@@ -173,4 +194,5 @@ jq -n --rawfile cert fullchain.pem --rawfile key privkey.pem '{cert: $cert, key:
 - **让密钥到期，并定期轮换**：创建新密钥，放进脚本，然后吊销旧密钥。
 - **不要把密钥放进仓库和地址中。** 使用 CI 的机密存储或只有属主能读取的文件，并在命令中使用变量，这样密钥不会出现在 shell 历史记录中。
 - **密钥可能泄露时立即吊销它**，然后在 **最近活动** 中检查它做了什么。
+- **修改密码也会吊销你的密钥**，除非你在表单中取消勾选 **同时吊销我的 API 密钥**。`nefo reset-password` 也会吊销，除非你加上 `--keep-api-keys`（见 [修改面板密码](./security#change-the-panel-password)）。知道旧密码的人可能已经给自己创建了密钥。
 - 如果 [防火墙](./security#firewall-ufw) 把面板端口限制为只对部分地址开放，也要在那里放行脚本的地址。

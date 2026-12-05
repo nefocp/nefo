@@ -26,7 +26,6 @@ Sampai versi 1.0, hanya rilis terbaru yang menerima perbaikan keamanan.
 Ini adalah ide, bukan janji. Sebagian mungkin berubah, dan sebagian mungkin tidak pernah dirilis.
 
 - **Pencadangan ke Google Drive tanpa OAuth client milik Anda sendiri.** Saat ini setiap server membutuhkan OAuth client yang Anda buat sekali di proyek Google Cloud (lihat [Google Drive](./docs/backups#google-drive)).
-- **Alamat asli pengunjung di balik proxy Cloudflare,** di log situs web dan PHP di Nginx, sebagai pengaturan per situs web. Saat ini situs web Nginx di balik proxy melihat alamat Cloudflare di sana; pemblokiran negara sudah mencari alamat pengunjung.
 - **Antarmuka panel yang lebih tenang.**
 
 Panel tersedia dalam tujuh bahasa. Terjemahan ke bahasa lain sangat diterima: lihat [CONTRIBUTING.md](https://github.com/nefocp/nefo/blob/main/CONTRIBUTING.md).

@@ -23,6 +23,8 @@ type fakeRunner struct {
 	failCmd string // a command line that fails
 	// onPipe, when set, runs in place of a piped program.
 	onPipe func(ctx context.Context, stdin io.Reader, name string, args []string) error
+	// output, when set, answers a program first (when it says so).
+	output func(name string, args []string) (string, bool)
 }
 
 func (f *fakeRunner) Output(ctx context.Context, name string, args ...string) (string, error) {
@@ -32,6 +34,11 @@ func (f *fakeRunner) Output(ctx context.Context, name string, args ...string) (s
 	}
 	if f.failCmd != "" && line == f.failCmd {
 		return "failed", errors.New("exit status 1")
+	}
+	if f.output != nil {
+		if out, ok := f.output(name, args); ok {
+			return out, nil
+		}
 	}
 	switch name {
 	case "mariadbd":
@@ -102,7 +109,9 @@ func TestCreateAndDelete(t *testing.T) {
 		t.Fatalf("created %+v", d)
 	}
 	last := f.sql[len(f.sql)-1]
-	for _, want := range []string{"CREATE DATABASE `shop_db`", "CREATE USER 'shop_db'@'localhost' IDENTIFIED BY '" + d.Password + "'", "ON `shop_db`.*"} {
+	// The grant names shop_db only: in GRANT, _ matches any character.
+	for _, want := range []string{"CREATE DATABASE `shop_db`", "CREATE USER 'shop_db'@'localhost' IDENTIFIED BY '" + d.Password + "'",
+		"GRANT ALL PRIVILEGES ON `shop\\_db`.* TO 'shop_db'@'localhost';"} {
 		if !strings.Contains(last, want) {
 			t.Errorf("missing %q in:\n%s", want, last)
 		}

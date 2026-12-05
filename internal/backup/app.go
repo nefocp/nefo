@@ -132,9 +132,34 @@ func addFile(tw *tar.Writer, name string, f *os.File) error {
 	return err
 }
 
+// appRules are what an app restore takes from an archive: only the
+// containers' data (data/…). compose.json and the secret files are never
+// taken from it: the panel renders and checks them again for the instance
+// as it is (AppRestored), so an archive cannot bring its own container
+// settings. data and each volume folder (data/<volume>), which the panel
+// creates, chowns and has Docker mount, must be real folders: a link
+// there would make the panel and Docker use a folder of the host. Links
+// deeper inside a volume are the containers' own and are kept (Docker
+// resolves them inside the container). A backup found on a storage gets
+// no setuid or setgid bits either, and root as owner becomes the
+// instance folder's own (the panel's: root on a server).
+func appRules(root *os.Root, found bool) treeRules {
+	r := treeRules{}
+	if found {
+		r = untrustedRules(root, "")
+		r.linksInside = false
+	}
+	r.keepTop = true
+	r.skip = func(rel string) bool { return rel != "data" && !strings.HasPrefix(rel, "data/") }
+	r.strict = func(rel string) bool {
+		return rel == "data" || (strings.HasPrefix(rel, "data/") && !strings.Contains(rel[len("data/"):], "/"))
+	}
+	return r
+}
+
 // restoreApp puts an instance back: containers stopped, folder replaced,
 // containers started, dumps loaded.
-func (m *Manager) restoreApp(ctx context.Context, b *store.Backup, man manifest, tr *tar.Reader, lg Logger) error {
+func (m *Manager) restoreApp(ctx context.Context, b *store.Backup, man manifest, tr *tar.Reader, found bool, lg Logger) error {
 	plan, err := m.hosting.AppBackup(ctx, b.Target)
 	if err != nil {
 		return err
@@ -142,6 +167,11 @@ func (m *Manager) restoreApp(ctx context.Context, b *store.Backup, man manifest,
 	if man.Kind != KindApp || man.Path != plan.Dir || man.App != plan.AppID {
 		return fmt.Errorf("the archive is not a backup of %s", b.Target)
 	}
+	root, err := openFolder(plan.Dir, true, lg)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	lg.Logf("Stopping the app")
 	if err := m.hosting.AppStop(ctx, plan.Name); err != nil {
 		lg.Logf("Warning: %v", err)
@@ -153,10 +183,21 @@ func (m *Manager) restoreApp(ctx context.Context, b *store.Backup, man manifest,
 		}
 	}()
 	var state *appState
-	err = restoreTree(ctx, plan.Dir, tr, lg, func(name string, r io.Reader) error {
+	err = restoreTree(ctx, root, plan.Dir, tr, lg, appRules(root, found), func(name string, r io.Reader) error {
 		if name == "app.json" {
 			state = &appState{}
-			return json.NewDecoder(io.LimitReader(r, 1<<20)).Decode(state)
+			if err := json.NewDecoder(io.LimitReader(r, 1<<20)).Decode(state); err != nil {
+				return fmt.Errorf("read app.json: %w", err)
+			}
+			// Checked before the folder is replaced, with the rule of the
+			// secrets the panel generates (AppRestored checks again).
+			for k, v := range state.Secrets {
+				if !appstore.ValidSecretValue(v) {
+					return fmt.Errorf("the backup's secret %q has characters that the panel's own secrets never have: "+
+						"the backup is refused", k)
+				}
+			}
+			return nil
 		}
 		file, ok := strings.CutPrefix(name, "dumps/")
 		if !ok || !slices.ContainsFunc(plan.Dumps, func(d appstore.Dump) bool { return d.File == file }) {
@@ -174,6 +215,12 @@ func (m *Manager) restoreApp(ctx context.Context, b *store.Backup, man manifest,
 		return err
 	})
 	if err != nil {
+		// The folder is replaced only once the whole archive is unpacked: a
+		// refused or damaged archive left it as it was.
+		lg.Logf("Starting the app again")
+		if serr := m.hosting.AppStart(ctx, plan.Name, logWriter{lg}); serr != nil {
+			lg.Logf("Warning: %v", serr)
+		}
 		return err
 	}
 	var saved map[string]string

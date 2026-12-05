@@ -420,19 +420,33 @@ func TestMySQLImport(t *testing.T) {
 	if err := m.Import(ctx, "shop_db", strings.NewReader(dump)); err != nil {
 		t.Fatal(err)
 	}
-	if call.name != "mysql" || call.args[2] != "shop_db" {
+	if want := []string{"--binary-mode", "--local-infile=0", "--default-character-set=utf8mb4", "shop_db"}; call.name != "mysql" || !slices.Equal(call.args[1:], want) {
 		t.Errorf("ran %s %q", call.name, call.args)
 	}
-	if call.dump != "-- MariaDB dump\nINSERT INTO t VALUES (1);\n" {
+	if call.dump != "\n-- MariaDB dump\nINSERT INTO t VALUES (1);\n" {
 		t.Errorf("sandbox line not skipped: %q", call.dump)
 	}
-	if !slices.Contains(f.sql, "GRANT SET_ANY_DEFINER, ALLOW_NONEXISTENT_DEFINER ON *.* TO 'nefo-import-shop_db'@'localhost';") {
-		t.Errorf("definer grant: %q", f.sql)
-	}
+	// No SET_ANY_DEFINER, SET USER, SUPER or other global privilege.
 	for _, q := range f.sql {
-		if strings.Contains(q, "SET USER") || strings.Contains(q, "SUPER") {
-			t.Errorf("MariaDB grant on MySQL: %q", q)
+		if strings.Contains(q, "GRANT") && strings.Contains(q, "*.*") {
+			t.Errorf("global privilege granted: %q", q)
 		}
+	}
+
+	// MySQL 8.0.40, 8.4.3 and later can refuse the system command.
+	m, f, _ = newMySQLTest(t, MySQL)
+	call = fakeImport(f.fakeRunner, "")
+	f.output = func(name string, args []string) (string, bool) {
+		if name == "mysql" && slices.Equal(args, []string{"--no-defaults", "--help"}) {
+			return "  --system-command    Enable (by default) or disable the system mysql command.\n", true
+		}
+		return "", false
+	}
+	if err := m.Import(ctx, "shop_db", strings.NewReader(dump)); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"--binary-mode", "--local-infile=0", "--skip-system-command", "--default-character-set=utf8mb4", "shop_db"}; !slices.Equal(call.args[1:], want) {
+		t.Errorf("ran %s %q", call.name, call.args)
 	}
 
 	// MySQL user names stop at 32 characters.
@@ -453,8 +467,9 @@ func TestMySQLImport(t *testing.T) {
 
 func TestSkipSandboxLine(t *testing.T) {
 	for in, want := range map[string]string{
-		"/*M!999999\\- enable the sandbox mode */\nSELECT 1;\n": "SELECT 1;\n",
-		"/*!999999\\- enable the sandbox mode */\r\nSELECT 1;":  "SELECT 1;",
+		// The line ending stays: the client's line numbers stay those of the file.
+		"/*M!999999\\- enable the sandbox mode */\nSELECT 1;\n": "\nSELECT 1;\n",
+		"/*!999999\\- enable the sandbox mode */\r\nSELECT 1;":  "\r\nSELECT 1;",
 		"/*M!999999\\- enable the sandbox mode */":              "",
 		"SELECT 1;\n/*M!999999\\- enable the sandbox mode */\n": "SELECT 1;\n/*M!999999\\- enable the sandbox mode */\n",
 		"-- dump\n":               "-- dump\n",

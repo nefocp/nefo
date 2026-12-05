@@ -133,7 +133,7 @@ Mientras lo usabas, Nefo también creó archivos fuera de sus propias carpetas. 
 | `/etc/cron.d/panel` y `/var/log/panel-cron` | Las tareas cron creadas en el panel y sus registros. Las tareas siguen ejecutándose hasta que eliminas el archivo. |
 | `/var/lib/panel-trash` | Los archivos eliminados en el administrador de archivos, que se conservan durante 30 días |
 | `/var/lib/panel-quarantine` | Los archivos que el escáner de malware apartó |
-| `/var/lib/panel-geoip` | La base de datos de países del bloqueo por país |
+| `/var/lib/panel-geoip` | La base de datos de países del bloqueo por país, y la lista de direcciones de Cloudflare |
 | `/var/backups/nefo-postgresql` | Los volcados hechos antes de una actualización de PostgreSQL |
 | `/var/lib/panel-acme` | La carpeta que responde a las comprobaciones de Let's Encrypt. Quítala solo cuando ningún servidor web la use. |
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | Las reglas de SSH para las cuentas de los sitios web y SFTP |

@@ -93,7 +93,7 @@ The plan says why a domain can't be imported, for example when a website here al
 ## Website archives
 
 - One folder at the top of the archive (as in aaPanel's backups) is not kept: what is inside it becomes the website. A home folder with `public_html` in it works as well.
-- The website can be a new one (its domain, `www.` and PHP version are asked) or an existing empty one: a PHP or static website whose `public` folder holds nothing but its welcome page, and whose files are not [locked](./website-protection#lock-a-website-s-files).
+- The website can be a new one (its domain, `www.` and PHP version are asked) or an existing empty one: a PHP or static website whose `public` folder is a real folder (not a symbolic link) that holds nothing but its welcome page, and whose files are not [locked](./website-protection#lock-a-website-s-files).
 - Each SQL dump becomes a new database with a user of the same name and a new password. A WordPress `wp-config.php` is pointed at the dump it names (or at the only one). For other applications, change their configuration to the new database, user and password (**Show login** on the **Databases** page).
 
 ## Dumps from MySQL 8

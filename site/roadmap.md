@@ -26,7 +26,6 @@ Until version 1.0, only the latest release receives security fixes.
 These are ideas, not promises. Some may change, and some may never ship.
 
 - **Google Drive backups without an OAuth client of your own.** Today each server needs an OAuth client that you create once in a Google Cloud project (see [Google Drive](./docs/backups#google-drive)).
-- **The visitor's own address behind Cloudflare's proxy,** in a website's logs and PHP on Nginx, as a setting per website. Today an Nginx website behind the proxy sees Cloudflare's addresses there; country blocking already looks up the visitor's address.
 - **A calmer panel interface.**
 
 The panel speaks seven languages. Translations into more languages are welcome: see [CONTRIBUTING.md](https://github.com/nefocp/nefo/blob/main/CONTRIBUTING.md).

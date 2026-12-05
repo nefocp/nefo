@@ -115,8 +115,23 @@ var apacheVhostTmpl = func() *template.Template {
 	template.Must(t.New("exempt").Parse(apacheExempt))
 	template.Must(t.New("geo").Parse(apacheGeo))
 	template.Must(t.New("upstream").Parse(apacheUpstream))
+	template.Must(t.New("remoteip").Parse(apacheRemoteIP))
 	return t
 }()
+
+// apacheRemoteIP takes the visitor's address from Cloudflare's
+// CF-Connecting-IP (mod_remoteip), for requests from Cloudflare's addresses
+// only: for a site behind Cloudflare's proxy (see realip.go) and for country
+// blocking. RemoteIPTrustedProxy also ignores a private or loopback address
+// in the header.
+const apacheRemoteIP = `
+{{- if .CFTrusted}}
+    # Behind Cloudflare's proxy, the visitor's address is the one in
+    # CF-Connecting-IP, trusted only from Cloudflare's addresses: the log,
+    # PHP and the access rules see it.
+    RemoteIPHeader CF-Connecting-IP
+    RemoteIPTrustedProxy {{join .CFTrusted " "}}
+{{- end}}`
 
 // apacheGeo is country blocking (see geo.go), inside the <RequireAll> of
 // the panel's <Location /> block. Each included file is one country's
@@ -152,6 +167,7 @@ const apacheVhostText = `# Managed by {{app}}. Do not edit: the panel rewrites t
 {{- if and .SSL .ForceHTTPS}}
     DocumentRoot {{.EmptyRoot}}
     Include {{.SnippetDir}}/acme.conf
+{{- template "remoteip" .}}
 {{- template "githook" .}}
 
 {{- template "exempt" .}}
@@ -243,12 +259,7 @@ const apacheBody = `
     CustomLog {{.LogDir}}/{{.Domain}}.access.log panel_combined
     ErrorLog {{.LogDir}}/{{.Domain}}.error.log
     Include {{.SnippetDir}}/acme.conf
-{{- if .GeoTrusted}}
-    # Country blocking: behind Cloudflare's proxy, the visitor's address is
-    # the one in CF-Connecting-IP (for this site's log and PHP too).
-    RemoteIPHeader CF-Connecting-IP
-    RemoteIPTrustedProxy {{join .GeoTrusted " "}}
-{{- end}}
+{{- template "remoteip" .}}
 {{- if .WAF}}
     <IfModule security2_module>
         SecRuleEngine {{if eq .WAF "detect"}}DetectionOnly{{else}}On{{end}}

@@ -6,15 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/url"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/store"
 )
 
@@ -429,40 +428,15 @@ func maintenanceActive(content []byte, now time.Time) bool {
 }
 
 func (t *Toolkit) maintenanceOn(site *store.Site) bool {
-	b, err := readSiteFile(t.public(site), ".maintenance", 64<<10)
+	b, err := readSiteFile(t.root(site.Domain), "public/.maintenance", 64<<10)
 	return err == nil && maintenanceActive(b, t.now())
 }
 
-// readSiteFile reads a small regular file of a site, as root, inside an
-// os.Root: a symlink cannot lead out of dir, and a FIFO or device the
-// site's user put there is not opened.
-func readSiteFile(dir, name string, limit int64) ([]byte, error) {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	fi, err := root.Lstat(name)
-	if err != nil {
-		return nil, err
-	}
-	if !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", name)
-	}
-	f, err := root.OpenFile(name, os.O_RDONLY|openNonBlock, 0)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", name)
-	}
-	b, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(b)) > limit {
-		return nil, fmt.Errorf("%s is larger than expected", name)
-	}
-	return b, nil
+// readSiteFile reads a small regular file rel (such as
+// public/wp-config.php) of the site whose folder is dir, as root: no
+// symbolic link is followed on the way or at the end (a public folder
+// swapped for a link to another site's is refused too), and a FIFO or
+// device the site's user put there is not opened.
+func readSiteFile(dir, rel string, limit int64) ([]byte, error) {
+	return fsutil.ReadFileIn(dir, rel, limit)
 }

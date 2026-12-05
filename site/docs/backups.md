@@ -63,6 +63,8 @@ The panel refuses these folders, any folder inside them, and any folder that con
 
 So `/var` and `/var/lib` can't be backed up as a whole, but `/var/www` or `/etc` can.
 
+A folder whose path goes through a symbolic link that a user other than root could have made or changed is refused too, for a backup and for a restore: a website's user could otherwise put a link in place of a folder below the website, and the restore would empty and fill the folder the link points to, such as `/etc/profile.d`. Links that only root can change, such as `/lib` → `/usr/lib`, are followed. Use the folder's real path.
+
 ## Automatic backups
 
 1. Go to **Backups** and select **Add schedule**.
@@ -134,7 +136,7 @@ Select **Test and save**. The panel connects, writes, lists, reads and deletes a
 
 ### Host key pinning
 
-**Test and save** trusts the host key the SFTP server presents at that moment, and shows it under **Trusted host key**. Every later connection must present exactly that key, or the backup upload fails.
+The first **Test and save** trusts the host key the SFTP server presents at that moment, and shows it under **Trusted host key**. Every later connection must present exactly that key, or the backup upload fails. This includes **Test and save** for the same server and port: changing the account, the folder or the encryption keeps the trusted key.
 
 Before you rely on the storage, compare the fingerprint with the backup server's own key. On the backup server, run:
 
@@ -142,7 +144,7 @@ Before you rely on the storage, compare the fingerprint with the backup server's
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-If the backup server was reinstalled or its keys changed on purpose, select **Change** and **Test and save** again to trust the new key. The panel then warns that the key was replaced.
+If the server presents another key, **Test and save** stops and shows **The server presents another host key**, with the trusted fingerprint and the one presented now. Nothing is saved. If the backup server was reinstalled or its keys changed on purpose, check the new fingerprint on the backup server, then select **Trust the new key and save**: the panel trusts exactly that key, and warns that the key was replaced. Saving another server or port trusts the key it presents, as the first time.
 
 ::: warning
 A changed host key can also mean that someone intercepts the connection. If you didn't expect the change, check the backup server before you trust the new key.
@@ -230,7 +232,7 @@ Without the passphrase, the encrypted backups can't be restored: not by you, not
 
 What changes:
 
-- The encrypted copy is named like the backup with `.enc` added: `example.com_20261126-030000.tar.gz.enc`.
+- The encrypted copy is named like the backup with `.enc` added: `example.com_20261126-030000.tar.gz.enc`. A file with that name must be encrypted: a plain archive named `.enc` is refused, since the panel never uploads one.
 - On the **Backups** list, the storage's tag in the **Stored** column shows a lock instead of a cloud.
 - The storage's row in **Remote storage** shows **Encrypted**.
 - The passphrase is never shown again. To keep it when you change other settings, leave **Passphrase** empty.
@@ -259,7 +261,7 @@ Encrypting costs little: deriving the key takes about a quarter of a second and 
 2. Select **Restore** on its row.
 3. Type the name the dialog asks for (the domain, database name, folder path or app name) and select **Restore**.
 
-The panel first checks the archive's SHA-256 checksum, and refuses a damaged file before it changes anything. If the file is no longer on this server, it is downloaded from remote storage.
+The panel first checks the archive's SHA-256 checksum, and refuses a damaged file before it changes anything. If the file is no longer on this server, it is downloaded from remote storage. A backup found on a storage has no checksum: the panel reads it through instead, and restores it with fewer rights (see [Backups found on a storage](#found-backups)).
 
 If the copy is encrypted, the panel decrypts it while it downloads it, with the storage's passphrase (or an earlier one this server remembers). The SHA-256 check then runs on the decrypted archive, as for any other backup. When a backup is only in remote storage and its copy is encrypted, the **Restore** dialog has a field **Encryption passphrase (optional)**. Leave it empty to use the storage's passphrase. Enter the passphrase that was in use when the copy was uploaded if the storage was set up again since, for example after you removed it and added it with a new passphrase.
 
@@ -282,9 +284,20 @@ What a restore replaces:
 | **Website** | All files in the website's folder are deleted, except `tmp` and `logs`, and the backup's files are put back with the website's user as owner. Each database in the backup is emptied and filled from its dump. A database that no longer exists is created again, linked to the website, with its user's password from the backup (backups made before v0.24.0 don't have it: the database then gets a new password). A database that is no longer linked to a website is linked to the restored one. For WordPress, the current database password is written into `wp-config.php` |
 | **Database** | The database is dropped, created again empty, and filled from the dump |
 | **Folder** | The backup is unpacked next to the current content first. Only when that worked is the folder's content replaced, so a broken backup leaves the folder as it was. Files added since the backup are deleted. Owners, permissions and symbolic links come back. A missing folder is created |
-| **App** | The app's containers stop, its folder and data are replaced, the containers start again and the database dumps are loaded. The passwords saved in the backup come back too |
+| **App** | The app's containers stop, its data is replaced, the containers start again and the database dumps are loaded. The passwords saved in the backup come back too. The Compose file and the secret files are written again by the panel, never taken from the backup (see [App backups](#app-backups)) |
 
 The dumps of website and database backups are loaded like an [import](./databases#import) on the **Databases** page: as a temporary MariaDB or MySQL user that can use only that database, so a dump never writes into another database.
+
+### Backups found on a storage {#found-backups}
+
+A backup that **Find backups** found on a storage and that you added to the list has no checksum recorded: the panel can't tell who made it, since anyone who can write to the storage can put a file there. Its restore dialog shows what the backup sets up before you confirm, and the restore takes less from it than from the panel's own backups:
+
+- only the databases the backup lists, and for a website only its own databases or ones that don't exist here yet;
+- the website's own web server directives only if you tick **Use these directives** in the dialog;
+- a reverse proxy to this server itself only if you tick **Recreate this proxy to an address on this server** in the dialog, and never one to a link-local or cloud metadata address;
+- for a folder: no files owned by root, no setuid or setgid bits, and no symbolic links out of the folder.
+
+See [Backups found on a storage](./restore-new-server#found-backups) for the details.
 
 ### Restore a website that was deleted
 
@@ -305,6 +318,8 @@ Docker apps from the [App store](./apps) keep their data outside the website's f
 - Before an app update, the panel makes a backup first. If that backup fails, the update doesn't start.
 
 Depending on the app, the panel pauses its containers while it copies their files, or dumps its databases with their own tools first. Restore app backups on the **Backups** page, like any other. A restore needs the app to be installed. After you uninstall an app, its backups stay in the list with its name and logo: install the app again (an app with a website on the same domain), then restore.
+
+A restore takes only the app's data (`data/` in its folder) from the backup. The Compose file and the secret files are written again for the app as it is installed, and checked with the [safety checks](./apps#the-safety-checks-on-docker-apps) before the containers start. The data folder and each volume folder must be real folders: a symbolic link or a special file there refuses the backup before anything changes. Passwords saved in the backup are taken back only if they look like the ones the panel generates.
 
 ## Delete a backup
 

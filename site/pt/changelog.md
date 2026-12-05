@@ -8,8 +8,48 @@ description: O que mudou em cada versão do Nefo, da mais nova para a mais antig
 Todas as versões do Nefo, da mais nova para a mais antiga, com o que há de novo, o que mudou e o que foi corrigido, e o que saber antes de atualizar. Cada uma tem um link para a página dela no GitHub, que traz os programas para amd64 e arm64, o instalador, os checksums e a assinatura deles. Para atualizar, veja [Atualização](./docs/update).
 
 ::: warning Voltar depois de uma atualização
-A v0.21.0, a v0.22.0, a v0.23.0 e a v0.24.0 alteram, cada uma, o formato do banco de dados do painel na primeira vez que iniciam. Depois disso, uma versão mais antiga se recusa a iniciar com esses dados. Se você talvez queira voltar, copie `/var/lib/nefo` antes de atualizar, como mostra a página [Atualização](./docs/update#if-an-update-fails).
+A v0.21.0, a v0.22.0, a v0.23.0, a v0.24.0 e a v0.25.0 alteram, cada uma, o formato do banco de dados do painel na primeira vez que iniciam. Depois disso, uma versão mais antiga se recusa a iniciar com esses dados. Se você talvez queira voltar, copie `/var/lib/nefo` antes de atualizar, como mostra a página [Atualização](./docs/update#if-an-update-fails).
 :::
+
+## v0.25.0 {#v0-25-0}
+
+5 de dezembro de 2026 · [Versão no GitHub](https://github.com/nefocp/nefo/releases/tag/v0.25.0)
+
+O endereço real do visitante atrás do proxy do Cloudflare, e uma versão de segurança. Uma revisão do painel encontrou formas de o usuário de um site, um arquivo importado, um backup ou uma chave de API somente leitura chegarem mais longe do que deviam. Todas foram corrigidas nesta versão: atualize logo e leia antes **Antes de atualizar**.
+
+**Novidades**
+
+- **Os visitantes chegam pelo proxy do Cloudflare:** um botão para cada site, em **Bloquear acesso**. Quando ligado, o servidor web pega o endereço do visitante do cabeçalho `CF-Connecting-IP`, mas só nas requisições que vêm de endereços do Cloudflare. Assim, o log de acesso, o PHP, os endereços bloqueados, o limite de requisições, as estatísticas de tráfego e os apps veem o visitante em vez do Cloudflare. Funciona no Nginx e no Apache. O OpenLiteSpeed só consegue fazer isso para o servidor inteiro, então lá não é oferecido. Enquanto um site usar a opção, o painel atualiza a lista de endereços do Cloudflare uma vez por mês. Veja [Atrás do proxy do Cloudflare](./docs/websites#behind-cloudflare-s-proxy).
+
+**Segurança**
+
+- **As importações SQL** (envio de banco de dados, importação de site, restauração de backup) rodavam o cliente `mysql` como root, então um dump podia usar os comandos do próprio cliente: `\!` dava um shell de root e `LOAD DATA LOCAL INFILE` podia ler qualquer arquivo do servidor. Os dois agora estão desligados, e a importação para indicando o número da linha. Os procedimentos, funções, triggers, eventos e views de um dump importado agora pertencem à conta de importação do próprio banco de dados, não à conta que o dump indica (`root`, por exemplo), então só alcançam o próprio banco. Além disso, as permissões dos usuários de banco de dados em nomes com `_` alcançavam também outros bancos (nas permissões do MySQL, `_` corresponde a qualquer caractere): o painel as corrige ao iniciar.
+- **Os backups encontrados em um armazenamento** não recebem mais a confiança dos backups do próprio painel. Antes de restaurar, você lê o que o backup vai configurar, e as diretivas do Nginx dele e um proxy reverso para um endereço deste servidor só são usados se você marcar. Um backup de site encontrado carrega só os próprios bancos de dados, os arquivos que o arquivo compactado atribui ao root ou marca com setuid passam para o usuário do site, e os links que apontam para fora do site são deixados de fora. Uma cópia chamada `.enc` que não está criptografada é recusada, e uma cópia sem criptografia em um armazenamento que criptografa só entra na lista depois que você confirmar. Veja [Backups encontrados em um armazenamento](./docs/backups#found-backups).
+- **Backups de apps:** uma restauração pega do arquivo só os dados do app e recusa links no lugar das pastas do app. O arquivo Compose e os segredos do app são verificados antes de cada início.
+- **Links colocados pelo usuário de um site:** o painel trabalha como root nas pastas dos sites, e um link simbólico colocado pelo usuário PHP ou SFTP de um site podia fazer o bloqueio de arquivos, a instalação de um app (WooCommerce, Moodle e outros), o envio de um staging do WordPress, a importação de um site, a extração de um arquivo compactado ou o gerenciador de arquivos alterarem arquivos fora do site. Agora eles se recusam a passar por um link. O Nginx só serve um arquivo por meio de um link quando o link e o arquivo têm o mesmo dono, então um site não consegue servir os arquivos de outro. Um pipe nomeado (FIFO) não trava mais um download, um backup nem a verificação de malware.
+- **O OpenLiteSpeed** pegava o endereço do visitante do cabeçalho `X-Forwarded-For`, `X-Real-IP` ou `CF-Connecting-IP`, que qualquer visitante pode enviar, então era possível contornar os endereços bloqueados e o bloqueio por país. Agora ele usa o endereço da conexão; o painel corrige as configurações do servidor ao iniciar. Além disso, as linhas do `.htaccess` de um site com caracteres de controle, ou com um `CacheKeyModify` diferente do usado pelo plugin LiteSpeed Cache, podiam acrescentar configurações próprias à configuração do OpenLiteSpeed do site: agora elas são deixadas de fora.
+- **Entrada:** muitas tentativas enviadas ao mesmo tempo podiam ser todas verificadas antes de a primeira falha contar, passando do limite de 5 tentativas erradas. Agora cada tentativa é contada antes de ser verificada, e as que sobram recebem "Tentativas de entrar demais ao mesmo tempo" sem contar como falhas. O mesmo vale para o código 2FA e os formulários que pedem sua senha de novo.
+- **Chaves de API:** uma chave somente leitura agora lê só status e listas. Ela não consegue mais ler logs, o registro de atividades, tarefas, processos, tarefas cron, arquivos nem nada que contenha uma senha. Criar uma chave pede sua senha, e seu código 2FA se estiver ativado. Trocar a senha também revoga suas chaves de API, a menos que você desmarque **Revogar também minhas chaves de API**, e o `nefo reset-password` também revoga (`--keep-api-keys` as mantém). Um terminal aberto se fecha quando você sai ou troca a senha. Veja [Chaves de API](./docs/api).
+- **phpMyAdmin e Adminer:** um valor de um banco de dados (uma imagem SVG, por exemplo) exibido ou baixado por eles podia executar um script no endereço do painel. O que eles enviam que não é uma das próprias páginas ou arquivos agora vai isolado (sandbox) ou como download, e o transformation wrapper do phpMyAdmin é recusado, exceto para imagens.
+- **Atualizações:** uma versão agora também assina o número de versão. O `nefo update` e o **Procurar atualizações** recusam uma versão que não seja mais nova que a que você usa (`nefo update --downgrade` quando você realmente quiser), então quem consegue servir arquivos de versões antigas não consegue levar seu painel de volta a uma versão com falhas conhecidas. Veja [Como as versões são verificadas](./docs/update#how-releases-are-verified).
+- **Armazenamento SFTP:** quando você salva um armazenamento cujo servidor agora mostra uma chave de host diferente da confiável, o painel para antes de enviar a senha ou a chave, e mostra as duas impressões digitais. Escolha **Confiar na nova chave e salvar** só se você esperava a mudança.
+- Uma cópia criptografada cujo cabeçalho pede parâmetros de scrypt extremos é recusada, em vez de fazer uma restauração gastar muita memória e tempo.
+
+**Alterações**
+
+- Quando o bloqueio de arquivos não pode ser recolocado depois de uma alteração, o site mostra **Não bloqueado: não foi possível bloquear de novo** com um botão **Bloquear de novo**, em vez de parecer bloqueado, e o painel tenta de novo a cada hora.
+
+**Correções**
+
+- A instalação do Laravel ou do Drupal falhava ("//vendor/composer does not exist") porque o Composer rodava em `/`.
+
+**Antes de atualizar**
+
+- A v0.25.0 altera o formato do banco de dados do painel (veja o aviso acima), e as versões até a v0.24.1 não assinam o número de versão, então o `nefo update` as recusa. Voltar significa instalar a versão antiga à mão, com a cópia de `/var/lib/nefo` que você fez antes de atualizar.
+- Na primeira vez que inicia, a v0.25.0 reescreve a configuração do Nginx e do OpenLiteSpeed dos sites e corrige as permissões dos bancos de dados. Os sites continuam funcionando.
+- Os sites restaurados antes desta atualização a partir de um backup encontrado em um armazenamento foram configurados com tudo o que o backup pedia, incluindo as próprias diretivas do Nginx e o endereço do proxy, e o painel agora conta esses backups como próprios. Se você restaurou um backup que não foi você que fez, verifique esses sites.
+- Importar um dump com comandos do cliente `mysql` (linhas que começam com `\`, como `\!` ou `\.`) ou com `LOAD DATA LOCAL INFILE` agora para com um erro. Os dumps feitos pelo `mysqldump`, pelo phpMyAdmin e por outros painéis não têm isso. Um procedimento que lê outro banco de dados para de funcionar, porque agora roda com a conta de importação do próprio banco.
+- Scripts que leem logs ou arquivos com uma chave de API somente leitura agora precisam de uma chave de acesso total, e criar uma chave pela API exige `password` (e `code` com 2FA).
 
 ## v0.24.1 {#v0-24-1}
 

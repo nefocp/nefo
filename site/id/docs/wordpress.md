@@ -104,7 +104,7 @@ Nefo menolak membuat salinan jika:
 
 - MariaDB tidak berjalan;
 - domain staging sudah dipakai situs web, atau foldernya sudah ada di `/var/www`;
-- `wp-config.php` tidak ada di folder `public` situs;
+- `wp-config.php` tidak ada di folder `public` situs, atau `public` berupa tautan simbolik;
 - `DB_NAME` di `wp-config.php` bukan nilai biasa dalam tanda kutip, atau nama basis data memakai karakter selain huruf kecil, angka, dan `_`;
 - basis data situs ada di server lain;
 - situs merupakan jaringan multisite.
@@ -139,6 +139,7 @@ Pendorongan menggantikan situs live. Apa yang ditambahkan ke situs live sejak sa
 Nefo menolak mendorong jika:
 
 - situs bukan salinan staging, atau situs live-nya sudah dihapus;
+- folder `public` salinan staging atau situs live berupa tautan simbolik (situs yang diretas bisa mengarahkannya ke folder situs web lain);
 - Anda mendorong basis data dan MariaDB tidak berjalan, basis data live tidak ada di halaman **Basis data**, kedua situs memakai basis data yang sama, prefiks tabelnya (`$table_prefix`) berbeda, atau salah satu alasan di daftar atas berlaku untuk salah satu `wp-config.php`.
 
 Pengaturan di `wp-config.php` tidak pernah didorong: ubah sendiri di situs live.

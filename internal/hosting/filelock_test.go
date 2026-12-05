@@ -95,7 +95,12 @@ func TestWritableDirs(t *testing.T) {
 		os.MkdirAll(filepath.Join(root, d), 0o755)
 	}
 	os.WriteFile(filepath.Join(root, "public/sites/c"), nil, 0o644) // a file, not a folder
-	dirs, missing := writableDirs(root, []string{"public/wp-content/uploads", "public/sites/*/files", "public/wp-content/cache", "nope/x"}, -1, -1, false)
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	dirs, missing := writableDirs(r, []string{"public/wp-content/uploads", "public/sites/*/files", "public/wp-content/cache", "nope/x"}, -1, -1, false)
 	for _, d := range []string{"tmp", "logs", "public/wp-content/uploads", "public/sites/a/files", "public/sites/b/files"} {
 		if !dirs[d] {
 			t.Errorf("%s missing from %v", d, dirs)
@@ -110,10 +115,10 @@ func TestWritableDirs(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		// A folder reached through a link is not the site's own.
 		os.Symlink(filepath.Join(root, "public/wp-content"), filepath.Join(root, "link"))
-		if realDirWithin(root, "link/uploads") {
+		if realDirWithin(r, "link/uploads") {
 			t.Error("followed a link")
 		}
-		dirs, _ = writableDirs(root, []string{"link/uploads"}, -1, -1, false)
+		dirs, _ = writableDirs(r, []string{"link/uploads", "link/*"}, -1, -1, false)
 		if dirs["link/uploads"] {
 			t.Error("a writable folder through a link")
 		}
@@ -175,8 +180,10 @@ func TestCheckWritable(t *testing.T) {
 			t.Errorf("a link inside uploads: %v", err)
 		}
 	}
+	r, _ := os.OpenRoot(root)
+	defer r.Close()
 	for rel, want := range map[string]string{"a/b": "a/b", "a/../b": "b", "../x": "", "./a//b/": "a/b"} {
-		if got := realRel(root, rel); got != want {
+		if got := realRel(r, root, rel); got != want {
 			t.Errorf("realRel(%q) = %q, want %q", rel, got, want)
 		}
 	}
@@ -288,5 +295,45 @@ func TestUnlockAllFiles(t *testing.T) {
 	}
 	if n, err := m.UnlockAllFiles(ctx, func(string, error) { t.Fatal("nothing to report") }); n != 0 || err != nil {
 		t.Fatalf("second run: %d %v", n, err)
+	}
+}
+
+// A lock that could not be put back (no finished lock record while the
+// settings say locked) is reported as broken, with its reason, and the
+// websites list does not count it as locked (it used to say "locked").
+func TestFileLockStatusBroken(t *testing.T) {
+	m := newTestManager(t)
+	m.paths.WWW = t.TempDir()
+	ctx := context.Background()
+	site := &store.Site{Domain: "b.example.com", SysUser: "b_example_com"}
+	if err := m.store.CreateSite(ctx, site); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(m.paths.siteRoot(site.Domain), "public"), 0o750)
+	m.store.SetSiteProtect(ctx, &store.SiteProtect{SiteID: site.ID, LockOn: true})
+	os.MkdirAll(m.paths.FileLock, 0o700)
+	// Stopped halfway: a record without "done", and the error it hit.
+	os.WriteFile(m.lockManifest(site.ID), []byte("nefo-filelock 1\nroot \"/x\"\nids 1 1 1\n"), 0o600)
+	os.WriteFile(m.lockErrorFile(site.ID), []byte("open public/x: permission denied\n"), 0o600)
+	info, err := m.FileLockStatus(ctx, site.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.On || !info.Broken || info.Error != "open public/x: permission denied" {
+		t.Fatalf("%+v", info)
+	}
+	p, _ := m.store.SiteProtect(ctx, site.ID)
+	if m.LockInPlace(p) {
+		t.Error("the websites list counts a broken lock as locked")
+	}
+	// No record at all: broken too.
+	os.Remove(m.lockManifest(site.ID))
+	if info, _ := m.FileLockStatus(ctx, site.ID); !info.Broken {
+		t.Error("no record, not broken")
+	}
+	// A finished lock is not.
+	os.WriteFile(m.lockManifest(site.ID), []byte("nefo-filelock 1\nroot \"/x\"\nids 1 1 1\ndone 0\n"), 0o600)
+	if info, _ := m.FileLockStatus(ctx, site.ID); info.Broken || info.Error != "" || !m.LockInPlace(p) {
+		t.Errorf("finished lock: %+v", info)
 	}
 }

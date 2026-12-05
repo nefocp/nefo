@@ -36,6 +36,8 @@ Installed. The panel restarts now; reload the page in a few seconds.
 
 Si ya tienes la última versión, el comando muestra las dos versiones y no cambia nada. Para solo comprobar, ejecuta `nefo update --check`.
 
+Si la última versión es más antigua que la que usas, por ejemplo porque se retiró una versión, el comando lo indica y no instala nada. Para instalarla de todos modos, ejecuta `nefo update --downgrade`. **Buscar actualizaciones** en el panel solo ofrece versiones más recientes.
+
 ## Qué ocurre durante una actualización {#what-happens-during-an-update}
 
 1. El panel lee el número de la última versión en las versiones del proyecto en GitHub.
@@ -49,12 +51,16 @@ Cuando se inicia la versión nueva, actualiza la base de datos del panel a su nu
 
 ## Cómo se verifican las versiones {#how-releases-are-verified}
 
-Cada versión en GitHub contiene los programas para amd64 y arm64, `install.sh`, un archivo `VERSION`, `checksums.txt` con las sumas de verificación SHA-256 de los dos programas y del instalador, y `checksums.txt.sig`, una firma Ed25519 de `checksums.txt`.
+Cada versión en GitHub contiene los programas para amd64 y arm64, `install.sh`, un archivo `VERSION`, `checksums.txt` con las sumas de verificación SHA-256 de los dos programas, del instalador y de `VERSION`, y `checksums.txt.sig`, una firma Ed25519 de `checksums.txt`.
 
 Tanto el instalador como el actualizador rechazan un `checksums.txt` que no esté firmado con la clave del proyecto, y una descarga cuya suma de verificación no coincida. Durante una actualización, los errores dicen:
 
 - "checksums.txt has no valid signature from the project: the update was not installed";
-- "the download does not match checksums.txt: not installed".
+- "the download does not match checksums.txt: not installed";
+- "the release does not sign its version (checksums.txt has no entry for VERSION): not installed";
+- "the release v0.1.0 is not newer than this version (0.2.0): not installed".
+
+Como la versión se firma junto con lo demás, el actualizador sabe qué versión está instalando. Rechaza una que no sea más reciente que la que usas, salvo que lo pidas con `nefo update --downgrade`, de modo que quien pueda servir archivos de versiones antiguas no puede devolver tu panel a una versión anterior con fallos conocidos. También rechaza una versión cuyo `checksums.txt` no incluya `VERSION`, como ocurría hasta la 0.24.1. Para volver a una versión así, instálala a mano (consulta [Si una actualización falla](#if-an-update-fails)).
 
 Así, alguien que pudiera modificar los archivos de la versión en GitHub, o en el camino hasta tu servidor, no puede hacer que una actualización instale su propio programa: la actualización se comprueba con la clave integrada en el Nefo que ya ejecutas. Una primera instalación es distinta: el instalador que descargas lleva su propia copia de la clave. Además, la clave de firma se guarda como secreto del repositorio de GitHub, donde GitHub Actions firma cada versión, así que alguien que se apoderara del repositorio podría firmar una versión. Consulta [Lo que la firma prueba y lo que no](../security-policy#what-the-signature-does-and-doesn-t-prove).
 
@@ -72,7 +78,7 @@ Solo se reinicia el panel. Los sitios web, las bases de datos y los demás servi
 
 ## Si una actualización falla {#if-an-update-fails}
 
-**La actualización se detiene antes de instalar el programa nuevo.** Esto ocurre cuando falla la descarga, la firma o la suma de verificación no coinciden, o el programa nuevo no funciona en este servidor. No ha cambiado nada: la versión anterior sigue funcionando. El error aparece en el registro de la tarea en el panel, o en la terminal. Vuelve a intentarlo más tarde, e informa del error si continúa.
+**La actualización se detiene antes de instalar el programa nuevo.** Esto ocurre cuando falla la descarga, la firma o la suma de verificación no coinciden, la versión no es más reciente que la tuya, o el programa nuevo no funciona en este servidor. No ha cambiado nada: la versión anterior sigue funcionando. El error aparece en el registro de la tarea en el panel, o en la terminal. Vuelve a intentarlo más tarde, e informa del error si continúa.
 
 **La versión nueva no se inicia.** Revisa el servicio y su registro:
 

@@ -50,12 +50,12 @@ func (t *Toolkit) PrepareClone(site *store.Site) (*CloneSource, error) {
 	if err := checkSite(site); err != nil {
 		return nil, err
 	}
-	b, err := readSiteFile(t.public(site), "wp-config.php", 1<<20)
+	b, err := readSiteFile(t.root(site.Domain), "public/wp-config.php", 1<<20)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, usererr.New("wp_config_missing", site.Domain)
 	}
 	if err != nil {
-		return nil, err
+		return nil, t.linkErr(site, err)
 	}
 	return parseCloneSource(string(b))
 }
@@ -293,8 +293,20 @@ func (t *Toolkit) Clone(ctx context.Context, from *store.Site, domain string, ho
 	if err != nil {
 		return nil, err
 	}
-	removePlaceholder(t.public(site))
-	stats, err := fsutil.CopyTree(ctx, t.public(from), t.public(site), fsutil.CopyOptions{
+	// Both public folders are reached without following a link either
+	// site's user may have put in their place.
+	srcPub, err := t.openPublic(from)
+	if err != nil {
+		return nil, err
+	}
+	defer srcPub.Close()
+	dstPub, err := t.openPublic(site)
+	if err != nil {
+		return nil, err
+	}
+	defer dstPub.Close()
+	dstPub.Remove("index.html") // the new site's welcome page
+	stats, err := fsutil.CopyTree(ctx, srcPub, dstPub, fsutil.CopyOptions{
 		UID: uid, GID: gid, SrcUID: srcUID, Skip: leftOut, Log: lg,
 		Transform: map[string]func([]byte) ([]byte, error){
 			"wp-config.php": func(b []byte) ([]byte, error) {
@@ -340,14 +352,5 @@ func logLeftOut(lg Logger, skipped []string) {
 	if len(skipped) > 0 {
 		lg.Logf("Left out %d items (cache drop-ins, links and files the site cannot read): %s",
 			len(skipped), strings.Join(skipped[:min(10, len(skipped))], ", "))
-	}
-}
-
-// removePlaceholder removes the welcome page of a new site, so it does not
-// stay next to the copied files.
-func removePlaceholder(public string) {
-	if root, err := os.OpenRoot(public); err == nil {
-		root.Remove("index.html")
-		root.Close()
 	}
 }

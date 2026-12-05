@@ -104,7 +104,7 @@ O Nefo se recusa a fazer uma cópia quando:
 
 - o MariaDB não está rodando;
 - o domínio de staging já é usado por um site, ou a pasta dele existe em `/var/www`;
-- o `wp-config.php` não está na pasta `public` do site;
+- o `wp-config.php` não está na pasta `public` do site, ou `public` é um link simbólico;
 - o `DB_NAME` no `wp-config.php` não é um valor simples entre aspas, ou o nome do banco de dados usa caracteres que não sejam letras minúsculas, dígitos e `_`;
 - o banco de dados do site está em outro servidor;
 - o site é uma rede multisite.
@@ -139,6 +139,7 @@ Um envio substitui o site em produção. O que foi acrescentado ao site em produ
 O Nefo se recusa a enviar quando:
 
 - o site não é uma cópia de staging, ou o site em produção dela foi excluído;
+- a pasta `public` da cópia de staging ou do site em produção é um link simbólico (um site invadido poderia apontá-la para a pasta de outro site);
 - você envia o banco de dados e o MariaDB não está rodando, o banco de dados de produção não está na página **Bancos de dados**, os dois sites usam o mesmo banco de dados, os prefixos das tabelas (`$table_prefix`) são diferentes, ou um motivo da lista acima vale para um dos dois `wp-config.php`.
 
 As configurações do `wp-config.php` nunca são enviadas: altere-as você mesmo no site em produção.

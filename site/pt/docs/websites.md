@@ -248,7 +248,20 @@ No OpenLiteSpeed, a aba diz que o LSCache, o próprio cache de página dele, vem
 
 **Senha.** Na aba **Bloquear acesso**, em **Proteção por senha**, marque **Proteger com uma senha** e informe um **Nome de usuário** e uma **Senha** de 8 a 72 caracteres. O navegador então os pede antes de mostrar o site. Deixe a senha vazia depois para manter a atual. A validação do Let's Encrypt e os webhooks do Git continuam chegando ao site.
 
-A mesma aba bloqueia endereços IP e, no Nginx, limita as requisições por visitante: veja [Segurança](./security#rate-limit-and-blocked-addresses). Para barrar países inteiros, veja [Bloqueio por país](./website-protection#block-or-allow-countries).
+A mesma aba bloqueia endereços IP e, no Nginx, limita as requisições por visitante: veja [Segurança](./security#rate-limit-and-blocked-addresses). Para barrar países inteiros, veja [Bloqueio por país](./website-protection#block-or-allow-countries). Para um site atrás do proxy do Cloudflare, veja a próxima seção.
+
+## Atrás do proxy do Cloudflare {#behind-cloudflare-s-proxy}
+
+Quando o registro DNS de um site passa pelo proxy do Cloudflare (a nuvem laranja), toda requisição chega ao servidor vinda de um dos endereços do Cloudflare. O log de acesso, o PHP (`REMOTE_ADDR`), os endereços IP bloqueados, o limite de requisições e as estatísticas de tráfego então veem o Cloudflare em vez do visitante: bloquear o endereço de um visitante não adianta nada, e o limite de requisições conta todos os visitantes juntos.
+
+Para ver o endereço de cada visitante, abra **Sites** → (site) → **Bloquear acesso** e ative **Os visitantes chegam pelo proxy do Cloudflare**. A opção fica desativada em todos os sites até você ativá-la, e vale na hora.
+
+- O servidor web pega o endereço do visitante do cabeçalho `CF-Connecting-IP` que o Cloudflare adiciona, mas só nas requisições que vêm dos endereços do Cloudflare. Qualquer um pode enviar esse cabeçalho, então em todas as outras requisições ele é ignorado e vale o endereço do próprio remetente. A configuração não faz mal nenhum a um site que não está atrás do proxy.
+- Um site de app, ou o upstream de um site de proxy reverso que envia os **Cabeçalhos X-Forwarded-\***, recebe o endereço do visitante no cabeçalho `X-Real-IP`.
+- O Nefo usa a lista de endereços do Cloudflare que o bloqueio por país usa: uma lista embutida no painel, atualizada a partir do Cloudflare uma vez por mês enquanto algum site usa uma das duas configurações. Nada mais fica rodando, e nada é baixado enquanto nenhum site as usa.
+- Funciona no Nginx e no Apache. O OpenLiteSpeed só consegue fazer isso para o servidor inteiro, e também pegaria o endereço dos cabeçalhos `X-Real-IP` ou `X-Forwarded-For`, que os visitantes podem definir por conta própria passando pelo Cloudflare, por isso a opção não está disponível nele.
+- No Apache, o [bloqueio por país](./website-protection#behind-cloudflare) já faz isso enquanto está ativado.
+- No Nginx, se as diretivas próprias do site (veja [Regras de reescrita e as suas próprias diretivas](#rewrite-rules-and-your-own-directives)) definem `real_ip_header`, o Nefo se recusa a ativar a configuração. Remova essas linhas primeiro.
 
 ## Página 404 personalizada e proteção contra hotlink {#custom-404-page-and-hotlink-protection}
 
@@ -395,7 +408,7 @@ Um site WordPress é copiado como uma [cópia de staging](./wordpress#make-a-sta
 
 ### O que não é copiado {#not-copied}
 
-Os aliases, o certificado, a proteção por senha, os redirecionamentos e as configurações de firewall, o bloqueio por país, o bloqueio de arquivos, as tarefas cron, as configurações de deploy pelo Git, o acesso SFTP, o monitoramento e os agendamentos de backup.
+Os aliases, o certificado, a proteção por senha, os redirecionamentos e as configurações de firewall, o bloqueio por país, o bloqueio de arquivos, a configuração do proxy do Cloudflare, as tarefas cron, as configurações de deploy pelo Git, o acesso SFTP, o monitoramento e os agendamentos de backup.
 
 Se um passo falhar, o Nefo remove tudo o que criou para a cópia: o site, o usuário Linux dele, os novos bancos de dados, os programas em segundo plano copiados e, para um app Docker, os novos contêineres e os dados deles. O original continua rodando.
 

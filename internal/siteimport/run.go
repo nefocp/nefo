@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/nefocp/nefo/internal/database"
+	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/store"
 	"github.com/nefocp/nefo/internal/usererr"
 	"github.com/nefocp/nefo/internal/validate"
@@ -234,7 +235,7 @@ func (r *run) extractorFor(site *store.Site) (*extractor, error) {
 	if err != nil {
 		return nil, err
 	}
-	root, err := os.OpenRoot(filepath.Join(r.h.Root(site.Domain), "public"))
+	root, err := openPublic(r.h.Root(site.Domain))
 	if err != nil {
 		return nil, err
 	}
@@ -292,16 +293,27 @@ func cmpOr(a, b string) string {
 	return b
 }
 
+// openPublic opens the public folder of the website whose folder is dir,
+// never a link its user put there instead (to another site's folder, say):
+// the import would write into, or empty, that folder as root.
+func openPublic(dir string) (*os.Root, error) {
+	root, err := fsutil.OpenRootIn(dir, "public")
+	if errors.Is(err, fsutil.ErrLink) {
+		return nil, usererr.New("folder_is_link", filepath.Join(dir, "public"))
+	}
+	return root, err
+}
+
 // removePlaceholder removes the welcome page of a new website and returns
 // it, so the copied files do not sit next to it.
-func removePlaceholder(public string) []byte {
-	root, err := os.OpenRoot(public)
+func removePlaceholder(siteDir string) []byte {
+	root, err := openPublic(siteDir)
 	if err != nil {
 		return nil
 	}
 	defer root.Close()
-	b, err := root.ReadFile("index.html")
-	if err != nil || len(b) > 64<<10 {
+	b, err := fsutil.ReadRegular(root, "index.html", 64<<10)
+	if err != nil {
 		return nil
 	}
 	root.Remove("index.html")
@@ -380,7 +392,7 @@ func RunCPanel(ctx context.Context, f *os.File, c *CPanel, plan *Plan, sel Selec
 		if err != nil {
 			return nil, err
 		}
-		removePlaceholder(filepath.Join(h.Root(site.Domain), "public"))
+		removePlaceholder(h.Root(site.Domain))
 		sites[d.Name], order = site, append(order, site)
 	}
 	// 2. The databases and their users.
@@ -693,7 +705,7 @@ func RunSite(ctx context.Context, f *os.File, s *SiteArchive, plan *Plan, dumps 
 		if site, err = r.createSite(ctx, domain, aliases, sel.PHP); err != nil {
 			return nil, err
 		}
-		removePlaceholder(filepath.Join(h.Root(site.Domain), "public"))
+		removePlaceholder(h.Root(site.Domain))
 	} else {
 		lg.Logf("Importing into the website %s", site.Domain)
 		oldNote, wasDisabled := site.Note, site.Disabled
@@ -703,10 +715,10 @@ func RunSite(ctx context.Context, f *os.File, s *SiteArchive, plan *Plan, dumps 
 			return nil, err
 		}
 		public := filepath.Join(h.Root(site.Domain), "public")
-		placeholder := removePlaceholder(public)
+		placeholder := removePlaceholder(h.Root(site.Domain))
 		r.undo = append(r.undo, func(bg context.Context) {
 			lg.Logf("Emptying %s again", public)
-			emptyFolder(public, placeholder, uid, gid)
+			emptyFolder(h.Root(site.Domain), placeholder, uid, gid)
 			h.SetNote(bg, site, oldNote)
 			if !wasDisabled {
 				h.Suspend(bg, site, false)
@@ -841,24 +853,20 @@ func RunSite(ctx context.Context, f *os.File, s *SiteArchive, plan *Plan, dumps 
 	return r.res, nil
 }
 
-// emptyFolder removes what an import put into an existing website's
-// folder, and puts its placeholder page back.
-func emptyFolder(public string, placeholder []byte, uid, gid int) {
-	root, err := os.OpenRoot(public)
+// emptyFolder removes what an import put into the public folder of an
+// existing website (whose folder is siteDir), and puts its placeholder page
+// back. A public folder swapped for a link meanwhile is left alone.
+func emptyFolder(siteDir string, placeholder []byte, uid, gid int) {
+	root, err := openPublic(siteDir)
 	if err != nil {
 		return
 	}
 	defer root.Close()
-	d, err := root.Open(".")
-	if err != nil {
-		return
-	}
-	names, _ := d.Readdirnames(-1)
-	d.Close()
+	names, _ := fsutil.ReadDirNames(root, ".")
 	for _, n := range names {
 		root.RemoveAll(n)
 	}
-	if placeholder != nil && root.WriteFile("index.html", placeholder, 0o640) == nil && uid >= 0 {
-		root.Lchown("index.html", uid, gid)
+	if placeholder != nil {
+		fsutil.WriteOwned(root, "index.html", placeholder, 0o640, uid, gid)
 	}
 }

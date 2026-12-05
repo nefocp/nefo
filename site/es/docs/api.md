@@ -15,7 +15,7 @@ Las claves están en **Configuración** → **Claves de API**.
 
 Cada clave tiene uno de dos tipos de acceso:
 
-- **Solo lectura**: solo solicitudes `GET` y `HEAD`. Puede enumerar sitios web, bases de datos y copias de seguridad, y leer los registros de las tareas, las estadísticas y el estado del servidor, pero no cambiar nada. Tampoco puede leer lo que le daría más poder: las contraseñas de las bases de datos y de las aplicaciones, las exportaciones de bases de datos, los archivos (el administrador de archivos), las descargas de copias de seguridad, los valores de Redis y los secretos de los webhooks de Git. Esas solicitudes, y cualquier solicitud que no sea `GET` o `HEAD`, reciben `403` con `api_key_read_only`.
+- **Solo lectura**: solicitudes `GET` y `HEAD` a las rutas que muestran el estado del servidor y sus listas, como sitios web, bases de datos y copias de seguridad, y nada más (consulta [Qué puede leer una clave de solo lectura](#what-a-read-only-key-can-read)). No puede cambiar nada. Tampoco puede leer lo que puede contener secretos o darle más poder: registros de cualquier tipo (incluidos los de las tareas y el registro de actividad), archivos, comandos, contraseñas, exportaciones y descargas. Esas solicitudes, y cualquier solicitud que no sea `GET` o `HEAD`, reciben `403` con `api_key_read_only`.
 - **Acceso completo**: todas las solicitudes que hacen las propias páginas del panel, en tu nombre.
 
 Ni siquiera una clave de acceso completo puede:
@@ -31,6 +31,26 @@ Estas responden `403` con `api_key_forbidden`: para ellas, inicia sesión en el 
 Una clave de acceso completo es tan poderosa como tú: puede escribir archivos, agregar tareas cron que se ejecutan como root e instalar software. Mantenla tan en secreto como la contraseña de root. Una clave de solo lectura también es un secreto: puede leer los ajustes, los registros y las listas de tus sitios web y del servidor.
 :::
 
+### Qué puede leer una clave de solo lectura {#what-a-read-only-key-can-read}
+
+Una clave de solo lectura puede leer estas rutas, y solo estas. Cualquier otra ruta responde `403` con `api_key_read_only`, también las que añadan versiones futuras hasta que entren en esta lista.
+
+| Área | Rutas |
+|---|---|
+| Servidor | `/api/system/info`, `/api/system/stats`, `/api/system/history`, `/api/system/addresses`, `/api/system/ports`, `/api/system/updates`, `/api/system/swap`, `/api/system/time`, `/api/system/timezones`, `/api/system/network`, `/api/system/cleanup`, `/api/services`, `/api/features`, `/api/software`, `/api/setup` |
+| Panel | `/api/panel`, `/api/panel/update`, `/api/alerts`, `/api/mail-relay`, `/api/settings/cloudflare` |
+| Firewall y SSH | `/api/security`, `/api/security/ssh/keys`, `/api/security/check` |
+| Sitios web | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
+| WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
+| DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
+| Aplicaciones y Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
+| Bases de datos | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis` |
+| Copias de seguridad | `/api/backups`, `/api/backups/remote-scan` |
+
+Estas respuestas ocultan los secretos, como las páginas del propio panel: los tokens y contraseñas de las alertas, la contraseña del relé de correo, el token de Cloudflare y las credenciales del almacenamiento remoto.
+
+Se le niegan a una clave de solo lectura, entre otros: los registros de las tareas (`/api/jobs`), el registro de actividad (`/api/audit`), los registros de servicios, sitios web, aplicaciones, contenedores, daemons y tareas cron, el registro de consultas lentas, los inicios de sesión SSH, los procesos en ejecución, las tareas cron y los daemons (sus comandos), los archivos de Compose, el administrador de archivos, la configuración de Nginx, los resultados del análisis de malware, las claves y valores de Redis, los administradores de WordPress, la configuración del despliegue desde Git, las importaciones, las contraseñas de bases de datos y aplicaciones, las exportaciones de bases de datos y las descargas de copias de seguridad.
+
 ## Crear una clave {#create-a-key}
 
 1. Ve a **Configuración** → **Claves de API** y selecciona **Clave nueva**.
@@ -38,7 +58,8 @@ Una clave de acceso completo es tan poderosa como tú: puede escribir archivos, 
 3. Elige **Solo lectura** o **Acceso completo**.
 4. Opcional: en **Direcciones permitidas (opcional)**, escribe las direcciones IP o las redes desde las que se puede usar la clave, como `203.0.113.7` o `198.51.100.0/24`, IPv4 o IPv6, separadas por espacios o saltos de línea. Déjalo vacío para permitir cualquier dirección.
 5. Elige cuándo **Caduca**: a los 30, 90 o 365 días, o **Nunca**.
-6. Selecciona **Clave nueva**.
+6. Escribe **Tu contraseña**, y el **Código de dos factores** si la autenticación de dos factores está activada. Una clave actúa en tu nombre, así que crearla pide la misma prueba que cambiar tu contraseña.
+7. Selecciona **Clave nueva**.
 
 El panel muestra la clave una sola vez, con un botón **Copiar**: cópiala ahora, no la volverás a ver. Una clave tiene la forma `nefo_` seguida de 43 caracteres aleatorios. El panel solo guarda un hash SHA-256 de ella.
 
@@ -143,7 +164,7 @@ Los errores son JSON, como `{"error": "invalid_api_key"}`, algunos con un `detai
 | Estado | `error` | Significado |
 |---|---|---|
 | 401 | `invalid_api_key` | La clave es desconocida, se revocó o caducó, o se usó desde una dirección que no permite. La respuesta no dice cuál de estos casos es; el registro de actividad sí. |
-| 403 | `api_key_read_only` | Una clave de solo lectura envió una solicitud distinta de `GET` o `HEAD`, o pidió una contraseña, un archivo, una exportación o la descarga de una copia de seguridad. |
+| 403 | `api_key_read_only` | Una clave de solo lectura envió una solicitud distinta de `GET` o `HEAD`, o a una ruta que no está en [la lista de solo lectura](#what-a-read-only-key-can-read). |
 | 403 | `api_key_forbidden` | Solo una sesión iniciada puede hacer esto (consulta [Qué puede hacer una clave](#what-a-key-can-do)). |
 | 429 | `too_many_attempts` | Demasiados intentos fallidos desde esta dirección. Espera `retry_after` segundos, que también figuran en el encabezado `Retry-After`. |
 | 400 | como `bad_request` | La solicitud es incorrecta; `detail` puede indicar qué falla. |
@@ -173,4 +194,5 @@ La propia clave nunca se escribe en ningún registro.
 - **Deja que las claves caduquen, y rótalas**: crea una clave nueva, ponla en el script y luego revoca la anterior.
 - **Mantén las claves fuera de los repositorios y de las direcciones.** Usa el almacén de secretos de tu CI o un archivo que solo pueda leer su propietario, y una variable en los comandos, para que la clave no acabe en el historial de la shell.
 - **Revoca una clave de inmediato si puede haberse filtrado**, y luego revisa en **Actividad reciente** lo que hizo.
+- **Cambiar tu contraseña también revoca tus claves**, salvo que desmarques **Revocar también mis claves de API** en el formulario. Lo mismo hace `nefo reset-password`, salvo que añadas `--keep-api-keys` (consulta [Cambiar la contraseña del panel](./security#change-the-panel-password)). Quien conocía la contraseña anterior pudo crear claves propias.
 - Si el [firewall](./security#firewall-ufw) limita el puerto del panel a algunas direcciones, permite allí también la dirección del script.

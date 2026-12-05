@@ -181,23 +181,6 @@ func (m *Manager) importUser(name string) string {
 	return importUserPrefix + name[:keep] + "-" + h
 }
 
-// importDefinerGrants are the statements that let the import account
-// create triggers, views and routines for another DEFINER, as a dump made
-// with --routines --triggers needs, in the order they are tried. MariaDB
-// 10.5.2 and later have SET USER and older versions SUPER. MySQL 8.2 split
-// what SUPER allowed here into SET_ANY_DEFINER and ALLOW_NONEXISTENT_DEFINER
-// (8.4 has no SET_USER_ID any more); there, an account without SYSTEM_USER
-// still cannot make an object run as root.
-func (m *Manager) importDefinerGrants(user string) []string {
-	if m.engine() == MySQL {
-		return []string{"GRANT SET_ANY_DEFINER, ALLOW_NONEXISTENT_DEFINER ON *.* TO '" + user + "'@'localhost';"}
-	}
-	return []string{
-		"GRANT SET USER ON *.* TO '" + user + "'@'localhost';",
-		"GRANT SUPER ON *.* TO '" + user + "'@'localhost';",
-	}
-}
-
 // CheckInstall returns why engine e cannot be installed now (a usererr), or
 // nil: MySQL where Oracle's repository has no packages for the server (see
 // MySQLAvailable), either one while the other is installed, or over the

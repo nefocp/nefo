@@ -133,7 +133,7 @@ find /var/lib/nefo -mindepth 1 -maxdepth 1 ! -name certs -exec rm -rf {} +
 | `/etc/cron.d/panel` 和 `/var/log/panel-cron` | 在面板中创建的定时任务及其日志。删除这个文件之前，任务会一直运行。 |
 | `/var/lib/panel-trash` | 在文件管理中删除的文件，保留 30 天 |
 | `/var/lib/panel-quarantine` | 被恶意软件扫描器移开的文件 |
-| `/var/lib/panel-geoip` | 国家/地区拦截使用的国家数据库 |
+| `/var/lib/panel-geoip` | 国家/地区拦截使用的国家数据库，以及 Cloudflare 的地址列表 |
 | `/var/backups/nefo-postgresql` | PostgreSQL 升级前生成的转储 |
 | `/var/lib/panel-acme` | 响应 Let's Encrypt 验证的文件夹。确认没有 Web 服务器再使用它时才删除。 |
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | 网站账户和 SFTP 的 SSH 规则 |

@@ -50,7 +50,7 @@ async function set(on) {
     const res = await api('PUT', `api/sites/${props.site.id}/filelock`, { on, writable: lines(), alert: on && alert.value })
     const was = info.value.on
     apply(res)
-    emit('saved', { ...props.site, file_lock: res.on })
+    emit('saved', { ...props.site, file_lock: res.on && !res.broken })
     if (res.on !== was) toast(t(res.on ? 'filelock.locked_toast' : 'filelock.unlocked_toast'))
   } catch (e) {
     error.value = errorMessage(e)
@@ -79,8 +79,13 @@ async function snapshot() {
     <p v-if="isDocker" class="alert alert-info">{{ t('filelock.docker') }}</p>
     <template v-else-if="info">
       <div class="fl-status">
-        <span class="status-pill" :class="info.on ? 'ok' : ''">{{ info.on ? t('filelock.status_on', { date: fmtDate(info.locked_at) }) : t('filelock.status_off') }}</span>
+        <span v-if="info.on && info.broken" class="status-pill crit">{{ t('filelock.status_broken') }}</span>
+        <span v-else class="status-pill" :class="info.on ? 'ok' : ''">{{ info.on ? t('filelock.status_on', { date: fmtDate(info.locked_at) }) : t('filelock.status_off') }}</span>
         <span v-if="info.busy" class="tag tag-warn">{{ t('filelock.busy') }}</span>
+      </div>
+      <div v-if="info.on && info.broken" class="alert alert-crit" role="alert">
+        <p class="fl-text">{{ t('filelock.broken') }}</p>
+        <p v-if="info.error" class="fl-text small pre-wrap">{{ t('filelock.broken_reason', { error: info.error }) }}</p>
       </div>
       <p class="muted small fl-text">{{ t('filelock.what') }}</p>
       <p class="muted small fl-text">{{ t('filelock.panel_ops') }}</p>
@@ -118,7 +123,8 @@ async function snapshot() {
       <div class="modal-actions">
         <span v-if="busy" class="muted small">{{ t('filelock.working') }}</span>
         <button v-if="info.on" type="button" class="btn" :disabled="busy" @click="set(false)">{{ t('filelock.unlock') }}</button>
-        <button v-if="info.on" type="button" class="btn btn-primary" :disabled="busy || !changed" @click="set(true)">{{ t('filelock.save') }}</button>
+        <button v-if="info.on && info.broken" type="button" class="btn btn-primary" :disabled="busy" @click="set(true)">{{ t('filelock.relock') }}</button>
+        <button v-else-if="info.on" type="button" class="btn btn-primary" :disabled="busy || !changed" @click="set(true)">{{ t('filelock.save') }}</button>
         <button v-else type="button" class="btn btn-primary" :disabled="busy" @click="set(true)">{{ t('filelock.lock') }}</button>
       </div>
     </template>

@@ -9,8 +9,10 @@ import (
 	"github.com/nefocp/nefo/internal/store"
 )
 
-// Country blocking and the file lock of a website (see hosting/geo.go and
-// hosting/filelock.go): /api/sites/{id}/country and /api/sites/{id}/filelock.
+// Country blocking, the file lock and the visitor's address from
+// Cloudflare's proxy of a website (see hosting/geo.go, hosting/filelock.go
+// and hosting/realip.go): /api/sites/{id}/country, /api/sites/{id}/filelock
+// and /api/sites/{id}/cloudflare-ip.
 
 func (s *Server) handleGetCountry(w http.ResponseWriter, r *http.Request, a *authed) {
 	id, ok := pathID(r)
@@ -53,6 +55,33 @@ func (s *Server) handleSetCountry(w http.ResponseWriter, r *http.Request, a *aut
 	}
 	s.audit(ctx, a.user.Username, "site_country_changed", clientIP(r), truncate(detail, 500))
 	writeJSON(w, http.StatusOK, info)
+}
+
+// handleSetCloudflareIP turns the visitor's address from Cloudflare's proxy
+// on or off: {"enabled": true}. It answers with the site.
+func (s *Server) handleSetCloudflareIP(w http.ResponseWriter, r *http.Request, a *authed) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	site, err := s.hosting.SetCloudflareRealIP(r.Context(), id, req.Enabled)
+	if err != nil {
+		s.opError(w, r, err)
+		return
+	}
+	action := "site_cf_real_ip_off"
+	if req.Enabled {
+		action = "site_cf_real_ip_on"
+	}
+	s.audit(r.Context(), a.user.Username, action, clientIP(r), site.Domain)
+	writeJSON(w, http.StatusOK, s.siteJSON(site))
 }
 
 func (s *Server) handleGetFileLock(w http.ResponseWriter, r *http.Request, a *authed) {

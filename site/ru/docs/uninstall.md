@@ -133,7 +133,7 @@ find /var/lib/nefo -mindepth 1 -maxdepth 1 ! -name certs -exec rm -rf {} +
 | `/etc/cron.d/panel` и `/var/log/panel-cron` | Задания cron, созданные в панели, и их журналы. Задания продолжают выполняться, пока вы не удалите файл. |
 | `/var/lib/panel-trash` | Файлы, удалённые в файловом менеджере; хранятся 30 дней |
 | `/var/lib/panel-quarantine` | Файлы, которые антивирусный сканер убрал в карантин |
-| `/var/lib/panel-geoip` | База данных стран для блокировки по странам |
+| `/var/lib/panel-geoip` | База данных стран для блокировки по странам и список адресов Cloudflare |
 | `/var/backups/nefo-postgresql` | Дампы, сделанные перед обновлением PostgreSQL |
 | `/var/lib/panel-acme` | Папка, которая отвечает на проверки Let's Encrypt. Удаляйте её, только когда ни один веб-сервер её больше не использует. |
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | Правила SSH для учётных записей сайтов и SFTP |

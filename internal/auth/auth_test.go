@@ -1,7 +1,10 @@
 package auth
 
 import (
+	"context"
+	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -101,5 +104,166 @@ func TestPassword(t *testing.T) {
 	}
 	if p := NewPassword(); len(p) != 20 {
 		t.Errorf("NewPassword length %d", len(p))
+	}
+}
+
+// Begin reserves attempts: failures and attempts still running together
+// never pass the limit, however many start at once.
+func TestLimiterBegin(t *testing.T) {
+	l := NewLimiter(5, time.Minute, 10*time.Minute)
+	now := time.Unix(1000, 0)
+	var running int
+	for i := 0; i < 60; i++ {
+		ok, locked, wait := l.Begin("ip", now)
+		if ok {
+			running++
+			continue
+		}
+		if locked || wait != BusyWait {
+			t.Fatalf("attempt %d: locked %v wait %v, want busy", i, locked, wait)
+		}
+	}
+	if running != 5 {
+		t.Fatalf("%d attempts reserved at once, want 5", running)
+	}
+	if ok, _, _ := l.Begin("other", now); !ok {
+		t.Error("another key was refused")
+	}
+	l.Done("other", false, now)
+	// One ends without failing: one more may start.
+	l.Done("ip", false, now)
+	if ok, _, _ := l.Begin("ip", now); !ok {
+		t.Fatal("refused after an attempt ended")
+	}
+	// All five fail: the key is locked, and the fifth failure ends the
+	// last reservation in the same step.
+	for i := 0; i < 5; i++ {
+		l.Done("ip", true, now)
+	}
+	ok, locked, wait := l.Begin("ip", now)
+	if ok || !locked || wait != 10*time.Minute {
+		t.Fatalf("after 5 failures: ok %v locked %v wait %v", ok, locked, wait)
+	}
+	if ok, _ := l.Check("ip", now); ok {
+		t.Error("Check does not see the lockout")
+	}
+	if ok, _, _ := l.Begin("ip", now.Add(11*time.Minute)); !ok {
+		t.Error("still locked after the lockout")
+	}
+}
+
+// Failures recorded before count with the attempts running, a success
+// keeps other running attempts reserved, and an entry with nothing left
+// is dropped.
+func TestLimiterBeginWithFailures(t *testing.T) {
+	l := NewLimiter(5, time.Minute, 10*time.Minute)
+	now := time.Unix(1000, 0)
+	for i := 0; i < 3; i++ {
+		l.Fail("ip", now)
+	}
+	n := 0
+	for i := 0; i < 10; i++ {
+		if ok, _, _ := l.Begin("ip", now); ok {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatalf("with 3 failures, %d attempts reserved, want 2", n)
+	}
+	l.Reset("ip") // one succeeded
+	if ok, _, _ := l.Begin("ip", now); !ok {
+		t.Fatal("refused after a success")
+	}
+	// Failures older than the window do not count.
+	l2 := NewLimiter(2, time.Minute, time.Hour)
+	l2.Fail("ip", now)
+	if ok, _, _ := l2.Begin("ip", now.Add(2*time.Minute)); !ok {
+		t.Fatal("an old failure counted")
+	}
+	l2.Done("ip", false, now.Add(2*time.Minute))
+	if len(l2.entries) != 0 {
+		t.Errorf("entries kept: %v", l2.entries)
+	}
+}
+
+// CheckSlots never runs more checks at once than it has slots, and a
+// check that waits too long gets ErrBusy.
+func TestCheckSlots(t *testing.T) {
+	c := NewCheckSlots(2, 50*time.Millisecond)
+	ctx := context.Background()
+	r1, err1 := c.Acquire(ctx)
+	r2, err2 := c.Acquire(ctx)
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	start := time.Now()
+	if _, err := c.Acquire(ctx); !errors.Is(err, ErrBusy) {
+		t.Fatalf("third check: %v, want ErrBusy", err)
+	}
+	if d := time.Since(start); d < 40*time.Millisecond {
+		t.Errorf("gave up after %v without waiting", d)
+	}
+	if _, err := c.Verify(ctx, "", "x"); !errors.Is(err, ErrBusy) {
+		t.Fatalf("Verify while busy: %v", err)
+	}
+	r1()
+	r1() // twice is harmless
+	r3, err := c.Acquire(ctx)
+	if err != nil {
+		t.Fatalf("after a release: %v", err)
+	}
+	r2()
+	r3()
+
+	// Many at once: at most two run.
+	c = NewCheckSlots(2, 5*time.Second)
+	var mu sync.Mutex
+	cur, most := 0, 0
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			release, err := c.Acquire(ctx)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			mu.Lock()
+			cur++
+			most = max(most, cur)
+			mu.Unlock()
+			time.Sleep(5 * time.Millisecond)
+			mu.Lock()
+			cur--
+			mu.Unlock()
+			release()
+		}()
+	}
+	wg.Wait()
+	if most != 2 {
+		t.Errorf("%d checks ran at once, want 2", most)
+	}
+
+	// Verify checks the password.
+	UseFastHashesForTests()
+	h, _ := HashPassword("correct horse battery staple")
+	if ok, err := c.Verify(ctx, h, "correct horse battery staple"); !ok || err != nil {
+		t.Errorf("right password: %v %v", ok, err)
+	}
+	if ok, err := c.Verify(ctx, h, "wrong"); ok || err != nil {
+		t.Errorf("wrong password: %v %v", ok, err)
+	}
+	if ok, err := c.Verify(ctx, "", "anything"); ok || err != nil {
+		t.Errorf("unknown account: %v %v", ok, err)
+	}
+	// A cancelled request stops waiting.
+	c = NewCheckSlots(1, time.Minute)
+	hold, _ := c.Acquire(ctx)
+	defer hold()
+	cctx, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := c.Acquire(cctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled: %v", err)
 	}
 }

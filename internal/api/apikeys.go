@@ -49,24 +49,6 @@ func sessionOnlyPath(path string) bool {
 	return false
 }
 
-// readOnlyRefused are the reads a read-only key may not make, by route
-// pattern: they reveal passwords and secrets, or whole files and
-// databases, which would make a "read-only" key as good as the
-// administrator's. A full key may make them.
-var readOnlyRefused = map[string]bool{
-	"GET /api/apps/installed/{name}/credentials": true,
-	"GET /api/databases/{id}/credentials":        true,
-	"GET /api/databases/{id}/export":             true,
-	"GET /api/backups/{id}/download":             true,
-	"GET /api/files":                             true,
-	"GET /api/files/content":                     true,
-	"GET /api/files/download":                    true,
-	"GET /api/files/search":                      true,
-	"GET /api/files/trash":                       true,
-	"GET /api/redis/key":                         true, // values: sessions, tokens
-	"GET /api/sites/{id}/git":                    true, // the webhook secret
-}
-
 // The expiry choices, in days; 0 is never.
 var apiKeyExpiryDays = map[int]bool{0: true, 30: true, 90: true, 365: true}
 
@@ -101,6 +83,12 @@ func hasBearer(r *http.Request) bool {
 // expired, wrong address) gets the same 401, counts against the sign-in
 // limit, and is audited as a failed sign-in, so fail2ban's panel jail bans
 // an address that guesses keys.
+//
+// Unlike a password, a key is not reserved as an attempt before it is
+// checked (beginAttempt in auth.go): checking it takes no time worth
+// limiting, a key has 256 random bits, so a few guesses sent in parallel
+// before a lockout change nothing, and a script that makes requests in
+// parallel with a good key must not be refused.
 func (s *Server) serveWithKey(w http.ResponseWriter, r *http.Request, token string, h authedHandler, sessionOnly bool) {
 	if s.rateLimited(w, r) {
 		return
@@ -136,7 +124,8 @@ func (s *Server) serveWithKey(w http.ResponseWriter, r *http.Request, token stri
 		refusal = "api_key_forbidden"
 	case !reads && a.key.ReadOnly():
 		refusal = "api_key_read_only"
-	case a.key.ReadOnly() && readOnlyRefused[r.Pattern]:
+	case a.key.ReadOnly() && !readOnlyAllows(r.Pattern):
+		// Only the reads that apikeys_readonly.go marks for monitoring.
 		refusal = "api_key_read_only"
 	}
 	if refusal != "" {
@@ -321,12 +310,17 @@ func (s *Server) handleListAPIKeys(w http.ResponseWriter, r *http.Request, a *au
 }
 
 // handleCreateAPIKey answers the new key once; it cannot be shown again.
+// It needs the account's password, and a two-factor code when 2FA is on:
+// a key outlives the session, so a stolen session cookie alone must not be
+// enough to make one.
 func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request, a *authed) {
 	var req struct {
 		Name        string   `json:"name"`
 		Access      string   `json:"access"`
 		Addresses   []string `json:"addresses"`
 		ExpiresDays int      `json:"expires_days"`
+		Password    string   `json:"password"`
+		Code        string   `json:"code"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -343,6 +337,9 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request, a *a
 	addrs, err := parseKeyAddresses(req.Addresses)
 	if err != nil {
 		s.opError(w, r, err)
+		return
+	}
+	if !s.confirmIdentity(w, r, a, req.Password, req.Code) {
 		return
 	}
 	token, hash := newAPIKey()

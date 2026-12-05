@@ -63,6 +63,8 @@ Panel từ chối các thư mục sau, mọi thư mục bên trong chúng, và m
 
 Vì vậy không sao lưu được cả `/var` hay `/var/lib`, nhưng sao lưu được `/var/www` hoặc `/etc`.
 
+Thư mục có đường dẫn đi qua một liên kết tượng trưng mà một người dùng khác root có thể đã tạo hoặc sửa cũng bị từ chối, khi sao lưu lẫn khi khôi phục: nếu không, user của một website có thể đặt một liên kết thay cho một thư mục bên dưới website, và việc khôi phục sẽ xóa sạch rồi ghi vào thư mục mà liên kết trỏ tới, chẳng hạn `/etc/profile.d`. Các liên kết chỉ root mới sửa được, như `/lib` → `/usr/lib`, vẫn được đi theo. Hãy dùng đường dẫn thật của thư mục.
+
 ## Sao lưu tự động {#automatic-backups}
 
 1. Vào **Sao lưu** và chọn **Thêm lịch**.
@@ -134,7 +136,7 @@ Chọn **Kiểm tra và lưu**. Panel kết nối, ghi, liệt kê, đọc và x
 
 ### Ghim host key {#host-key-pinning}
 
-**Kiểm tra và lưu** tin cậy host key mà máy chủ SFTP đưa ra lúc đó, và hiện nó ở mục **Host key được tin cậy**. Mọi lần kết nối sau phải đưa ra đúng khóa đó, nếu không việc tải bản sao lưu lên sẽ thất bại.
+Lần **Kiểm tra và lưu** đầu tiên tin cậy host key mà máy chủ SFTP đưa ra lúc đó, và hiện nó ở mục **Host key được tin cậy**. Mọi lần kết nối sau phải đưa ra đúng khóa đó, nếu không việc tải bản sao lưu lên sẽ thất bại. Điều này áp dụng cả cho **Kiểm tra và lưu** với cùng máy chủ và cổng: đổi tài khoản, thư mục hay mã hóa vẫn giữ khóa đang được tin cậy.
 
 Trước khi dựa vào kho này, hãy so fingerprint với khóa của chính máy chủ sao lưu. Trên máy chủ sao lưu, chạy:
 
@@ -142,7 +144,7 @@ Trước khi dựa vào kho này, hãy so fingerprint với khóa của chính m
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-Nếu máy chủ sao lưu được cài lại hoặc bạn chủ động đổi khóa, hãy chọn **Thay đổi** rồi **Kiểm tra và lưu** lần nữa để tin cậy khóa mới. Panel sẽ cảnh báo rằng khóa đã được thay.
+Nếu máy chủ đưa ra khóa khác, **Kiểm tra và lưu** dừng lại và hiện **Máy chủ đưa ra host key khác**, kèm fingerprint đang được tin cậy và fingerprint đưa ra lúc này. Không có gì được lưu. Nếu máy chủ sao lưu được cài lại hoặc bạn chủ động đổi khóa, hãy kiểm tra fingerprint mới trên máy chủ sao lưu, rồi chọn **Tin cậy khóa mới và lưu**: panel tin cậy đúng khóa đó, và cảnh báo rằng khóa đã được thay. Lưu một máy chủ hoặc cổng khác sẽ tin cậy khóa mà nó đưa ra, như lần đầu.
 
 ::: warning
 Host key thay đổi cũng có thể là dấu hiệu có người đang chặn kết nối. Nếu bạn không chờ đợi thay đổi này, hãy kiểm tra máy chủ sao lưu trước khi tin cậy khóa mới.
@@ -230,7 +232,7 @@ Không có passphrase thì không thể khôi phục các bản sao lưu đã m�
 
 Những gì thay đổi:
 
-- Bản sao đã mã hóa mang tên của bản sao lưu cộng thêm `.enc`: `example.com_20261126-030000.tar.gz.enc`.
+- Bản sao đã mã hóa mang tên của bản sao lưu cộng thêm `.enc`: `example.com_20261126-030000.tar.gz.enc`. File có tên như vậy phải được mã hóa: một file nén thường mang tên `.enc` sẽ bị từ chối, vì panel không bao giờ tải lên file như thế.
 - Trong danh sách **Sao lưu**, nhãn của kho ở cột **Nơi lưu** hiện biểu tượng ổ khóa thay vì đám mây.
 - Dòng của kho trong **Kho lưu trữ từ xa** hiện **Đã mã hóa**.
 - Passphrase không bao giờ hiện lại. Để giữ nguyên passphrase khi đổi các cấu hình khác, hãy để trống **Passphrase**.
@@ -259,7 +261,7 @@ Mã hóa tốn rất ít: việc sinh khóa mất khoảng một phần tư giâ
 2. Chọn **Khôi phục** trên dòng của nó.
 3. Gõ tên mà hộp thoại yêu cầu (tên miền, tên database, đường dẫn thư mục hoặc tên ứng dụng) rồi chọn **Khôi phục**.
 
-Panel kiểm tra mã SHA-256 của file trước, và từ chối file bị hỏng trước khi thay đổi bất cứ thứ gì. Nếu file không còn trên máy chủ này, panel tải nó về từ kho từ xa.
+Panel kiểm tra mã SHA-256 của file trước, và từ chối file bị hỏng trước khi thay đổi bất cứ thứ gì. Nếu file không còn trên máy chủ này, panel tải nó về từ kho từ xa. Bản sao lưu tìm thấy trên kho không có checksum: panel đọc hết file thay cho việc đó, và khôi phục nó với ít quyền hơn (xem [Bản sao lưu tìm thấy trên kho](#found-backups)).
 
 Nếu bản sao được mã hóa, panel giải mã nó trong lúc tải về, bằng passphrase của kho (hoặc một passphrase cũ mà máy chủ này còn nhớ). Sau đó việc kiểm tra SHA-256 chạy trên file đã giải mã, như với mọi bản sao lưu khác. Khi một bản sao lưu chỉ còn trên kho từ xa và bản sao đó được mã hóa, hộp thoại **Khôi phục** có ô **Passphrase mã hóa (không bắt buộc)**. Để trống để dùng passphrase của kho. Hãy nhập passphrase đang dùng lúc tải bản sao lên nếu kho đã được cấu hình lại từ đó tới nay, ví dụ sau khi bạn gỡ kho rồi thêm lại với passphrase mới.
 
@@ -282,9 +284,20 @@ Khôi phục thay thế những gì:
 | **Website** | Mọi file trong thư mục website bị xóa, trừ `tmp` và `logs`, rồi các file trong bản sao lưu được đặt lại, thuộc về user của website. Mỗi database trong bản sao lưu bị làm trống và nạp lại từ bản dump. Database không còn tồn tại sẽ được tạo lại, gắn với website, với mật khẩu user lấy từ bản sao lưu (bản sao lưu tạo trước v0.24.0 không có mật khẩu này: khi đó database nhận mật khẩu mới). Database không còn gắn với website nào sẽ được gắn với website vừa khôi phục. Với WordPress, mật khẩu database hiện tại được ghi vào `wp-config.php` |
 | **Database** | Database bị xóa, tạo lại rỗng, rồi nạp từ bản dump |
 | **Thư mục** | Bản sao lưu được giải nén cạnh nội dung hiện tại trước. Chỉ khi việc đó thành công, nội dung thư mục mới bị thay, nên một bản sao lưu hỏng sẽ giữ nguyên thư mục như cũ. File thêm vào sau thời điểm sao lưu sẽ bị xóa. Chủ sở hữu, quyền và liên kết tượng trưng được khôi phục. Thư mục chưa có sẽ được tạo |
-| **Ứng dụng** | Các container của ứng dụng dừng, thư mục và dữ liệu được thay, container khởi động lại và các bản dump database được nạp. Mật khẩu lưu trong bản sao lưu cũng trở lại |
+| **Ứng dụng** | Các container của ứng dụng dừng, dữ liệu được thay, container khởi động lại và các bản dump database được nạp. Mật khẩu lưu trong bản sao lưu cũng trở lại. File Compose và các file bí mật được panel ghi lại, không bao giờ lấy từ bản sao lưu (xem [Sao lưu ứng dụng](#app-backups)) |
 
 Bản dump trong bản sao lưu website và database được nạp giống như khi [nhập](./databases#import) ở trang **Cơ sở dữ liệu**: bằng một user MariaDB hoặc MySQL tạm thời chỉ dùng được database đó, nên bản dump không bao giờ ghi vào database khác.
+
+### Bản sao lưu tìm thấy trên kho {#found-backups}
+
+Bản sao lưu mà **Tìm bản sao lưu** tìm thấy trên kho và bạn đã thêm vào danh sách không có checksum được ghi: panel không biết ai đã tạo nó, vì ai ghi được vào kho cũng có thể đặt file vào đó. Hộp thoại khôi phục của nó hiện những gì bản sao lưu sẽ thiết lập trước khi bạn xác nhận, và việc khôi phục lấy từ nó ít hơn so với bản sao lưu do chính panel tạo:
+
+- chỉ các database mà bản sao lưu liệt kê, và với website thì chỉ database của chính website đó hoặc database chưa có trên máy này;
+- chỉ thị web server riêng của website chỉ khi bạn đánh dấu **Dùng các chỉ thị này** trong hộp thoại;
+- reverse proxy tới chính máy chủ này chỉ được tạo nếu bạn đánh dấu **Tạo lại proxy này tới một địa chỉ trên máy chủ này** trong hộp thoại, và không bao giờ tạo reverse proxy tới địa chỉ link-local hoặc địa chỉ metadata của nhà cung cấp cloud;
+- với thư mục: không có file thuộc root, không có bit setuid hay setgid, và không có liên kết tượng trưng trỏ ra ngoài thư mục.
+
+Xem chi tiết ở [Bản sao lưu tìm thấy trên kho](./restore-new-server#found-backups).
 
 ### Khôi phục website đã bị xóa {#restore-a-website-that-was-deleted}
 
@@ -305,6 +318,8 @@ Các ứng dụng Docker từ [Kho ứng dụng](./apps) lưu dữ liệu bên n
 - Trước khi cập nhật ứng dụng, panel sao lưu trước. Nếu bản sao lưu đó thất bại, việc cập nhật không bắt đầu.
 
 Tùy ứng dụng, panel tạm dừng các container trong lúc chép file của chúng, hoặc dump database bằng công cụ riêng của database trước. Bản sao lưu ứng dụng được khôi phục ở trang **Sao lưu**, giống mọi bản khác. Muốn khôi phục, ứng dụng phải đang được cài. Sau khi gỡ một ứng dụng, các bản sao lưu của nó vẫn nằm trong danh sách, kèm tên và logo: hãy cài lại ứng dụng (với ứng dụng có website thì trên cùng tên miền), rồi khôi phục.
+
+Việc khôi phục chỉ lấy dữ liệu của ứng dụng (`data/` trong thư mục của nó) từ bản sao lưu. File Compose và các file bí mật được ghi lại cho ứng dụng như nó đang được cài, và được kiểm tra bằng [các bước kiểm tra an toàn](./apps#the-safety-checks-on-docker-apps) trước khi container khởi động. Thư mục dữ liệu và từng thư mục volume phải là thư mục thật: một liên kết tượng trưng hay file đặc biệt ở đó sẽ khiến bản sao lưu bị từ chối trước khi có gì thay đổi. Mật khẩu lưu trong bản sao lưu chỉ được lấy lại nếu chúng có dạng giống mật khẩu panel tạo ra.
 
 ## Xóa bản sao lưu {#delete-a-backup}
 

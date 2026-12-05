@@ -29,6 +29,7 @@ import SitePointDNS from './SitePointDNS.vue'
 import SiteMonitor from './SiteMonitor.vue'
 import SiteCountry from './SiteCountry.vue'
 import SiteFileLock from './SiteFileLock.vue'
+import SiteCloudflareIP from './SiteCloudflareIP.vue'
 import SiteUpstream from './SiteUpstream.vue'
 import { store as cache, list as asList } from '../data.js'
 
@@ -366,6 +367,8 @@ const appLabel = computed(() => (s.value.app ? appName(s.value.app) : ''))
             <h3 class="sub-title">{{ hasRateLimit(server) ? t('drawer.block_ips_rate') : t('drawer.block_ips') }}</h3>
             <SiteFirewall :key="paneKey" :site="s" :server="server" section="block" @saved="saved" @close="reset" />
           </section>
+          <!-- Behind Cloudflare the addresses above are Cloudflare's, unless this is on. -->
+          <SiteCloudflareIP :site="s" :server="server" :busy="busy" @saved="saved" />
           <section class="card">
             <h3 class="sub-title">{{ t('drawer.block_password') }}</h3>
             <SiteAccess :key="'p' + paneKey" :site="s" section="protect" @saved="saved" @close="reset" />

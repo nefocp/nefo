@@ -4,10 +4,13 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path"
 	"path/filepath"
 	"sort"
@@ -28,6 +31,18 @@ import (
 // without downloading the rest. ImportFound adds the chosen ones to the
 // backup list as backups kept only on that storage; they are restored like
 // any other (a website that does not exist here is created again).
+//
+// A found backup is not trusted like the panel's own: anyone who can write
+// to the storage could have made it, and the panel recorded no checksum of
+// it when it was made (that is how a backup is told to be found: its
+// record has no checksum, and its restores never record one). Restoring it
+// therefore takes less from it (see foundRestore in backup.go): the
+// website's own web server directives only when the administrator saw and
+// approved them, only the databases its manifest lists and that are the
+// website's own, no root owners, setuid bits or links out of the folder
+// for folder backups. The scan shows what a website backup would set up,
+// and a copy that is not encrypted on a storage that encrypts is marked so
+// and added only when the administrator confirms it.
 
 // treeLister is a remote that can list every file under a prefix, at any
 // depth. Names are keys relative to the storage's root ("site/a.com/x").
@@ -61,8 +76,60 @@ type FoundBackup struct {
 	App          string     `json:"app,omitempty"`
 	Databases    []string   `json:"databases"`
 	PanelVersion string     `json:"panel_version,omitempty"`
+	// What a website backup sets up when its website is created again:
+	// shown in the scan, since a found backup is only as trustworthy as
+	// whoever can write to the storage.
+	Settings *SiteSettings `json:"settings,omitempty"`
+	// NotEncrypted marks a readable archive that is not encrypted, on a
+	// storage that encrypts what the panel uploads: it was uploaded before
+	// encryption was turned on, or by someone else. It is added to the
+	// list only with an explicit confirmation (allowPlain).
+	NotEncrypted bool `json:"not_encrypted,omitempty"`
 	// Imported is set once the file is in the backup list.
 	Imported bool `json:"imported,omitempty"`
+}
+
+// SiteSettings are what a website backup's manifest asks for when the
+// website is created again, beyond its files and databases.
+type SiteSettings struct {
+	Aliases []string `json:"aliases,omitempty"`
+	App     string   `json:"app,omitempty"`
+	Rewrite string   `json:"rewrite,omitempty"`
+	// NginxCustom is the website's own web server directives (Nginx,
+	// Apache or OpenLiteSpeed), put into its configuration as they are.
+	// NginxCustomSHA256 names this text when a restore approves it.
+	NginxCustom       string `json:"nginx_custom,omitempty"`
+	NginxCustomSHA256 string `json:"nginx_custom_sha256,omitempty"`
+	ProxyURL          string `json:"proxy_url,omitempty"`
+	// ProxyURLSHA256 names the proxy address when a restore approves it;
+	// ProxyLocal (in Preview only) says that the address is on this server
+	// itself, so that a restore needs that approval.
+	ProxyURLSHA256 string `json:"proxy_url_sha256,omitempty"`
+	ProxyLocal     bool   `json:"proxy_local,omitempty"`
+	AppCommand     string `json:"app_command,omitempty"`
+	AppRuntime     string `json:"app_runtime,omitempty"`
+	AppPort        int    `json:"app_port,omitempty"`
+}
+
+// siteSettings returns what a site backup's manifest sets up, or nil.
+func siteSettings(man *manifest) *SiteSettings {
+	if man.Kind != KindSite {
+		return nil
+	}
+	st := &SiteSettings{Aliases: man.Aliases, App: man.App, Rewrite: man.Rewrite, NginxCustom: man.NginxCustom,
+		ProxyURL: man.ProxyURL, AppCommand: man.AppCommand, AppRuntime: man.AppRuntime, AppPort: man.ProxyPort}
+	if man.NginxCustom != "" {
+		st.NginxCustomSHA256 = textSHA256(man.NginxCustom)
+	}
+	if man.ProxyURL != "" {
+		st.ProxyURLSHA256 = textSHA256(man.ProxyURL)
+	}
+	return st
+}
+
+func textSHA256(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
 }
 
 // FoundList is the result of the last scan of a storage.
@@ -105,26 +172,11 @@ func readHead(ctx context.Context, r remote, key string, passphrases []string) (
 	}
 	done := make(chan result, 1)
 	go func() {
-		man, err := func() (*manifest, error) {
-			gz, err := gzip.NewReader(pr)
-			if err != nil {
-				return nil, errNotBackup
-			}
-			tr := tar.NewReader(gz)
-			hdr, err := tr.Next()
-			if err != nil || hdr.Name != "manifest.json" {
-				return nil, errNotBackup
-			}
-			var man manifest
-			if err := json.NewDecoder(io.LimitReader(tr, 1<<20)).Decode(&man); err != nil {
-				return nil, fmt.Errorf("read manifest.json: %w", err)
-			}
-			return &man, nil
-		}()
+		man, err := readArchiveManifest(pr)
 		pr.CloseWithError(errHeadRead) // the download stops at its next write
 		done <- result{man, err}
 	}()
-	rw := newRestoreWriter(pw, passphrases)
+	rw := newRestoreWriter(pw, passphrases).requireEncrypted(key)
 	gerr := r.Get(ctx, key, rw)
 	if gerr == nil {
 		gerr = rw.Close()
@@ -149,6 +201,24 @@ func readHead(ctx context.Context, r remote, key string, passphrases []string) (
 		return info, gerr
 	}
 	return info, res.err
+}
+
+// readArchiveManifest reads manifest.json at the start of an archive.
+func readArchiveManifest(r io.Reader) (*manifest, error) {
+	gz, err := gzip.NewReader(r)
+	if err != nil {
+		return nil, errNotBackup
+	}
+	tr := tar.NewReader(gz)
+	hdr, err := tr.Next()
+	if err != nil || hdr.Name != "manifest.json" {
+		return nil, errNotBackup
+	}
+	var man manifest
+	if err := json.NewDecoder(io.LimitReader(tr, 1<<20)).Decode(&man); err != nil {
+		return nil, fmt.Errorf("read manifest.json: %w", err)
+	}
+	return &man, nil
 }
 
 // plainSizeOf is the size of the archive inside an encrypted copy of
@@ -268,7 +338,7 @@ func (m *Manager) ScanRemote(ctx context.Context, name, passphrase string, lg Lo
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		fb := m.readFound(ctx, r, name, f, pass)
+		fb := m.readFound(ctx, r, name, f, pass, enc.Encrypt)
 		if (i+1)%20 == 0 || i == len(todo)-1 {
 			lg.Logf("Read %d of %d", i+1, len(todo))
 		}
@@ -293,11 +363,14 @@ func foundTime(f FoundBackup) time.Time {
 }
 
 // readFound reads one archive's manifest and checks that it matches the
-// archive's place on the storage.
-func (m *Manager) readFound(ctx context.Context, r remote, name string, f RemoteFile, pass []string) FoundBackup {
-	kind, dir, file, encrypted, _ := parseFoundKey(f.Name)
+// archive's place on the storage. Whether it is encrypted is what its
+// content says, not its name: a name ending in ".enc" must hold an
+// encrypted copy (readHead refuses a plain one). encrypts tells that the
+// storage encrypts what the panel uploads now.
+func (m *Manager) readFound(ctx context.Context, r remote, name string, f RemoteFile, pass []string, encrypts bool) FoundBackup {
+	kind, dir, file, _, _ := parseFoundKey(f.Name)
 	fb := FoundBackup{Remote: name, Key: f.Name, Kind: kind, Name: file, StoredSize: f.Size, Size: f.Size,
-		Modified: f.ModTime, Encrypted: encrypted, Databases: []string{}}
+		Modified: f.ModTime, Databases: []string{}}
 	if kind != KindFolder {
 		fb.Target = dir // until the manifest tells
 	}
@@ -322,6 +395,8 @@ func (m *Manager) readFound(ctx context.Context, r remote, name string, f Remote
 	t := man.CreatedAt
 	fb.CreatedAt, fb.PHPVersion, fb.App, fb.PanelVersion = &t, man.PHPVersion, man.App, man.PanelVersion
 	fb.Databases = append(append(fb.Databases, man.Databases...), man.PGDatabases...)
+	fb.Settings = siteSettings(man)
+	fb.NotEncrypted = encrypts && !fb.Encrypted
 	return fb
 }
 
@@ -335,8 +410,93 @@ func foundErrorCode(err error) string {
 		return "damaged"
 	case errors.Is(err, errNotBackup):
 		return "not_backup"
+	case errors.Is(err, ErrNotEncrypted):
+		return "not_encrypted"
 	}
 	return ""
+}
+
+// BackupPreview is what the manifest of a backup in the list says, for the
+// restore dialog of a backup found on a storage: the dialog shows what a
+// website backup would set up, and asks before its own web server
+// directives are used.
+type BackupPreview struct {
+	// Found is a backup found on a storage (no checksum recorded): its
+	// restore takes less from it (see foundRestore).
+	Found        bool          `json:"found"`
+	Kind         string        `json:"kind"`
+	Target       string        `json:"target"`
+	CreatedAt    time.Time     `json:"created_at"`
+	PanelVersion string        `json:"panel_version,omitempty"`
+	PHPVersion   string        `json:"php_version,omitempty"`
+	Databases    []string      `json:"databases"`
+	Settings     *SiteSettings `json:"settings,omitempty"`
+}
+
+// Preview reads the manifest of a backup in the list: from its file on
+// this server, or from the start of a copy on a storage (decrypted with
+// passphrase, then the storage's own passphrases), without downloading
+// the rest. Errors of decryption are usererr codes for the UI:
+// backup_need_passphrase, backup_wrong_passphrase.
+func (m *Manager) Preview(ctx context.Context, id int64, passphrase string) (*BackupPreview, error) {
+	b, err := m.store.BackupByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	man, err := m.backupManifest(ctx, b, passphrase)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrNeedPassphrase):
+			return nil, usererr.New("backup_need_passphrase")
+		case errors.Is(err, ErrWrongPassphrase):
+			return nil, usererr.New("backup_wrong_passphrase")
+		}
+		return nil, err
+	}
+	if man.Kind != b.Kind || targetOf(b.Kind, man) != b.Target {
+		return nil, fmt.Errorf("the archive's manifest names another backup than %s", b.Target)
+	}
+	p := &BackupPreview{Found: b.SHA256 == "", Kind: man.Kind, Target: b.Target, CreatedAt: man.CreatedAt,
+		PanelVersion: man.PanelVersion, PHPVersion: man.PHPVersion, Databases: []string{}, Settings: siteSettings(man)}
+	p.Databases = append(append(p.Databases, man.Databases...), man.PGDatabases...)
+	if p.Found && p.Settings != nil && p.Settings.ProxyURL != "" {
+		local, why := proxyTarget(ctx, p.Settings.ProxyURL)
+		p.Settings.ProxyLocal = local && why == ""
+	}
+	return p, nil
+}
+
+// backupManifest reads the manifest of a backup, from its local file or a
+// copy on a storage.
+func (m *Manager) backupManifest(ctx context.Context, b *store.Backup, passphrase string) (*manifest, error) {
+	if f, err := os.Open(b.File); err == nil {
+		defer f.Close()
+		return readArchiveManifest(f)
+	}
+	var errs []error
+	for _, l := range parseLocations(b.RemoteKey) {
+		r, enc, err := m.openRemote(ctx, l.remote)
+		if err == nil && r == nil {
+			err = fmt.Errorf("%s storage is not set up any more", remoteLabel(l.remote))
+		}
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		info, err := readHead(ctx, r, l.key, enc.passphrases(passphrase))
+		r.Close()
+		if err == nil {
+			return info.man, nil
+		}
+		if errors.Is(err, ErrNeedPassphrase) || errors.Is(err, ErrWrongPassphrase) {
+			return nil, err
+		}
+		errs = append(errs, fmt.Errorf("%s: %w", remoteLabel(l.remote), err))
+	}
+	if len(errs) == 0 {
+		return nil, usererr.New("backup_file_missing", b.File)
+	}
+	return nil, errors.Join(errs...)
 }
 
 // FoundOn returns the last scan of a storage, or nil.
@@ -354,9 +514,10 @@ func (m *Manager) FoundOn(name string) *FoundList {
 // ImportFound adds archives of the last scan of a storage to the backup
 // list, as backups kept only there. An archive whose backup is in the list
 // already (the same file name, uploaded to another storage) is added to
-// that backup as one more copy. It returns the backups' IDs, in the order
-// of keys.
-func (m *Manager) ImportFound(ctx context.Context, name string, keys []string) ([]int64, error) {
+// that backup as one more copy. An archive that is not encrypted on a
+// storage that encrypts (NotEncrypted) needs allowPlain. It returns the
+// backups' IDs, in the order of keys.
+func (m *Manager) ImportFound(ctx context.Context, name string, keys []string, allowPlain bool) ([]int64, error) {
 	m.found.mu.Lock()
 	scan := m.found.last[name]
 	m.found.mu.Unlock()
@@ -386,6 +547,9 @@ func (m *Manager) ImportFound(ctx context.Context, name string, keys []string) (
 		if !fb.Readable {
 			return nil, usererr.New("backup_unreadable", fb.Name)
 		}
+		if fb.NotEncrypted && !allowPlain {
+			return nil, usererr.New("backup_found_not_encrypted", fb.Name)
+		}
 		kind, dir, file, _, _ := parseFoundKey(key)
 		local := filepath.Join(m.dir, kind, dir, file)
 		if b := byFile[local]; b != nil {
@@ -406,8 +570,10 @@ func (m *Manager) ImportFound(ctx context.Context, name string, keys []string) (
 		if kind == KindApp {
 			b.AppID = fb.App
 		}
-		// No checksum is known: the restore checks the archive through
-		// once before it changes anything, and records it then.
+		// No checksum is known, and none is ever recorded: that is what
+		// tells a found backup from the panel's own (see foundRestore).
+		// Each restore reads the archive through once before it changes
+		// anything.
 		if err := m.store.CreateBackup(ctx, b); err != nil {
 			return nil, err
 		}
@@ -418,27 +584,60 @@ func (m *Manager) ImportFound(ctx context.Context, name string, keys []string) (
 	return ids, nil
 }
 
+// archiveIndex is what a restore checks in an archive before it changes
+// anything: the database dumps it holds.
+type archiveIndex struct {
+	databases, pgDatabases []string
+}
+
 // checkArchive reads a whole archive (gzip and tar), so that a damaged one
-// is found before a restore changes anything.
-func checkArchive(r io.Reader) error {
+// is found before a restore changes anything, and lists its dumps.
+func checkArchive(r io.Reader) (*archiveIndex, error) {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	idx := &archiveIndex{}
 	tr := tar.NewReader(gz)
 	for {
-		_, err := tr.Next()
+		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return err
+			return nil, err
+		}
+		if db, pg, ok := dumpName(hdr.Name); ok {
+			if pg {
+				idx.pgDatabases = append(idx.pgDatabases, db)
+			} else {
+				idx.databases = append(idx.databases, db)
+			}
 		}
 		if _, err := io.Copy(io.Discard, tr); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	// The end of the gzip stream holds its checksum.
-	_, err = io.Copy(io.Discard, gz)
-	return err
+	if _, err = io.Copy(io.Discard, gz); err != nil {
+		return nil, err
+	}
+	return idx, nil
+}
+
+// dumpName tells whether an archive entry is a database dump
+// (databases/<name>.sql, or postgres/<name>.sql for PostgreSQL), and of
+// which database.
+func dumpName(entry string) (db string, pg, ok bool) {
+	name := path.Clean(entry)
+	if !strings.HasSuffix(name, ".sql") {
+		return "", false, false
+	}
+	if rest, found := strings.CutPrefix(name, "databases/"); found {
+		return strings.TrimSuffix(rest, ".sql"), false, true
+	}
+	if rest, found := strings.CutPrefix(name, pgDir); found {
+		return strings.TrimSuffix(rest, ".sql"), true, true
+	}
+	return "", false, false
 }

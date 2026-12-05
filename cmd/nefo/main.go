@@ -33,7 +33,7 @@ Usage:
   nefo serve           Run the panel (normally started by systemd)
   nefo init            Create the config file and the first admin account
   nefo info            Show the panel URL
-  nefo reset-password  Set a new random password for an account
+  nefo reset-password  Set a new random password for an account (revokes its API keys)
   nefo update          Install the latest release and restart the panel
   nefo setup           Install a web server, PHP, a database and extras
   nefo unlock-files    Give locked websites their files back (before removing the panel)
@@ -264,6 +264,7 @@ func cmdResetPassword(args []string) error {
 	cfgPath := configFlag(fs)
 	user := fs.String("user", "admin", "account name")
 	disable2FA := fs.Bool("disable-2fa", false, "also turn off two-factor authentication (lost phone)")
+	keepKeys := fs.Bool("keep-api-keys", false, "keep the account's API keys (by default they are revoked)")
 	fs.Parse(args)
 
 	cfg, err := config.Load(*cfgPath)
@@ -275,37 +276,71 @@ func cmdResetPassword(args []string) error {
 		return err
 	}
 	defer st.Close()
-	ctx := context.Background()
-
-	u, err := st.UserByName(ctx, *user)
-	if errors.Is(err, store.ErrNotFound) {
-		return fmt.Errorf("no account named %q", *user)
-	}
+	res, err := resetPassword(context.Background(), st, *user, *disable2FA, *keepKeys)
 	if err != nil {
 		return err
+	}
+	fmt.Printf("New password for %s: %s\n", res.username, res.password)
+	if *disable2FA {
+		fmt.Println("Two-factor authentication is off. Turn it on again after signing in.")
+	}
+	switch {
+	case *keepKeys:
+		fmt.Println("The account's API keys still work.")
+	case res.revoked == 1:
+		fmt.Println("1 API key was revoked: make a new one in Settings → API keys.")
+	case res.revoked > 1:
+		fmt.Printf("%d API keys were revoked: make new ones in Settings → API keys.\n", res.revoked)
+	}
+	return nil
+}
+
+type resetResult struct {
+	username, password string
+	revoked            int64
+}
+
+// resetPassword gives the account a new random password, which signs out
+// every session (open terminals close within half a minute). Whoever knew
+// the old password may have made API keys, so they are revoked too unless
+// keepKeys.
+func resetPassword(ctx context.Context, st *store.Store, user string, disable2FA, keepKeys bool) (resetResult, error) {
+	u, err := st.UserByName(ctx, user)
+	if errors.Is(err, store.ErrNotFound) {
+		return resetResult{}, fmt.Errorf("no account named %q", user)
+	}
+	if err != nil {
+		return resetResult{}, err
 	}
 	password := auth.NewPassword()
 	hash, err := auth.HashPassword(password)
 	if err != nil {
-		return err
+		return resetResult{}, err
 	}
-	if err := st.SetPassword(ctx, u.ID, hash); err != nil {
-		return err
+	var revoked int64
+	if keepKeys {
+		err = st.SetPassword(ctx, u.ID, hash)
+	} else {
+		revoked, err = st.SetPasswordAndRevokeKeys(ctx, u.ID, hash)
+	}
+	if err != nil {
+		return resetResult{}, err
 	}
 	detail := "all sessions signed out"
-	if *disable2FA {
+	if disable2FA {
 		if err := st.SetTOTP(ctx, u.ID, "", false); err != nil {
-			return err
+			return resetResult{}, err
 		}
 		detail += "; 2FA turned off"
 	}
-	_ = st.Audit(ctx, u.Username, "password_reset", "cli", detail)
-
-	fmt.Printf("New password for %s: %s\n", u.Username, password)
-	if *disable2FA {
-		fmt.Println("Two-factor authentication is off. Turn it on again after signing in.")
+	switch {
+	case revoked == 1:
+		detail += "; 1 API key revoked"
+	case revoked > 1:
+		detail += fmt.Sprintf("; %d API keys revoked", revoked)
 	}
-	return nil
+	_ = st.Audit(ctx, u.Username, "password_reset", "cli", detail)
+	return resetResult{u.Username, password, revoked}, nil
 }
 
 // ---- serve ----
@@ -434,6 +469,7 @@ func cmdUpdate(args []string) error {
 	fs := flag.NewFlagSet("update", flag.ExitOnError)
 	cfgPath := configFlag(fs)
 	check := fs.Bool("check", false, "only show whether an update is available")
+	downgrade := fs.Bool("downgrade", false, "install the latest release even when it is not newer than this version")
 	fs.Parse(args)
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {
@@ -447,6 +483,7 @@ func cmdUpdate(args []string) error {
 	if err != nil {
 		return err
 	}
+	u.AllowDowngrade = *downgrade
 	ctx := context.Background()
 	latest, err := u.Latest(ctx)
 	if err != nil {
@@ -454,7 +491,13 @@ func cmdUpdate(args []string) error {
 	}
 	fmt.Println("Installed:", version.Version)
 	fmt.Println("Latest:   ", latest)
-	if *check || latest == version.Version || latest == "v"+version.Version {
+	if *check {
+		return nil
+	}
+	if newer, known := update.Newer(latest, version.Version); known && !newer && !*downgrade {
+		if latest != version.Version && latest != "v"+version.Version {
+			fmt.Println("The latest release is older than this version. To install it anyway, run: nefo update --downgrade")
+		}
 		return nil
 	}
 	_, err = u.Apply(ctx, stdoutLogger{})

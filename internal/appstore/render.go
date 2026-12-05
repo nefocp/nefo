@@ -78,6 +78,11 @@ var (
 	errNoSiteVar = errors.New("this placeholder needs a website")
 )
 
+// ValidSecretValue reports whether v has the form of a secret the panel
+// generates (and that a placeholder accepts), for secrets that come back
+// from a backup.
+func ValidSecretValue(v string) bool { return secretValRe.MatchString(v) }
+
 // ValidEmail checks an administrator's e-mail address. Some apps
 // (Directus) refuse reserved top-level domains such as .test, so callers
 // may check those too.

@@ -51,7 +51,9 @@ The certificate renews on its own, like the websites' certificates; a failed ren
 ### Sign-in limits
 
 - 5 failed attempts within 15 minutes lock the address out for 15 minutes. The sign-in page then says "Too many failed attempts. Try again in … seconds."
-- A wrong password and a wrong two-factor code both count. So does a wrong current password in the password and 2FA forms of the **Account** page.
+- A wrong password and a wrong two-factor code both count. So does a wrong current password in the password and 2FA forms of the **Account** page, and in the **New key** form for API keys.
+- Attempts sent at the same time count before they are answered: once an address's failures and its checks still running add up to 5, its next attempts get "Too many sign-in attempts at the same time. Wait a few seconds and try again." So a script that sends many passwords at once still gets only 5 tries.
+- The panel checks at most two passwords at a time (one on a server with fewer than four CPUs), whoever sends them, so a flood of sign-ins can't take the processor. An attempt that has waited 2 seconds for its turn gets the same message.
 - IPv6 addresses are counted per /64 network, because one user usually controls a whole /64.
 - A successful sign-in clears the count.
 - A wrong username and a wrong password give the same message and take the same time, so the sign-in page doesn't reveal which usernames exist.
@@ -67,7 +69,8 @@ If you lock yourself out, wait 15 minutes. The count is kept in memory, so resta
 
 - A sign-in lasts 12 hours. After that you sign in again, even if you were active.
 - To sign out, open the account menu at the top right and select **Sign out**.
-- Changing your password signs you out on every device. So does `nefo reset-password` on the server.
+- Changing your password signs you out on every device. So does `nefo reset-password` on the server. Both also revoke your API keys, unless you keep them (see [Change the panel password](#change-the-panel-password)).
+- When a session ends by signing out or a password change, the web terminals and container terminals opened with it close too: at once, or within 30 seconds after `nefo reset-password`.
 - The session cookie can't be read by scripts, is only sent over HTTPS and only to the panel's own path.
 
 ### Security headers
@@ -111,9 +114,10 @@ Without your phone, root access to the server is the only way back into the pane
 
 1. Go to **Account** → **Change password**.
 2. Enter your **Current password**, then the **New password** twice (**Repeat new password**). It must be 12 to 72 characters long.
-3. Select **Change password**.
+3. Leave **Also revoke my API keys** on, unless you are sure no one else knew the old password. Whoever knew it could have made API keys of their own. Scripts that use your keys stop working until you give them new ones (see [API keys](./api)).
+4. Select **Change password**.
 
-You are signed out on every device. Sign in again with the new password.
+You are signed out on every device, and the terminals opened in those sessions close. Sign in again with the new password: the sign-in page says how many API keys were revoked.
 
 ## Activity log
 
@@ -199,7 +203,7 @@ Nefo sets up two jails in `/etc/fail2ban/jail.d/panel.conf`:
 | Jail | Watches | Blocks after | Block time |
 |---|---|---|---|
 | `sshd` | SSH sign-ins, SFTP included | 5 failures within 10 minutes | 1 hour |
-| `panel` | sign-ins to the panel that fail, or are refused while the address is locked out | 10 within 10 minutes | 1 hour |
+| `panel` | sign-ins to the panel that fail, or that the sign-in limit refuses | 10 within 10 minutes | 1 hour |
 
 A blocked address can't reach the port that the jail protects. The panel's own sign-in limit (5 failures in 15 minutes) acts first. An address that keeps trying while it is locked out is then blocked by the `panel` jail in the firewall.
 
@@ -331,6 +335,8 @@ Go to **Websites** → (site) → **Block access**.
 - **Blocked IP addresses**: one IPv4 or IPv6 address or range per line, such as `203.0.113.7` or `198.51.100.0/24`, up to 200 per website. Blocked visitors get HTTP 403.
 
 Select **Save**. Both work on their own, without the web application firewall, and on every website type, reverse proxy websites included. The same tab has **Password protection**, described in [Websites](./websites#suspend-redirect-or-password-protect-a-website).
+
+Behind Cloudflare's proxy, every request comes from Cloudflare's addresses, so a blocked visitor's address never matches and the rate limit counts all visitors together. Turn on **Visitors come through Cloudflare's proxy** on the same tab: see [Behind Cloudflare's proxy](./websites#behind-cloudflare-s-proxy).
 
 ### Malware scan
 

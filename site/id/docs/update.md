@@ -36,6 +36,8 @@ Installed. The panel restarts now; reload the page in a few seconds.
 
 Jika Anda sudah memakai rilis terbaru, perintah ini mencetak kedua versi dan tidak mengubah apa pun. Untuk sekadar memeriksa, jalankan `nefo update --check`.
 
+Jika rilis terbaru lebih lama daripada versi yang Anda jalankan, misalnya karena sebuah rilis ditarik, perintah ini memberi tahu dan tidak menginstal apa pun. Untuk tetap menginstalnya, jalankan `nefo update --downgrade`. **Periksa pembaruan** di panel hanya menawarkan rilis yang lebih baru.
+
 ## Apa yang terjadi saat pembaruan {#what-happens-during-an-update}
 
 1. Panel membaca nomor versi terbaru dari rilis GitHub milik proyek.
@@ -49,12 +51,16 @@ Saat versi baru berjalan, versi itu memperbarui basis data panel ke format barun
 
 ## Bagaimana rilis diverifikasi {#how-releases-are-verified}
 
-Setiap rilis di GitHub berisi program untuk amd64 dan arm64, `install.sh`, file `VERSION`, `checksums.txt` dengan checksum SHA-256 kedua program dan penginstal, dan `checksums.txt.sig`, yaitu tanda tangan Ed25519 dari `checksums.txt`.
+Setiap rilis di GitHub berisi program untuk amd64 dan arm64, `install.sh`, file `VERSION`, `checksums.txt` dengan checksum SHA-256 kedua program, penginstal, dan `VERSION`, dan `checksums.txt.sig`, yaitu tanda tangan Ed25519 dari `checksums.txt`.
 
 Baik penginstal maupun pembaru menolak `checksums.txt` yang tidak ditandatangani dengan kunci proyek, dan unduhan yang checksum-nya tidak cocok. Saat pembaruan, pesan kesalahannya berbunyi:
 
 - "checksums.txt has no valid signature from the project: the update was not installed" (checksums.txt tidak punya tanda tangan sah dari proyek: pembaruan tidak diinstal);
-- "the download does not match checksums.txt: not installed" (unduhan tidak cocok dengan checksums.txt: tidak diinstal).
+- "the download does not match checksums.txt: not installed" (unduhan tidak cocok dengan checksums.txt: tidak diinstal);
+- "the release does not sign its version (checksums.txt has no entry for VERSION): not installed" (rilis tidak menandatangani versinya: tidak diinstal);
+- "the release v0.1.0 is not newer than this version (0.2.0): not installed" (rilis tidak lebih baru daripada versi ini: tidak diinstal).
+
+Karena versi ikut ditandatangani bersama yang lain, pembaru tahu rilis mana yang sedang diinstalnya. Pembaru menolak rilis yang tidak lebih baru daripada versi yang Anda jalankan, kecuali Anda memintanya dengan `nefo update --downgrade`, sehingga orang yang bisa menyajikan file rilis lama tidak bisa membawa panel Anda kembali ke versi lama dengan bug yang sudah diketahui. Pembaru juga menolak rilis yang `checksums.txt`-nya tidak mencantumkan `VERSION`, seperti rilis sampai 0.24.1. Untuk kembali ke rilis seperti itu, instal secara manual (lihat [Jika pembaruan gagal](#if-an-update-fails)).
 
 Jadi seseorang yang bisa mengubah file rilis di GitHub, atau di sepanjang jalur menuju server Anda, tidak bisa membuat programnya sendiri terinstal lewat pembaruan: pembaruan diperiksa dengan kunci yang tertanam di Nefo yang sudah Anda jalankan. Instalasi pertama berbeda: penginstal yang Anda unduh membawa salinan kuncinya sendiri. Selain itu, kunci penandatanganan disimpan sebagai secret repositori GitHub, tempat GitHub Actions menandatangani setiap rilis, jadi seseorang yang mengambil alih repositori bisa menandatangani rilis. Lihat [Apa yang dibuktikan dan tidak dibuktikan tanda tangan](../security-policy#what-the-signature-does-and-doesn-t-prove).
 
@@ -72,7 +78,7 @@ Hanya panel yang dimulai ulang. Situs web, basis data, dan layanan lain tetap be
 
 ## Jika pembaruan gagal {#if-an-update-fails}
 
-**Pembaruan berhenti sebelum program baru diinstal.** Ini terjadi jika unduhan gagal, tanda tangan atau checksum tidak cocok, atau program baru tidak bisa berjalan di server ini. Tidak ada yang berubah: versi lama tetap berjalan. Pesan kesalahannya tampil di log tugas panel, atau di terminal. Coba lagi nanti, dan laporkan kesalahan itu jika terus terjadi.
+**Pembaruan berhenti sebelum program baru diinstal.** Ini terjadi jika unduhan gagal, tanda tangan atau checksum tidak cocok, rilis tidak lebih baru daripada versi Anda, atau program baru tidak bisa berjalan di server ini. Tidak ada yang berubah: versi lama tetap berjalan. Pesan kesalahannya tampil di log tugas panel, atau di terminal. Coba lagi nanti, dan laporkan kesalahan itu jika terus terjadi.
 
 **Versi baru tidak mau berjalan.** Periksa layanan dan log-nya:
 

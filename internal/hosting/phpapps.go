@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/nefocp/nefo/internal/appstore"
+	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/run"
 	"github.com/nefocp/nefo/internal/software"
 	"github.com/nefocp/nefo/internal/store"
@@ -265,12 +266,11 @@ func (m *Manager) finishApp(ctx context.Context, siteID int64, app *appstore.App
 // emptySite puts a site back as it was created: the placeholder page in an
 // empty public folder, and nothing else but the logs and tmp folders.
 func (m *Manager) emptySite(site *store.Site, uid, gid int) {
-	dir := m.paths.siteRoot(site.Domain)
-	if root, err := os.OpenRoot(dir); err == nil {
-		entries, _ := os.ReadDir(dir)
-		for _, e := range entries {
-			if !slices.Contains(siteDefaults, e.Name()) {
-				root.RemoveAll(e.Name())
+	if root, err := os.OpenRoot(m.paths.siteRoot(site.Domain)); err == nil {
+		names, _ := fsutil.ReadDirNames(root, ".")
+		for _, n := range names {
+			if !slices.Contains(siteDefaults, n) {
+				root.RemoveAll(n)
 			}
 		}
 		root.Close()
@@ -325,15 +325,10 @@ func download(ctx context.Context, url, want string) (*os.File, int64, error) {
 }
 
 // extractTar unpacks the files under prefix ("" for all) of a tar stream
-// into dir, owned by uid:gid. It works inside an os.Root, so no entry (and
-// no symlink planted in the folder) can write outside dir; links in the
+// into root (a folder of a site, see siteDir), owned by uid:gid. No entry,
+// and no symlink planted in the folder, can write outside it; links in the
 // archive are skipped.
-func extractTar(tr *tar.Reader, dir, prefix string, uid, gid int) (int, error) {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return 0, err
-	}
-	defer root.Close()
+func extractTar(tr *tar.Reader, root *os.Root, prefix string, uid, gid int) (int, error) {
 	count := 0
 	for {
 		h, err := tr.Next()
@@ -349,33 +344,16 @@ func extractTar(tr *tar.Reader, dir, prefix string, uid, gid int) (int, error) {
 		}
 		switch h.Typeflag {
 		case tar.TypeDir:
-			if err := root.MkdirAll(name, 0o755); err != nil {
-				return count, err
-			}
-			if err := chmodChown(root, name, 0o755, uid, gid); err != nil {
+			if err := mkdirAllIn(root, name, uid, gid); err != nil {
 				return count, err
 			}
 		case tar.TypeReg:
 			if d := path.Dir(name); d != "." {
-				if err := root.MkdirAll(d, 0o755); err != nil {
-					return count, err
-				}
-				if err := chmodChown(root, d, 0o755, uid, gid); err != nil {
+				if err := mkdirAllIn(root, d, uid, gid); err != nil {
 					return count, err
 				}
 			}
-			f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
-			if err != nil {
-				return count, err
-			}
-			_, err = io.Copy(f, io.LimitReader(tr, maxEntry))
-			if cerr := f.Close(); err == nil {
-				err = cerr
-			}
-			if err != nil {
-				return count, err
-			}
-			if err := chmodChown(root, name, 0o644, uid, gid); err != nil {
+			if err := writeEntry(root, name, tr, maxEntry, uid, gid); err != nil {
 				return count, err
 			}
 			count++
@@ -437,6 +415,13 @@ func (m *Manager) composer(ctx context.Context, site *store.Site, lg Logger, arg
 	if bin == "" {
 		return errors.New("Composer is not installed")
 	}
+	// Composer keeps a temporary vendor folder in its working folder: the
+	// panel's own (/) is not the site user's to write, so "create-project"
+	// failed with "//vendor/composer does not exist and could not be
+	// created". The site's tmp folder is, unless the caller names one.
+	if !slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--working-dir=") }) {
+		args = append([]string{"--working-dir=" + filepath.Join(m.paths.siteRoot(site.Domain), "tmp")}, args...)
+	}
 	full, err := m.phpArgs(site, "-1", append([]string{bin, "--no-interaction", "--no-progress"}, args...)...)
 	if err != nil {
 		return err
@@ -477,8 +462,13 @@ func (m *Manager) runArgv(ctx context.Context, site *store.Site, dir, script str
 
 func (m *Manager) installJoomla(ctx context.Context, site *store.Site, req AppRequest, uid, gid int, lg Logger) error {
 	public := filepath.Join(m.paths.siteRoot(site.Domain), "public")
-	removeIfExists(filepath.Join(public, "index.html"))
-	if err := m.fetchApp(ctx, "joomla", "", public, uid, gid, lg); err != nil {
+	pub, err := m.siteDir(site, "public")
+	if err != nil {
+		return err
+	}
+	defer pub.Close()
+	removeIn(pub, "index.html")
+	if err := m.fetchApp(ctx, "joomla", "", pub, uid, gid, lg); err != nil {
 		return err
 	}
 
@@ -494,14 +484,11 @@ func (m *Manager) installJoomla(ctx context.Context, site *store.Site, req AppRe
 	if err != nil {
 		return fmt.Errorf("the Joomla installer failed: %w", err)
 	}
-	if !fileExists(filepath.Join(public, "configuration.php")) {
+	if !existsIn(pub, "configuration.php") {
 		return fmt.Errorf("the Joomla installer did not finish:\n%s", run.Tail(out, 15))
 	}
 	// The installer must not stay reachable.
-	if root, err := os.OpenRoot(public); err == nil {
-		root.RemoveAll("installation")
-		root.Close()
-	}
+	pub.RemoveAll("installation")
 	lg.Logf("Joomla is installed. Sign in at /administrator/")
 	return nil
 }
@@ -511,17 +498,25 @@ func (m *Manager) installJoomla(ctx context.Context, site *store.Site, req AppRe
 func (m *Manager) installNextcloud(ctx context.Context, site *store.Site, req AppRequest, uid, gid int, lg Logger) error {
 	dir := m.paths.siteRoot(site.Domain)
 	public := filepath.Join(dir, "public")
-	removeIfExists(filepath.Join(public, "index.html"))
-	if err := m.fetchApp(ctx, "nextcloud", "", public, uid, gid, lg); err != nil {
+	sr, err := m.siteDir(site, ".")
+	if err != nil {
+		return err
+	}
+	defer sr.Close()
+	pub, err := m.siteDir(site, "public")
+	if err != nil {
+		return err
+	}
+	defer pub.Close()
+	removeIn(pub, "index.html")
+	if err := m.fetchApp(ctx, "nextcloud", "", pub, uid, gid, lg); err != nil {
 		return err
 	}
 
-	// User files live outside the web folder.
+	// User files live outside the web folder. A data/ that is a link (to
+	// /etc, say) is refused, never given to the site's user.
 	data := filepath.Join(dir, "data")
-	if err := mkdir(data, 0o750); err != nil {
-		return err
-	}
-	if err := os.Chown(data, uid, gid); err != nil {
+	if err := mkdirOwned(sr, "data", 0o750, uid, gid); err != nil {
 		return err
 	}
 	lg.Logf("Running the Nextcloud installer")
@@ -537,10 +532,7 @@ func (m *Manager) installNextcloud(ctx context.Context, site *store.Site, req Ap
 	}
 	// Before reading --data-dir, Nextcloud logs to its default data folder
 	// inside the web folder; the real one is outside it.
-	if root, err := os.OpenRoot(public); err == nil {
-		root.RemoveAll("data")
-		root.Close()
-	}
+	pub.RemoveAll("data")
 	scheme := "http"
 	if site.SSL {
 		scheme = "https"
@@ -563,51 +555,103 @@ func (m *Manager) installNextcloud(ctx context.Context, site *store.Site, req Ap
 
 // ---- Composer projects (Laravel, Drupal) ----
 
-// moveIntoSite moves a project built in dir into the site folder: its
-// public folder's content into the site's public folder, the rest next to it.
-func (m *Manager) moveIntoSite(site *store.Site, dir string) error {
-	root := m.paths.siteRoot(site.Domain)
-	public := filepath.Join(root, "public")
-	removeIfExists(filepath.Join(public, "index.html"))
-	entries, err := os.ReadDir(dir)
+// moveIntoSite moves a project built in the folder build of the site's
+// folder sr into it: its public folder's content into the site's public
+// folder, the rest next to it. The moves are made inside sr, so a public/
+// that the site's user replaced with a link cannot take them out of it.
+func moveIntoSite(sr *os.Root, build string) error {
+	removeIn(sr, "public/index.html")
+	names, err := fsutil.ReadDirNames(sr, build)
 	if err != nil {
 		return err
 	}
-	for _, e := range entries {
-		if e.Name() == "public" {
-			inner, err := os.ReadDir(filepath.Join(dir, "public"))
+	for _, n := range names {
+		if n == "public" {
+			inner, err := fsutil.ReadDirNames(sr, path.Join(build, "public"))
 			if err != nil {
 				return err
 			}
 			for _, p := range inner {
-				if err := os.Rename(filepath.Join(dir, "public", p.Name()), filepath.Join(public, p.Name())); err != nil {
+				if err := sr.Rename(path.Join(build, "public", p), path.Join("public", p)); err != nil {
 					return err
 				}
 			}
 			continue
 		}
-		dst := filepath.Join(root, e.Name())
-		if _, err := os.Lstat(dst); err == nil {
-			return fmt.Errorf("%s already exists", dst)
+		if _, err := sr.Lstat(n); err == nil {
+			return fmt.Errorf("%s already exists in the website's folder", n)
 		}
-		if err := os.Rename(filepath.Join(dir, e.Name()), dst); err != nil {
+		if err := sr.Rename(path.Join(build, n), n); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// buildDir makes an empty folder in the site, owned by its user, for
-// Composer to build a project in.
-func (m *Manager) buildDir(site *store.Site, uid, gid int) (string, error) {
-	dir := filepath.Join(m.paths.siteRoot(site.Domain), ".panel-build")
-	if err := os.RemoveAll(dir); err != nil {
+// buildFolder is where Composer builds a project, in the site's folder.
+const buildFolder = ".panel-build"
+
+// buildDir makes an empty folder in the site's folder sr, owned by its
+// user, for Composer to build a project in, and returns its path.
+func (m *Manager) buildDir(site *store.Site, sr *os.Root, uid, gid int) (string, error) {
+	if err := sr.RemoveAll(buildFolder); err != nil {
 		return "", err
 	}
-	if err := mkdir(dir, 0o750); err != nil {
+	if err := mkdirOwned(sr, buildFolder, 0o750, uid, gid); err != nil {
 		return "", err
 	}
-	return dir, os.Chown(dir, uid, gid)
+	return filepath.Join(m.paths.siteRoot(site.Domain), buildFolder), nil
+}
+
+// mkdirAllIn makes the folder name and its missing parents inside root,
+// each a real folder (a link there is refused, not followed) with mode
+// 0755 and the owner uid:gid (uid -1 leaves the owner).
+func mkdirAllIn(root *os.Root, name string, uid, gid int) error {
+	parts := strings.Split(name, "/")
+	for i := range parts {
+		if err := fsutil.MkdirOwned(root, strings.Join(parts[:i+1], "/"), 0o755, uid, gid); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeEntry writes at most limit bytes of r as the new file name inside
+// root, mode 0644 and the owner uid:gid set through the open file. What was
+// at name (a file, or a link the site's user made) is removed first, never
+// written through.
+func writeEntry(root *os.Root, name string, r io.Reader, limit int64, uid, gid int) error {
+	if fi, err := root.Lstat(name); err == nil && !fi.IsDir() {
+		if err := root.Remove(name); err != nil {
+			return err
+		}
+	}
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, io.LimitReader(r, limit))
+	if err == nil {
+		err = f.Chmod(0o644)
+	}
+	if err == nil && uid >= 0 {
+		err = f.Chown(uid, gid)
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// mkdirOwned makes a folder for the site's user inside the site's folder
+// (or takes the real folder that is there): a link is refused, so a site's
+// user cannot make the panel give it /etc (see fsutil.MkdirOwned).
+func mkdirOwned(r *os.Root, name string, mode os.FileMode, uid, gid int) error {
+	err := fsutil.MkdirOwned(r, name, mode, uid, gid)
+	if errors.Is(err, fsutil.ErrLink) {
+		return fmt.Errorf("%s in the website's folder is a symbolic link: the panel does not create its folder through a link (remove the link and try again)", name)
+	}
+	return err
 }
 
 var envLineRe = regexp.MustCompile(`^#?\s*([A-Z_][A-Z0-9_]*)=`)
@@ -643,24 +687,28 @@ func setEnv(text string, values map[string]string) string {
 
 func (m *Manager) installLaravel(ctx context.Context, site *store.Site, req AppRequest, uid, gid int, lg Logger) error {
 	root := m.paths.siteRoot(site.Domain)
-	build, err := m.buildDir(site, uid, gid)
+	sr, err := m.siteDir(site, ".")
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(build)
+	defer sr.Close()
+	build, err := m.buildDir(site, sr, uid, gid)
+	if err != nil {
+		return err
+	}
+	defer sr.RemoveAll(buildFolder)
 	lg.Logf("Creating a Laravel project with Composer (a few minutes)")
 	if err := m.composer(ctx, site, lg, "create-project", "--prefer-dist", "laravel/laravel", build); err != nil {
 		return err
 	}
-	if err := m.moveIntoSite(site, build); err != nil {
+	if err := moveIntoSite(sr, buildFolder); err != nil {
 		return err
 	}
 	scheme := "http"
 	if site.SSL {
 		scheme = "https"
 	}
-	envPath := filepath.Join(root, ".env")
-	b, err := os.ReadFile(envPath)
+	b, err := fsutil.ReadRegular(sr, ".env", 1<<20)
 	if err != nil {
 		return err
 	}
@@ -673,7 +721,7 @@ func (m *Manager) installLaravel(ctx context.Context, site *store.Site, req AppR
 		"DB_CONNECTION": driver, "DB_HOST": "localhost", "DB_PORT": "3306",
 		"DB_DATABASE": req.DB.Name, "DB_USERNAME": req.DB.Username, "DB_PASSWORD": req.DB.Password,
 	})
-	if err := writeOwned(root, ".env", []byte(env), 0o600, uid, gid); err != nil {
+	if err := writeOwned(sr, ".env", []byte(env), 0o600, uid, gid); err != nil {
 		return err
 	}
 	lg.Logf("Creating the database tables")
@@ -689,22 +737,27 @@ func (m *Manager) installLaravel(ctx context.Context, site *store.Site, req AppR
 
 func (m *Manager) installDrupal(ctx context.Context, site *store.Site, req AppRequest, uid, gid int, lg Logger) error {
 	root := m.paths.siteRoot(site.Domain)
-	build, err := m.buildDir(site, uid, gid)
+	sr, err := m.siteDir(site, ".")
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(build)
+	defer sr.Close()
+	build, err := m.buildDir(site, sr, uid, gid)
+	if err != nil {
+		return err
+	}
+	defer sr.RemoveAll(buildFolder)
 	lg.Logf("Creating a Drupal project with Composer (several minutes)")
 	if err := m.composer(ctx, site, lg, "create-project", "--no-install", "drupal/recommended-project:^11", build); err != nil {
 		return err
 	}
 	// The site's web folder is public/, not web/.
-	cj := filepath.Join(build, "composer.json")
-	b, err := os.ReadFile(cj)
+	cj := path.Join(buildFolder, "composer.json")
+	b, err := fsutil.ReadRegular(sr, cj, 1<<20)
 	if err != nil {
 		return err
 	}
-	if err := writeOwned(build, "composer.json", []byte(strings.ReplaceAll(string(b), `"web/`, `"public/`)), 0o644, uid, gid); err != nil {
+	if err := writeOwned(sr, cj, []byte(strings.ReplaceAll(string(b), `"web/`, `"public/`)), 0o644, uid, gid); err != nil {
 		return err
 	}
 	if err := m.composer(ctx, site, lg, "install", "--working-dir="+build); err != nil {
@@ -713,13 +766,13 @@ func (m *Manager) installDrupal(ctx context.Context, site *store.Site, req AppRe
 	if err := m.composer(ctx, site, lg, "require", "--working-dir="+build, "drush/drush"); err != nil {
 		return err
 	}
-	if err := m.moveIntoSite(site, build); err != nil {
+	if err := moveIntoSite(sr, buildFolder); err != nil {
 		return err
 	}
 
 	// settings.php with the database, so drush needs no password argument.
 	public := filepath.Join(root, "public")
-	def, err := os.ReadFile(filepath.Join(public, "sites", "default", "default.settings.php"))
+	def, err := fsutil.ReadRegular(sr, "public/sites/default/default.settings.php", 1<<20)
 	if err != nil {
 		return err
 	}
@@ -742,7 +795,7 @@ $databases['default']['default'] = [
 $settings['config_sync_directory'] = '../config/sync';
 $settings['trusted_host_patterns'] = [%s];
 `, version.AppName, req.DB.Name, req.DB.Username, req.DB.Password, strings.Join(hosts, ", "))
-	if err := writeOwned(filepath.Join(public, "sites", "default"), "settings.php", []byte(settings), 0o640, uid, gid); err != nil {
+	if err := writeOwned(sr, "public/sites/default/settings.php", []byte(settings), 0o640, uid, gid); err != nil {
 		return err
 	}
 	// vendor/bin/drush is a shell wrapper; PHP runs drush.php itself.
@@ -760,7 +813,7 @@ $settings['trusted_host_patterns'] = [%s];
 	if err != nil || !strings.Contains(out, "panel-ok") {
 		return fmt.Errorf("could not set the Drupal password: %v\n%s", err, run.Tail(out, 10))
 	}
-	os.Chmod(filepath.Join(public, "sites", "default", "settings.php"), 0o440)
+	fsutil.ChmodNoFollow(sr, "public/sites/default/settings.php", 0o440)
 	lg.Logf("Drupal is installed. Sign in at /user/login")
 	return nil
 }

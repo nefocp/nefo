@@ -182,12 +182,18 @@ func (m *Manager) Quarantine(ctx context.Context, id int64, path, rule string) (
 		if err := mkdir(m.paths.Quarantine, 0o700); err != nil {
 			return err
 		}
-		src, err := root.Open(rel)
+		// The file opened must be the one checked above: not a FIFO (the
+		// copy would wait) or a link swapped in since, and no more than its
+		// size is copied, even if it grows.
+		src, fi, err := fsutil.OpenRegular(root, filepath.ToSlash(rel))
 		if err != nil {
 			return err
 		}
 		defer src.Close()
-		if err := copyTo(m.quarantineFile(q.ID), src, 0o600); err != nil {
+		if !fsutil.SameFile(st, fi) {
+			return usererr.New("not_a_file", path)
+		}
+		if err := copyTo(m.quarantineFile(q.ID), io.LimitReader(src, fi.Size()), 0o600); err != nil {
 			return err
 		}
 		return root.Remove(rel)
@@ -252,15 +258,18 @@ func (m *Manager) RestoreQuarantined(ctx context.Context, id, qid int64) error {
 		root.Remove(rel)
 		return err
 	}
-	if err := dst.Close(); err != nil {
-		return err
-	}
+	// Owner and mode through the open file, never through the name.
 	if q.UID >= 0 {
-		if err := root.Lchown(rel, q.UID, q.GID); err != nil {
+		if err := dst.Chown(q.UID, q.GID); err != nil {
+			dst.Close()
 			return err
 		}
 	}
-	if err := root.Chmod(rel, os.FileMode(q.Mode)); err != nil {
+	if err := dst.Chmod(os.FileMode(q.Mode)); err != nil {
+		dst.Close()
+		return err
+	}
+	if err := dst.Close(); err != nil {
 		return err
 	}
 	src.Close()

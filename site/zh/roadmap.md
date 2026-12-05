@@ -26,7 +26,6 @@ Nefo 处于测试阶段（beta）。在 1.0 版本之前，工作更多地放在
 这些是想法，不是承诺。有些可能会变，有些可能永远不会发布。
 
 - **不需要你自己的 OAuth 客户端的 Google Drive 备份**。目前每台服务器都需要一个你在 Google Cloud 项目中创建一次的 OAuth 客户端（见 [Google Drive](./docs/backups#google-drive)）。
-- **在 Cloudflare 代理后面使用访客自己的地址**，在 Nginx 上的网站日志和 PHP 中，作为每个网站的一项设置。目前，Nginx 上位于代理后面的网站在那里看到的是 Cloudflare 的地址；国家/地区拦截已经会查询访客的地址。
 - **更沉稳的面板界面**。
 
 面板支持七种语言。欢迎翻译成更多语言：见 [CONTRIBUTING.md](https://github.com/nefocp/nefo/blob/main/CONTRIBUTING.md)。

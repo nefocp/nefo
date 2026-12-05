@@ -72,9 +72,15 @@ func (t *Toolkit) PreparePush(staging, live *store.Site, o PushOptions) (*PushPl
 		return nil, usererr.New("wp_push_nothing")
 	}
 	for _, s := range []*store.Site{staging, live} {
-		if fi, err := os.Stat(t.public(s)); err != nil || !fi.IsDir() {
+		r, err := t.openPublic(s)
+		var ue *usererr.Error
+		if errors.As(err, &ue) {
+			return nil, err // folder_is_link
+		}
+		if err != nil {
 			return nil, usererr.New("wp_config_missing", s.Domain)
 		}
+		r.Close()
 	}
 	plan := &PushPlan{}
 	if !o.Database {
@@ -88,12 +94,12 @@ func (t *Toolkit) PreparePush(staging, live *store.Site, o PushOptions) (*PushPl
 	if err != nil {
 		return nil, err
 	}
-	b, err := readSiteFile(t.public(staging), "wp-config.php", 1<<20)
+	b, err := readSiteFile(t.root(staging.Domain), "public/wp-config.php", 1<<20)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, usererr.New("wp_config_missing", staging.Domain)
 	}
 	if err != nil {
-		return nil, err
+		return nil, t.linkErr(staging, err)
 	}
 	stagingSrc, err := parseCloneSource(string(b))
 	if err != nil {
@@ -217,7 +223,7 @@ func (t *Toolkit) Push(ctx context.Context, staging, live *store.Site, o PushOpt
 			// A live site that is broken (its database, say) is a reason to
 			// push: WordPress reads the file without wp-cli's help.
 			lg.Logf("wp-cli could not turn on maintenance mode (%v); writing .maintenance directly", err)
-			if werr := writeMaintenance(t.public(live), uid, gid); werr != nil {
+			if werr := t.writeMaintenance(live, uid, gid); werr != nil {
 				return fmt.Errorf("could not turn on maintenance mode, so nothing was pushed: %w", err)
 			}
 		}
@@ -244,7 +250,19 @@ func (t *Toolkit) Push(ctx context.Context, staging, live *store.Site, o PushOpt
 		pathsBack := func(b []byte) ([]byte, error) {
 			return bytes.ReplaceAll(b, []byte(stagingRoot+"/"), []byte(liveRoot+"/")), nil
 		}
-		stats, err := fsutil.CopyTree(ctx, t.public(staging), t.public(live), fsutil.CopyOptions{
+		// Both public folders are reached without following a link either
+		// site's user may have put in their place.
+		srcPub, err := t.openPublic(staging)
+		if err != nil {
+			return failed(err)
+		}
+		defer srcPub.Close()
+		dstPub, err := t.openPublic(live)
+		if err != nil {
+			return failed(err)
+		}
+		defer dstPub.Close()
+		stats, err := fsutil.CopyTree(ctx, srcPub, dstPub, fsutil.CopyOptions{
 			UID: uid, GID: gid, SrcUID: stagingUID, Skip: pushKept, Mirror: true, Log: lg,
 			Transform: map[string]func([]byte) ([]byte, error){".user.ini": pathsBack, "wordfence-waf.php": pathsBack},
 		})
@@ -273,24 +291,19 @@ func (t *Toolkit) Push(ctx context.Context, staging, live *store.Site, o PushOpt
 	return nil
 }
 
-// writeMaintenance writes the panel's .maintenance file into public,
-// owned by the site's user (uid -1 leaves the owner alone).
-func writeMaintenance(public string, uid, gid int) error {
-	root, err := os.OpenRoot(public)
+// writeMaintenance writes the panel's .maintenance file into the site's
+// public folder as a new file owned by the site's user (uid -1: by root),
+// replacing whatever had that name rather than writing through it.
+func (t *Toolkit) writeMaintenance(site *store.Site, uid, gid int) error {
+	root, err := t.openPublic(site)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	if fi, err := root.Lstat(".maintenance"); err == nil && !fi.Mode().IsRegular() {
-		return errors.New(".maintenance is not a regular file")
+	if fi, err := root.Lstat(".maintenance"); err == nil && fi.IsDir() {
+		return errors.New(".maintenance is a folder")
 	}
-	if err := root.WriteFile(".maintenance", []byte(maintenanceFile), 0o640); err != nil {
-		return err
-	}
-	if uid < 0 {
-		return nil
-	}
-	return root.Lchown(".maintenance", uid, gid)
+	return fsutil.WriteOwned(root, ".maintenance", []byte(maintenanceFile), 0o640, uid, gid)
 }
 
 // pointAtLive reverses, in the live database, what the staging copy did:

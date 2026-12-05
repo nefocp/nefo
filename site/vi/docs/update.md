@@ -36,6 +36,8 @@ Installed. The panel restarts now; reload the page in a few seconds.
 
 Nếu bạn đang dùng bản mới nhất, lệnh chỉ in hai phiên bản và không thay đổi gì. Chỉ muốn kiểm tra thì chạy `nefo update --check`.
 
+Nếu bản phát hành mới nhất cũ hơn phiên bản bạn đang chạy, chẳng hạn vì một bản phát hành đã bị rút lại, lệnh sẽ báo và không cài gì. Muốn vẫn cài nó, chạy `nefo update --downgrade`. Nút **Kiểm tra cập nhật** trong panel chỉ đề xuất các bản mới hơn.
+
 ## Điều gì diễn ra khi cập nhật {#what-happens-during-an-update}
 
 1. Panel đọc số phiên bản mới nhất từ trang phát hành của dự án trên GitHub.
@@ -49,12 +51,16 @@ Khi phiên bản mới khởi động, nó nâng cấp database của panel lên
 
 ## Bản phát hành được kiểm tra thế nào {#how-releases-are-verified}
 
-Mỗi bản phát hành trên GitHub gồm chương trình cho amd64 và arm64, `install.sh`, tệp `VERSION`, `checksums.txt` chứa checksum SHA-256 của hai chương trình và trình cài đặt, và `checksums.txt.sig` là chữ ký Ed25519 của `checksums.txt`.
+Mỗi bản phát hành trên GitHub gồm chương trình cho amd64 và arm64, `install.sh`, tệp `VERSION`, `checksums.txt` chứa checksum SHA-256 của hai chương trình, trình cài đặt và `VERSION`, và `checksums.txt.sig` là chữ ký Ed25519 của `checksums.txt`.
 
 Cả trình cài đặt lẫn trình cập nhật đều từ chối một `checksums.txt` không được ký bằng khóa của dự án, và một tệp tải về có checksum không khớp. Khi cập nhật, lỗi sẽ là:
 
 - "checksums.txt has no valid signature from the project: the update was not installed" (không có chữ ký hợp lệ của dự án);
-- "the download does not match checksums.txt: not installed" (tệp tải về không khớp checksum).
+- "the download does not match checksums.txt: not installed" (tệp tải về không khớp checksum);
+- "the release does not sign its version (checksums.txt has no entry for VERSION): not installed" (bản phát hành không ký số phiên bản của nó);
+- "the release v0.1.0 is not newer than this version (0.2.0): not installed" (bản phát hành không mới hơn phiên bản đang chạy).
+
+Vì số phiên bản được ký cùng với phần còn lại, trình cập nhật biết mình đang cài bản phát hành nào. Nó từ chối bản không mới hơn phiên bản bạn đang chạy, trừ khi bạn yêu cầu bằng `nefo update --downgrade`, nên người có thể đưa ra các tệp phát hành cũ cũng không kéo được panel của bạn về một phiên bản cũ có lỗi đã biết. Nó cũng từ chối bản phát hành mà `checksums.txt` không có `VERSION`, như các bản đến 0.24.1. Muốn quay về một bản như vậy, hãy cài bằng tay (xem [Nếu cập nhật lỗi](#if-an-update-fails)).
 
 Nhờ vậy, kể cả người có thể sửa các tệp phát hành trên GitHub hay trên đường truyền tới máy chủ của bạn cũng không cài được chương trình của họ qua một lần cập nhật: bản cập nhật được kiểm bằng khóa nằm sẵn trong bản Nefo bạn đang chạy. Khi cài lần đầu thì khác: trình cài đặt bạn tải về mang theo bản sao khóa của riêng nó. Ngoài ra, khóa ký được lưu dưới dạng secret của kho mã trên GitHub, nơi GitHub Actions ký từng bản phát hành, nên ai chiếm được kho mã thì có thể ký một bản phát hành. Xem [Chữ ký chứng minh được gì, và không chứng minh được gì](../security-policy#what-the-signature-does-and-doesn-t-prove).
 
@@ -72,7 +78,7 @@ Chỉ panel khởi động lại. Website, database và các dịch vụ khác v
 
 ## Nếu cập nhật lỗi {#if-an-update-fails}
 
-**Cập nhật dừng trước khi cài chương trình mới.** Chuyện này xảy ra khi tải về lỗi, chữ ký hay checksum không khớp, hoặc chương trình mới không chạy được trên máy chủ này. Không có gì thay đổi: phiên bản cũ vẫn chạy. Lỗi hiện trong log tác vụ của panel hoặc trên terminal. Hãy thử lại sau, và báo lỗi nếu vẫn gặp.
+**Cập nhật dừng trước khi cài chương trình mới.** Chuyện này xảy ra khi tải về lỗi, chữ ký hay checksum không khớp, bản phát hành không mới hơn bản của bạn, hoặc chương trình mới không chạy được trên máy chủ này. Không có gì thay đổi: phiên bản cũ vẫn chạy. Lỗi hiện trong log tác vụ của panel hoặc trên terminal. Hãy thử lại sau, và báo lỗi nếu vẫn gặp.
 
 **Phiên bản mới không khởi động được.** Kiểm tra dịch vụ và log của nó:
 

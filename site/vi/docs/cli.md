@@ -14,7 +14,7 @@ Trang này liệt kê các lệnh, rồi hướng dẫn quản lý dịch vụ `
 | Lệnh | Tác dụng |
 |---|---|
 | `nefo info` | Hiện URL của panel |
-| `nefo reset-password` | Đặt mật khẩu ngẫu nhiên mới và đăng xuất mọi phiên |
+| `nefo reset-password` | Đặt mật khẩu ngẫu nhiên mới, đăng xuất mọi phiên và thu hồi các khóa API |
 | `nefo update` | Cài bản phát hành mới nhất và khởi động lại panel |
 | `nefo setup` | Cài web server, các phiên bản PHP, máy chủ cơ sở dữ liệu và các thành phần thêm |
 | `nefo unlock-files` | Trả lại tệp cho các website đang bị khóa (trước khi bạn gỡ panel) |
@@ -57,7 +57,7 @@ nefo info --host 203.0.113.10
 
 ## nefo reset-password
 
-Đặt mật khẩu ngẫu nhiên mới cho tài khoản, đăng xuất tài khoản trên mọi thiết bị, rồi in mật khẩu ra. Dùng lệnh này khi bạn quên mật khẩu.
+Đặt mật khẩu ngẫu nhiên mới cho tài khoản, đăng xuất tài khoản trên mọi thiết bị, thu hồi các khóa API của nó, rồi in mật khẩu ra. Dùng lệnh này khi bạn quên mật khẩu.
 
 ```sh
 nefo reset-password
@@ -65,7 +65,10 @@ nefo reset-password
 
 ```
 New password for admin: ••••••••••••••••••••
+2 API keys were revoked: make new ones in Settings → API keys.
 ```
+
+Ai biết mật khẩu cũ đều có thể đã tạo khóa API, nên các khóa bị thu hồi. Nếu chắc chắn không ai khác có mật khẩu, hãy thêm `--keep-api-keys` để giữ chúng.
 
 Nếu bạn còn mất cả điện thoại có ứng dụng xác thực, hãy thêm `--disable-2fa`. Tùy chọn này tắt xác thực hai lớp của tài khoản:
 
@@ -81,10 +84,11 @@ Two-factor authentication is off. Turn it on again after signing in.
 | Tùy chọn | Tác dụng |
 |---|---|
 | `--disable-2fa` | Tắt luôn xác thực hai lớp |
+| `--keep-api-keys` | Giữ lại các khóa API của tài khoản |
 | `--user` | Tên tài khoản (mặc định `admin`, tài khoản duy nhất của panel) |
 | `--config` | Tệp cấu hình cần đọc |
 
-Panel vẫn chạy bình thường, bạn không cần khởi động lại. Việc đặt lại được ghi vào nhật ký hoạt động.
+Panel vẫn chạy bình thường, bạn không cần khởi động lại. Việc đặt lại được ghi vào nhật ký hoạt động. Các web terminal đang mở sẽ đóng trong vòng 30 giây.
 
 ## nefo update
 
@@ -105,9 +109,12 @@ Installed: v0.1.0
 Latest:    v0.2.0
 ```
 
+Nếu bản phát hành mới nhất cũ hơn phiên bản đang cài, lệnh sẽ báo và không cài gì. Thêm `--downgrade` để vẫn cài nó.
+
 | Tùy chọn | Tác dụng |
 |---|---|
 | `--check` | Chỉ hiện phiên bản đang cài và phiên bản mới nhất |
+| `--downgrade` | Cài bản phát hành mới nhất kể cả khi nó không mới hơn phiên bản đang cài |
 | `--config` | Tệp cấu hình cần đọc |
 
 Xem [Cập nhật](./update) để biết bản cập nhật được kiểm tra thế nào và nên làm gì khi cập nhật lỗi.

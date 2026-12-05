@@ -248,7 +248,20 @@ phpBB 预设适用于你自己安装的 phpBB。它把不是文件的地址发�
 
 **密码。** 在 **阻止访问** 标签页的 **密码保护** 下，勾选 **使用密码保护**，并输入 **用户名** 和 8 到 72 个字符的 **密码**。浏览器会在显示网站之前要求输入它们。之后密码留空表示保留当前的密码。Let's Encrypt 验证和 Git Webhook 仍然可以访问网站。
 
-同一个标签页还可以封禁 IP 地址，并在 Nginx 上限制每位访客的请求数：见 [安全](./security#rate-limit-and-blocked-addresses)。要拦住整个国家/地区，见 [国家/地区拦截](./website-protection#block-or-allow-countries)。
+同一个标签页还可以封禁 IP 地址，并在 Nginx 上限制每位访客的请求数：见 [安全](./security#rate-limit-and-blocked-addresses)。要拦住整个国家/地区，见 [国家/地区拦截](./website-protection#block-or-allow-countries)。位于 Cloudflare 代理后面的网站，见下一节。
+
+## 位于 Cloudflare 代理后面 {#behind-cloudflare-s-proxy}
+
+当网站的 DNS 记录由 Cloudflare 代理（橙色云朵）时，每个请求都从 Cloudflare 的某个地址到达服务器。这时访问日志、PHP（`REMOTE_ADDR`）、封禁的 IP 地址、速率限制和流量统计看到的都是 Cloudflare，而不是访客：封禁某位访客的地址不起作用，速率限制也会把所有访客算在一起。
+
+要看到每位访客自己的地址，打开 **网站** → 你的网站 → **阻止访问**，开启 **访客经由 Cloudflare 代理访问**。在你开启之前，它在每个网站上都是关闭的；开启后立即生效。
+
+- Web 服务器从 Cloudflare 添加的 `CF-Connecting-IP` 请求头中获取访客的地址，但只针对来自 Cloudflare 地址的请求。任何人都可以发送这个请求头，所以对其他所有请求，它都会被忽略，以发送方自己的地址为准。在不在代理后面的网站上开启它也没有坏处。
+- 应用网站，以及发送 **X-Forwarded-\* 请求头** 的反向代理网站的上游，会在 `X-Real-IP` 请求头中收到访客的地址。
+- Nefo 使用国家/地区拦截所用的那份 Cloudflare 地址列表：面板内置的列表，只要有网站使用这两项设置之一，就每月从 Cloudflare 刷新一次。不会运行其他任何东西；没有网站使用它们时，也不会下载任何东西。
+- 它适用于 Nginx 和 Apache。OpenLiteSpeed 只能对整台服务器这样做，而且还会从 `X-Real-IP` 或 `X-Forwarded-For` 请求头取地址，访客经由 Cloudflare 访问时可以自行设置这些请求头，所以那里不提供这个开关。
+- 在 Apache 上，[国家/地区拦截](./website-protection#behind-cloudflare) 开启时已经会这样做。
+- 在 Nginx 上，如果网站自己的指令（见 [重写规则和你自己的指令](#rewrite-rules-and-your-own-directives)）设置了 `real_ip_header`，Nefo 会拒绝开启这项设置。请先删除这些行。
 
 ## 自定义 404 页面和防盗链 {#custom-404-page-and-hotlink-protection}
 
@@ -395,7 +408,7 @@ WordPress 网站像 [预发布副本](./wordpress#make-a-staging-copy) 一样复
 
 ### 不会复制的内容 {#not-copied}
 
-别名、证书、密码保护、重定向和防火墙设置、国家/地区拦截、文件锁定、定时任务、Git 部署设置、SFTP 访问、监控和备份计划。
+别名、证书、密码保护、重定向和防火墙设置、国家/地区拦截、文件锁定、Cloudflare 代理设置、定时任务、Git 部署设置、SFTP 访问、监控和备份计划。
 
 如果某一步失败，Nefo 会移除它为副本创建的一切：网站、它的 Linux 用户、新数据库、复制的后台程序，以及 Docker 应用的新容器及其数据。原网站会继续运行。
 

@@ -200,7 +200,7 @@ func remoteUserSQLFor(e Engine, name, user, password string, add, drop []string)
 		} else {
 			fmt.Fprintf(&b, "CREATE OR REPLACE USER '%s'@'%s' IDENTIFIED BY '%s';\n", user, h, password)
 		}
-		fmt.Fprintf(&b, "GRANT ALL PRIVILEGES ON `%s`.* TO '%s'@'%s';\n", name, user, h)
+		fmt.Fprintf(&b, "GRANT ALL PRIVILEGES ON `%s`.* TO '%s'@'%s';\n", grantPattern(name), user, h)
 	}
 	return b.String(), nil
 }

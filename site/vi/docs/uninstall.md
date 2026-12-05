@@ -133,7 +133,7 @@ Trong lúc bạn dùng, Nefo còn tạo một số tệp bên ngoài các thư m
 | `/etc/cron.d/panel` và `/var/log/panel-cron` | Cron job tạo trong panel và log của chúng. Các cron job vẫn chạy cho tới khi bạn xóa tệp này. |
 | `/var/lib/panel-trash` | Tệp đã xóa trong trình quản lý tệp, giữ trong 30 ngày |
 | `/var/lib/panel-quarantine` | Tệp bị trình quét mã độc cách ly |
-| `/var/lib/panel-geoip` | Cơ sở dữ liệu quốc gia dùng cho việc chặn quốc gia |
+| `/var/lib/panel-geoip` | Cơ sở dữ liệu quốc gia dùng cho việc chặn quốc gia, và danh sách địa chỉ của Cloudflare |
 | `/var/backups/nefo-postgresql` | Các bản dump được tạo trước khi nâng cấp PostgreSQL |
 | `/var/lib/panel-acme` | Thư mục trả lời các lần kiểm tra của Let's Encrypt. Chỉ xóa khi không còn web server nào dùng. |
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | Luật SSH cho tài khoản của các website và SFTP |

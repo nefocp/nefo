@@ -133,7 +133,7 @@ Selama Anda memakainya, Nefo juga membuat file di luar foldernya sendiri. Hapus 
 | `/etc/cron.d/panel` dan `/var/log/panel-cron` | Tugas cron yang dibuat di panel, beserta log-nya. Tugas-tugas itu tetap berjalan sampai Anda menghapus file tersebut. |
 | `/var/lib/panel-trash` | File yang dihapus di pengelola file, disimpan selama 30 hari |
 | `/var/lib/panel-quarantine` | File yang disisihkan oleh pemindai malware |
-| `/var/lib/panel-geoip` | Basis data negara untuk pemblokiran negara |
+| `/var/lib/panel-geoip` | Basis data negara untuk pemblokiran negara, dan daftar alamat Cloudflare |
 | `/var/backups/nefo-postgresql` | Dump yang dibuat sebelum peningkatan versi PostgreSQL |
 | `/var/lib/panel-acme` | Folder yang menjawab pemeriksaan Let's Encrypt. Hapus hanya jika tidak ada lagi server web yang memakainya. |
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | Aturan SSH untuk akun situs web dan SFTP |

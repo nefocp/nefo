@@ -51,7 +51,9 @@ El certificado se renueva solo, como los certificados de los sitios web; una ren
 ### Límites de inicio de sesión {#sign-in-limits}
 
 - 5 intentos fallidos en 15 minutos bloquean la dirección durante 15 minutos. La página de inicio de sesión dice entonces "Demasiados intentos fallidos. Inténtalo de nuevo en … segundos."
-- Cuentan tanto una contraseña incorrecta como un código de dos factores incorrecto. También cuenta una contraseña actual incorrecta en los formularios de contraseña y de 2FA de la página **Cuenta**.
+- Cuentan tanto una contraseña incorrecta como un código de dos factores incorrecto. También cuenta una contraseña actual incorrecta en los formularios de contraseña y de 2FA de la página **Cuenta**. Y también en el formulario **Clave nueva** de las claves de API.
+- Los intentos enviados a la vez cuentan antes de recibir respuesta: cuando los fallos de una dirección y sus comprobaciones aún en curso suman 5, sus siguientes intentos reciben "Hay demasiados intentos de inicio de sesión a la vez. Espera unos segundos y vuelve a intentarlo." Así, un script que envía muchas contraseñas a la vez sigue teniendo solo 5 intentos.
+- El panel comprueba como máximo dos contraseñas a la vez (una en un servidor con menos de cuatro CPU), las envíe quien las envíe, así que una avalancha de inicios de sesión no puede acaparar el procesador. Un intento que ha esperado su turno 2 segundos recibe el mismo mensaje.
 - Las direcciones IPv6 se cuentan por red /64, porque un usuario suele controlar una /64 completa.
 - Un inicio de sesión correcto pone el contador a cero.
 - Un nombre de usuario incorrecto y una contraseña incorrecta dan el mismo mensaje y tardan lo mismo, así que la página de inicio de sesión no revela qué nombres de usuario existen.
@@ -67,7 +69,8 @@ Si te quedas bloqueado, espera 15 minutos. El contador se guarda en memoria, as�
 
 - Un inicio de sesión dura 12 horas. Después vuelves a iniciar sesión, aunque hayas estado activo.
 - Para cerrar sesión, abre el menú de la cuenta arriba a la derecha y selecciona **Cerrar sesión**.
-- Cambiar tu contraseña cierra tu sesión en todos los dispositivos. Lo mismo hace `nefo reset-password` en el servidor.
+- Cambiar tu contraseña cierra tu sesión en todos los dispositivos. Lo mismo hace `nefo reset-password` en el servidor. Ambos revocan también tus claves de API, salvo que las conserves (consulta [Cambiar la contraseña del panel](#change-the-panel-password)).
+- Cuando una sesión termina al cerrarla o al cambiar la contraseña, también se cierran las terminales web y de contenedores abiertas con ella: al instante, o en menos de 30 segundos tras `nefo reset-password`.
 - Los scripts no pueden leer la cookie de sesión, que solo se envía por HTTPS y solo a la ruta propia del panel.
 
 ### Encabezados de seguridad {#security-headers}
@@ -111,9 +114,10 @@ Sin tu teléfono, el acceso root al servidor es la única forma de volver a entr
 
 1. Ve a **Cuenta** → **Cambiar contraseña**.
 2. Escribe tu **Contraseña actual** y luego la **Contraseña nueva** dos veces (**Repite la contraseña nueva**). Debe tener de 12 a 72 caracteres.
-3. Selecciona **Cambiar contraseña**.
+3. Deja activado **Revocar también mis claves de API**, salvo que estés seguro de que nadie más conocía la contraseña anterior. Quien la conocía pudo crear claves de API propias. Los scripts que usan tus claves dejan de funcionar hasta que les des claves nuevas (consulta [Claves de API](./api)).
+4. Selecciona **Cambiar contraseña**.
 
-Tu sesión se cierra en todos los dispositivos. Vuelve a iniciar sesión con la contraseña nueva.
+Tu sesión se cierra en todos los dispositivos, y las terminales abiertas en esas sesiones se cierran. Vuelve a iniciar sesión con la contraseña nueva: la página de inicio de sesión indica cuántas claves de API se revocaron.
 
 ## Registro de actividad {#activity-log}
 
@@ -199,7 +203,7 @@ Nefo configura dos jails en `/etc/fail2ban/jail.d/panel.conf`:
 | Jail | Vigila | Bloquea tras | Tiempo de bloqueo |
 |---|---|---|---|
 | `sshd` | Los inicios de sesión SSH, incluido SFTP | 5 fallos en 10 minutos | 1 hora |
-| `panel` | Los inicios de sesión en el panel que fallan, o que se rechazan mientras la dirección está bloqueada | 10 en 10 minutos | 1 hora |
+| `panel` | Los inicios de sesión en el panel que fallan, o que rechaza el límite de inicio de sesión | 10 en 10 minutos | 1 hora |
 
 Una dirección bloqueada no puede llegar al puerto que protege el jail. El propio límite de inicio de sesión del panel (5 fallos en 15 minutos) actúa primero. Una dirección que sigue intentándolo mientras está bloqueada queda entonces bloqueada en el firewall por el jail `panel`.
 
@@ -331,6 +335,8 @@ Ve a **Sitios web** → (sitio) → **Bloquear acceso**.
 - **Direcciones IP bloqueadas**: una dirección o un rango IPv4 o IPv6 por línea, como `203.0.113.7` o `198.51.100.0/24`, hasta 200 por sitio web. Los visitantes bloqueados reciben HTTP 403.
 
 Selecciona **Guardar**. Ambos funcionan por sí solos, sin el firewall de aplicaciones web, y en todos los tipos de sitio web, incluidos los sitios web de proxy inverso. La misma pestaña tiene **Protección con contraseña**, que se describe en [Sitios web](./websites#suspend-redirect-or-password-protect-a-website).
+
+Detrás del proxy de Cloudflare, todas las solicitudes vienen de direcciones de Cloudflare, así que la dirección de un visitante bloqueado nunca coincide y el límite de solicitudes cuenta a todos los visitantes juntos. Activa **Los visitantes llegan a través del proxy de Cloudflare** en la misma pestaña: consulta [Detrás del proxy de Cloudflare](./websites#behind-cloudflare-s-proxy).
 
 ### Análisis de malware {#malware-scan}
 

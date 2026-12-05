@@ -99,7 +99,7 @@ Nefo memperingatkan, tetapi tetap mengizinkan instalasi, jika server punya memor
 
 Setelah selesai, Nefo menampilkan **Alamat masuk**, **Administrator**, dan **Kata sandi administrator** sekali saja. Simpan sekarang.
 
-Folder `public` situs web harus kosong; halaman sambutan panel tidak masalah. File situs web tidak boleh [dikunci](./website-protection#lock-a-website-s-files). Drupal dan Laravel dibangun dengan Composer, dan Moodle juga membutuhkan seluruh folder situs: situs webnya harus baru dan kosong, dan folder situs menjadi proyeknya, dengan `public` sebagai folder webnya.
+Folder `public` situs web harus kosong; halaman sambutan panel tidak masalah. File situs web tidak boleh [dikunci](./website-protection#lock-a-website-s-files). Folder `public`, dan folder yang dibuat aplikasi di situs web seperti `data` untuk Nextcloud atau `moodledata` untuk Moodle, harus berupa folder sungguhan: Nefo tidak memasang apa pun melalui tautan simbolik. Drupal dan Laravel dibangun dengan Composer, dan Moodle juga membutuhkan seluruh folder situs: situs webnya harus baru dan kosong, dan folder situs menjadi proyeknya, dengan `public` sebagai folder webnya.
 
 Aplikasi PHP mendapatkan:
 
@@ -181,6 +181,8 @@ Resep aplikasi Docker di katalog berupa data, tidak pernah berupa skrip. Nefo me
 
 Lihat [Docker](./docker) untuk aturan-aturan ini. Kata sandi dibuat untuk setiap instalasi, dan kata sandi awal dihapus dari pengaturan kontainer setelah kontainer pertama kali berjalan. Katalog yang diunduh hanya dipakai jika tanda tangannya sah.
 
+File Compose diperiksa lagi sebelum setiap kali dijalankan: **Jalankan**, **Mulai ulang**, pembaruan, dan saat dijalankan setelah pemulihan. File yang tidak lolos pemeriksaan tidak pernah dipakai: aplikasi tidak dijalankan, dan file yang baru ditulis panel dihapus. Pemulihan cadangan aplikasi hanya mengambil data aplikasi dari cadangan: file Compose dan file rahasia selalu ditulis ulang dari resepnya (lihat [Cadangan aplikasi](./backups#app-backups)). Folder aplikasi, folder `data` dan `secrets`-nya, serta setiap folder volume harus berupa folder sungguhan, bukan symbolic link, atau panel menolak memakainya.
+
 ## Mengelola aplikasi terinstal {#manage-installed-apps}
 
 Tab **Terinstal** menampilkan setiap aplikasi yang terinstal. Saring dengan **Semua**, **Dengan situs web**, atau **Layanan**, atau cari. Kolomnya adalah **Aplikasi**, **Versi**, **Status**, dan **Memori** (yang dipakai kontainer saat ini).
@@ -213,7 +215,7 @@ Beberapa aplikasi menolak pembaruan satu klik jika versi mayornya berubah: "Pemb
 
 Aplikasi PHP tidak diperbarui dari sini: "Perbarui dari halaman admin aplikasi itu sendiri." Untuk WordPress, gunakan [Toolkit WordPress](./wordpress).
 
-Aplikasi yang diinstal sebelum katalog ada menampilkan **Instalasi lama**. **Konversi dan perbarui** memindahkan datanya ke folder toko aplikasi, menjalankannya dengan Docker Compose, dan memperbaruinya, setelah pencadangan.
+Aplikasi yang diinstal sebelum katalog ada menampilkan **Instalasi lama**. **Konversi dan perbarui** memindahkan datanya ke folder toko aplikasi, menjalankannya dengan Docker Compose, dan memperbaruinya, setelah pencadangan. Jika folder data lama (`data` di folder situs web) adalah symbolic link, aplikasi itu tidak dikonversi.
 
 ## Mencopot aplikasi {#uninstall-an-app}
 

@@ -51,7 +51,9 @@ Sertifikat diperpanjang dengan sendirinya, seperti sertifikat situs web; perpanj
 ### Batas upaya masuk {#sign-in-limits}
 
 - 5 upaya gagal dalam 15 menit memblokir alamat tersebut selama 15 menit. Halaman masuk lalu menampilkan "Terlalu banyak upaya yang gagal. Coba lagi dalam … detik."
-- Kata sandi yang salah dan kode dua faktor yang salah sama-sama dihitung. Begitu pula kata sandi saat ini yang salah di formulir kata sandi dan 2FA pada halaman **Akun**.
+- Kata sandi yang salah dan kode dua faktor yang salah sama-sama dihitung. Begitu pula kata sandi saat ini yang salah di formulir kata sandi dan 2FA pada halaman **Akun**. Begitu pula di formulir **Kunci baru** untuk kunci API.
+- Upaya yang dikirim bersamaan dihitung sebelum dijawab: begitu jumlah kegagalan sebuah alamat ditambah pemeriksaannya yang masih berjalan mencapai 5, upaya berikutnya dari alamat itu mendapat "Terlalu banyak upaya masuk sekaligus. Tunggu beberapa detik, lalu coba lagi." Jadi skrip yang mengirim banyak kata sandi sekaligus tetap hanya mendapat 5 kali coba.
+- Panel memeriksa paling banyak dua kata sandi sekaligus (satu di server dengan kurang dari empat CPU), siapa pun pengirimnya, sehingga banjir upaya masuk tidak bisa menguasai prosesor. Upaya yang sudah menunggu gilirannya selama 2 detik mendapat pesan yang sama.
 - Alamat IPv6 dihitung per jaringan /64, karena satu pengguna biasanya menguasai seluruh /64.
 - Upaya masuk yang berhasil menghapus hitungan.
 - Nama pengguna yang salah dan kata sandi yang salah memberi pesan yang sama dan memakan waktu yang sama, jadi halaman masuk tidak membocorkan nama pengguna mana yang ada.
@@ -67,7 +69,8 @@ Jika Anda terkunci, tunggu 15 menit. Hitungan disimpan di memori, jadi memulai u
 
 - Satu kali masuk berlaku 12 jam. Setelah itu Anda masuk lagi, meskipun Anda sedang aktif.
 - Untuk keluar, buka menu akun di kanan atas dan pilih **Keluar**.
-- Mengganti kata sandi mengeluarkan Anda dari semua perangkat. Begitu pula `nefo reset-password` di server.
+- Mengganti kata sandi mengeluarkan Anda dari semua perangkat. Begitu pula `nefo reset-password` di server. Keduanya juga mencabut kunci API Anda, kecuali Anda mempertahankannya (lihat [Mengganti kata sandi panel](#change-the-panel-password)).
+- Saat sebuah sesi berakhir karena keluar atau ganti kata sandi, terminal web dan terminal kontainer yang dibuka dengan sesi itu juga tertutup: seketika, atau dalam 30 detik setelah `nefo reset-password`.
 - Cookie sesi tidak bisa dibaca skrip, hanya dikirim lewat HTTPS, dan hanya ke path milik panel sendiri.
 
 ### Header keamanan {#security-headers}
@@ -111,9 +114,10 @@ Tanpa ponsel Anda, akses root ke server adalah satu-satunya jalan kembali ke pan
 
 1. Buka **Akun** → **Ganti kata sandi**.
 2. Masukkan **Kata sandi saat ini**, lalu **Kata sandi baru** dua kali (**Ulangi kata sandi baru**). Panjangnya harus 12 sampai 72 karakter.
-3. Pilih **Ganti kata sandi**.
+3. Biarkan **Cabut juga kunci API saya** aktif, kecuali Anda yakin tidak ada orang lain yang tahu kata sandi lama. Siapa pun yang tahu mungkin sudah membuat kunci API sendiri. Skrip yang memakai kunci Anda berhenti bekerja sampai Anda memberinya kunci baru (lihat [Kunci API](./api)).
+4. Pilih **Ganti kata sandi**.
 
-Anda dikeluarkan dari semua perangkat. Masuk lagi dengan kata sandi baru.
+Anda dikeluarkan dari semua perangkat, dan terminal yang dibuka di sesi-sesi itu ditutup. Masuk lagi dengan kata sandi baru: halaman masuk menampilkan berapa kunci API yang dicabut.
 
 ## Log aktivitas {#activity-log}
 
@@ -199,7 +203,7 @@ Nefo menyiapkan dua jail di `/etc/fail2ban/jail.d/panel.conf`:
 | Jail | Yang dipantau | Memblokir setelah | Lama blokir |
 |---|---|---|---|
 | `sshd` | upaya masuk SSH, termasuk SFTP | 5 kegagalan dalam 10 menit | 1 jam |
-| `panel` | upaya masuk ke panel yang gagal, atau ditolak selama alamat sedang diblokir | 10 dalam 10 menit | 1 jam |
+| `panel` | upaya masuk ke panel yang gagal, atau ditolak oleh batas upaya masuk | 10 dalam 10 menit | 1 jam |
 
 Alamat yang diblokir tidak bisa menjangkau port yang dilindungi jail tersebut. Batas upaya masuk milik panel sendiri (5 kegagalan dalam 15 menit) bertindak lebih dulu. Alamat yang terus mencoba selama diblokir kemudian diblokir oleh jail `panel` di firewall.
 
@@ -331,6 +335,8 @@ Buka **Situs web** → (situs) → **Blokir akses**.
 - **Alamat IP yang diblokir**: satu alamat atau rentang IPv4 atau IPv6 per baris, seperti `203.0.113.7` atau `198.51.100.0/24`, hingga 200 per situs web. Pengunjung yang diblokir mendapat HTTP 403.
 
 Pilih **Simpan**. Keduanya bekerja sendiri, tanpa firewall aplikasi web, dan di setiap jenis situs web, termasuk situs web reverse proxy. Tab yang sama punya **Perlindungan kata sandi**, yang dijelaskan di [Situs web](./websites#suspend-redirect-or-password-protect-a-website).
+
+Di balik proxy Cloudflare, setiap permintaan datang dari alamat Cloudflare, sehingga alamat pengunjung yang diblokir tidak pernah cocok dan batas laju menghitung semua pengunjung bersama-sama. Aktifkan **Pengunjung datang lewat proxy Cloudflare** di tab yang sama: lihat [Di balik proxy Cloudflare](./websites#behind-cloudflare-s-proxy).
 
 ### Pemindaian malware {#malware-scan}
 

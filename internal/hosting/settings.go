@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/store"
 	"github.com/nefocp/nefo/internal/usererr"
 	"github.com/nefocp/nefo/internal/validate"
@@ -206,12 +207,13 @@ func (m *Manager) SiteLog(ctx context.Context, id int64, kind string, lines int)
 	case "access", "error":
 		f, err = os.Open(filepath.Join(m.web().logDir(), site.Domain+"."+kind+".log"))
 	case "php":
-		// The logs folder belongs to the site: read it inside an os.Root so a
-		// planted symlink cannot point the panel elsewhere.
+		// The logs folder belongs to the site: it is reached and the log
+		// opened without following a link the site's user put there, and a
+		// FIFO in its place is not opened (it would make the panel wait).
 		var root *os.Root
-		if root, err = os.OpenRoot(m.paths.siteRoot(site.Domain)); err == nil {
+		if root, err = fsutil.OpenRootIn(m.paths.siteRoot(site.Domain), "logs"); err == nil {
 			defer root.Close()
-			f, err = root.Open("logs/php-error.log")
+			f, _, err = fsutil.OpenRegular(root, "php-error.log")
 		}
 	}
 	if errors.Is(err, fs.ErrNotExist) {

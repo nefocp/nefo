@@ -58,6 +58,10 @@ type SFTPConfig struct {
 	// HostKey is the server key trusted by the last "Test and save", in
 	// authorized_keys format. Every later connection must present it.
 	HostKey string `json:"host_key,omitempty"`
+	// AcceptHostKey (only in a "Test and save" request, never stored) is
+	// the fingerprint of a new host key that the administrator confirmed
+	// after the server presented another key than the trusted one.
+	AcceptHostKey string `json:"accept_host_key,omitempty"`
 	Encryption
 }
 
@@ -233,6 +237,51 @@ func (e *HostKeyError) Error() string {
 		e.Got.Type(), ssh.FingerprintSHA256(e.Got), e.Want.Type(), ssh.FingerprintSHA256(e.Want), how)
 }
 
+// HostKeyChangedError is "Test and save" of the same server (host and
+// port) presenting another host key than the trusted one: refused before
+// anything (a password included) was sent to it. Saving again with
+// AcceptHostKey set to New trusts the new key.
+type HostKeyChangedError struct {
+	Old, New string // fingerprints (SHA256:…); New is "" when the server could not be asked
+}
+
+func (e *HostKeyChangedError) Error() string {
+	return fmt.Sprintf("the SFTP server presented the host key %s instead of the trusted %s: this happens when the "+
+		"server was reinstalled, but also when someone intercepts the connection. Check the key on the server, then confirm it", e.New, e.Old)
+}
+
+// errAcceptedKey is a server that presented another key than the one the
+// administrator confirmed.
+type errAcceptedKey struct{ got ssh.PublicKey }
+
+func (e *errAcceptedKey) Error() string {
+	return "the SFTP server presented another host key than the one confirmed: " + ssh.FingerprintSHA256(e.got)
+}
+
+// errProbed stops a handshake once the server's host key is known.
+var errProbed = errors.New("host key read")
+
+// probeHostKey connects and reads the host key the server presents for a
+// new trust, then stops before signing in: nothing is sent to it.
+func probeHostKey(ctx context.Context, cfg SFTPConfig) (ssh.PublicKey, error) {
+	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
+	d := net.Dialer{Timeout: sftpDialTimeout}
+	conn, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(sftpHandshakeTimeout))
+	var got ssh.PublicKey
+	_, _, _, err = ssh.NewClientConn(conn, addr, &ssh.ClientConfig{User: cfg.Username, HostKeyAlgorithms: trustAlgorithms,
+		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error { got = key; return errProbed },
+		Timeout:         sftpDialTimeout})
+	if got == nil {
+		return nil, err
+	}
+	return got, nil
+}
+
 // connError is a connection problem. Its message reads well in a job log;
 // code and detail let "Test and save" answer with a translated message.
 type connError struct {
@@ -309,6 +358,9 @@ func dialSFTP(ctx context.Context, cfg SFTPConfig, trustNew bool) (*sftpClient, 
 			if pinned != nil && !bytes.Equal(key.Marshal(), pinned.Marshal()) {
 				return &HostKeyError{Got: key, Want: pinned}
 			}
+			if pinned == nil && cfg.AcceptHostKey != "" && ssh.FingerprintSHA256(key) != cfg.AcceptHostKey {
+				return &errAcceptedKey{got: key}
+			}
 			return nil
 		},
 		Timeout: sftpDialTimeout,
@@ -338,10 +390,13 @@ func dialSFTP(ctx context.Context, cfg SFTPConfig, trustNew bool) (*sftpClient, 
 	sc, chans, reqs, err := ssh.NewClientConn(conn, addr, config)
 	if err != nil {
 		var hk *HostKeyError
+		var ak *errAcceptedKey
 		var ne net.Error
 		switch {
 		case errors.As(err, &hk):
 			return fail(hk)
+		case errors.As(err, &ak):
+			return fail(ak)
 		case pinned != nil && strings.Contains(err.Error(), "no common algorithm for host key"):
 			return fail(&HostKeyError{Want: pinned})
 		case strings.Contains(err.Error(), "unable to authenticate"):
@@ -619,11 +674,14 @@ type SFTPSaved struct {
 	PreviousFingerprint string `json:"previous_fingerprint,omitempty"`
 }
 
-// SaveSFTP validates the settings, connects, trusts the host key that the
-// server presents now, tests writing, listing, reading and deleting a file
-// and stores the settings. An empty password or private key keeps the
-// stored one when the way of signing in is unchanged, an empty encryption
-// passphrase the stored one.
+// SaveSFTP validates the settings, connects, tests writing, listing,
+// reading and deleting a file and stores the settings. A new server (host
+// or port) is trusted with the host key it presents now. The same server
+// saved again must present the trusted key: another one is refused with a
+// HostKeyChangedError (both fingerprints) before anything is sent to it,
+// until the request confirms the new key's fingerprint (AcceptHostKey). An
+// empty password or private key keeps the stored one when the way of
+// signing in is unchanged, an empty encryption passphrase the stored one.
 func (m *Manager) SaveSFTP(ctx context.Context, c SFTPConfig) (*SFTPSaved, error) {
 	c.HostKey, c.PublicKey = "", ""
 	old, err := m.sftpWithSecret(ctx)
@@ -657,8 +715,42 @@ func (m *Manager) SaveSFTP(ctx context.Context, c SFTPConfig) (*SFTPSaved, error
 	}
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	cl, err := dialSFTP(ctx, c, true)
+	var trusted ssh.PublicKey
+	if old != nil && old.Host == c.Host && old.Port == c.Port {
+		trusted, _ = parsePublicKey(old.HostKey)
+	}
+	accept := strings.TrimSpace(c.AcceptHostKey)
+	c.AcceptHostKey = ""
+	var cl *sftpClient
+	switch {
+	case trusted != nil && (accept == "" || accept == ssh.FingerprintSHA256(trusted)):
+		pinned := c
+		pinned.HostKey = old.HostKey
+		cl, err = dialSFTP(ctx, pinned, false)
+	default:
+		trust := c
+		trust.AcceptHostKey = accept // "" for a new server: the key it presents
+		cl, err = dialSFTP(ctx, trust, true)
+	}
 	if err != nil {
+		var hk *HostKeyError
+		var ak *errAcceptedKey
+		switch {
+		case errors.As(err, &hk) && trusted != nil:
+			changed := &HostKeyChangedError{Old: ssh.FingerprintSHA256(trusted)}
+			if hk.Got != nil {
+				changed.New = ssh.FingerprintSHA256(hk.Got)
+			} else if k, perr := probeHostKey(ctx, c); perr == nil {
+				changed.New = ssh.FingerprintSHA256(k)
+			}
+			return nil, changed
+		case errors.As(err, &ak):
+			changed := &HostKeyChangedError{New: ssh.FingerprintSHA256(ak.got)}
+			if trusted != nil {
+				changed.Old = ssh.FingerprintSHA256(trusted)
+			}
+			return nil, changed
+		}
 		return nil, sftpUserError(err)
 	}
 	defer cl.Close()

@@ -19,7 +19,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
 	"strings"
 
 	"github.com/nefocp/nefo/internal/fsutil"
@@ -227,16 +226,29 @@ func Clone(ctx context.Context, from *store.Site, domain string, dbs []*store.Da
 		return nil, err
 	}
 	// The welcome page of the new site would stay next to the copied files.
-	if root, err := os.OpenRoot(filepath.Join(newRoot, "public")); err == nil {
+	if root, err := fsutil.OpenRootIn(newRoot, "public"); err == nil {
 		root.Remove("index.html")
 		root.Close()
 	}
+	// Both folders are opened once; nothing below them is reached by a
+	// path root would resolve (a link the site's user put there is copied
+	// as a link, never followed).
+	src, err := os.OpenRoot(oldRoot)
+	if err != nil {
+		return nil, err
+	}
+	defer src.Close()
+	dst, err := os.OpenRoot(newRoot)
+	if err != nil {
+		return nil, err
+	}
+	defer dst.Close()
 	paths := func(b []byte) ([]byte, error) {
 		return bytes.ReplaceAll(b, []byte(oldRoot+"/"), []byte(newRoot+"/")), nil
 	}
 	// PHP settings of the site, such as a file included before each script.
 	transform := map[string]func([]byte) ([]byte, error){"public/.user.ini": paths}
-	for _, p := range relocatedFiles(oldRoot) {
+	for _, p := range relocatedFiles(src) {
 		transform[p] = func(b []byte) ([]byte, error) {
 			if bytes.IndexByte(b, 0) >= 0 { // a program, not a script
 				return b, nil
@@ -244,7 +256,7 @@ func Clone(ctx context.Context, from *store.Site, domain string, dbs []*store.Da
 			return paths(b)
 		}
 	}
-	stats, err := fsutil.CopyTree(ctx, oldRoot, newRoot, fsutil.CopyOptions{
+	stats, err := fsutil.CopyTree(ctx, src, dst, fsutil.CopyOptions{
 		UID: uid, GID: gid, SrcUID: srcUID, Skip: LeftOut, Log: lg, Transform: transform,
 		// node_modules/.bin, a virtual environment's python: links stay
 		// links, and those into the site's folder lead into the copy's.
@@ -320,27 +332,22 @@ func Clone(ctx context.Context, from *store.Site, domain string, dbs []*store.Da
 // (relative, with slashes) that may name the site's folder: what is in a
 // bin folder (scripts; programs are told apart when they are copied),
 // pyvenv.cfg and .pth files, of at most 1 MB.
-func relocatedFiles(root string) []string {
-	r, err := os.OpenRoot(root)
-	if err != nil {
-		return nil
-	}
-	defer r.Close()
+func relocatedFiles(r *os.Root) []string {
 	var out []string
 	for _, dir := range Relocated {
-		fs.WalkDir(r.FS(), dir, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || !d.Type().IsRegular() {
+		fsutil.Walk(r, dir, func(p string, fi fs.FileInfo) error {
+			if !fi.Mode().IsRegular() {
 				return nil
 			}
 			name := path.Base(p)
 			if name != "pyvenv.cfg" && !strings.HasSuffix(name, ".pth") && path.Base(path.Dir(p)) != "bin" {
 				return nil
 			}
-			if fi, err := d.Info(); err == nil && fi.Size() <= 1<<20 {
+			if fi.Size() <= 1<<20 {
 				out = append(out, p)
 			}
 			return nil
-		})
+		}, nil)
 	}
 	return out
 }

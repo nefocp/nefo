@@ -19,14 +19,27 @@ This page covers finding the backups, what a restore creates and what it doesn't
 
 1. Install Nefo on the new server, then the web server, PHP and MariaDB (see [First steps](./first-steps)).
 2. Go to **Backups** → **Remote storage** and set up the same storage: the same bucket and folder, SFTP server and folder, or Google Drive folder. For Google Drive, use the same Google Cloud project (see [Google Drive](./backups#google-drive)). Ticking **Encrypt backups before upload** with the old passphrase is optional: you can also enter the passphrase in step 4.
-3. Select **Find backups** on the storage's row. The panel lists the backup files on the storage that are not in its backup list, and reads the start of each one (its `manifest.json`): what it backs up, when it was made, its size, the PHP version and the databases. It doesn't download the rest.
+3. Select **Find backups** on the storage's row. The panel lists the backup files on the storage that are not in its backup list, and reads the start of each one (its `manifest.json`): what it backs up, when it was made, its size, the PHP version and the databases, and for a website its reverse proxy address, its app's start command and its own web server directives. It doesn't download the rest.
 4. If some encrypted backups don't open with the storage's passphrase, enter the passphrase they were uploaded with and select **Read them**.
-5. Select **Add to the list** for a backup, or **Add all to the list (…)**, with the number of backups the panel could read. Nothing changes on the server: the backups are now on the **Backups** list, kept only on the storage.
+5. Select **Add to the list** for a backup, or **Add all to the list (…)**, with the number of backups the panel could read. Nothing changes on the server: the backups are now on the **Backups** list, kept only on the storage. On a storage that encrypts, a backup that isn't encrypted is marked **Not encrypted**, and adding it asks you to confirm (see [Backups found on a storage](#found-backups)).
 6. Restore each one with **Restore**, as in [Restore a backup](./backups#restore-a-backup). **Restore** in the found list does steps 5 and 6 in one go.
 
 A backup that the panel can't read stays in the list with the reason, such as a wrong passphrase, a damaged file, or a manifest that names another website than the folder it's in. **Look again** reads the storage again.
 
-Backups found on a storage have no checksum recorded in the list. Their first restore reads the whole archive once before it changes anything, so a damaged file is refused, and records the checksum then.
+Backups found on a storage have no checksum recorded in the list, and never get one: each restore reads the whole archive once before it changes anything, so a damaged file is refused. The panel can't tell who made them, so it restores them with fewer rights than its own backups: see [Backups found on a storage](#found-backups).
+
+## Backups found on a storage {#found-backups}
+
+Anyone who can write to the storage can put a file there, or replace one: the storage account's other users, the provider, or someone who got its keys. So the panel restores a backup it found on a storage (and that you added to the list) with fewer rights than the backups it made itself, which have a checksum recorded since they were made:
+
+- **Databases.** Only the databases the backup's manifest lists are restored. A website backup restores only the website's own databases and ones that don't exist on this server yet: a dump of a database that belongs to another website, or to no website, stops the restore before anything changes, with the database's name and owner in the log. If the backup's copy should replace it, delete that database on the **Databases** page first. A database backup restores only its own database.
+- **The website's own web server directives** (custom Nginx, Apache or OpenLiteSpeed directives, from the website's web server settings) go into the web server's configuration as they are: they can run a program as root (an Apache `CustomLog` to a program) or read another website's files (an Nginx `alias`). The restore dialog shows them, and they are used only if you tick **Use these directives**. Otherwise the website is created without them, and the log shows them so you can add the ones you need.
+- **Reverse proxy websites** that forward to a link-local address or a cloud metadata address aren't created: create such a website by hand, then restore. One that forwards to this server itself (`localhost` or one of its addresses), such as a proxy in front of an app that runs here, is created only if you tick **Recreate this proxy to an address on this server** in the restore dialog, which approves that very address. Without the tick, the restore stops before anything changes and says why.
+- **Folders.** Files owned by root get the folder's owner, setuid and setgid bits are dropped, and symbolic links that point out of the folder are left out; the log lists them.
+- **Apps.** Only the app's data comes back, as for every app backup: see [App backups](./backups#app-backups).
+- **Encryption.** A file whose name ends in `.enc` must be encrypted: a plain archive under that name is refused, since the panel never uploads one. On a storage that encrypts, a backup that isn't encrypted is marked **Not encrypted** in **Find backups**: it was uploaded before encryption was turned on, or by someone else. Adding it asks you to confirm.
+
+For a backup found on a storage, the restore dialog shows what its manifest sets up before you confirm: its databases and, for a website that doesn't exist here, its aliases, reverse proxy address, start command, runtime, port and rewrite rules. If the copy is encrypted with another passphrase than the storage's, enter it and select **Read the backup** first.
 
 ## Restoring a website that doesn't exist here
 
@@ -34,7 +47,7 @@ When the website of a backup doesn't exist on this server, the restore dialog sa
 
 - with the same domain and aliases. If an alias is taken by another website, the website is created without its aliases;
 - with the same PHP version, or the newest one installed here, with a warning in the log;
-- marked as WordPress (or the other application) with its rewrite rules and its own web server directives, when the backup has them;
+- marked as WordPress (or the other application) with its rewrite rules and its own web server directives, when the backup has them. For a backup found on a storage, the directives are used only if you approve them in the restore dialog (see [Backups found on a storage](#found-backups));
 - with its files, owned by the new website's user;
 - with its databases and their users. Backups made by v0.24.0 and later keep each database user's password, so the website's own configuration (`wp-config.php` and the like) keeps working. With an older backup, the user gets a new password: WordPress gets it in `wp-config.php` automatically; for other software, copy it from **Databases**.
 

@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// SiteProtect holds a website's country blocking and file lock settings.
+// SiteProtect holds a website's country blocking, file lock and Cloudflare
+// settings.
 //
 // GeoMode is "" (off), "block" (the countries in GeoCountries are refused)
 // or "allow" (only they get in); GeoCountries are ISO 3166 codes,
@@ -19,6 +20,10 @@ import (
 // relative to the site's folder). LockAlert asks for a daily check of the
 // PHP files against the copy taken when the files were locked (LockedAt);
 // ScanAt is the last check and ScanChanges how many PHP files differed.
+//
+// CFRealIP says the site's visitors come through Cloudflare's proxy: the web
+// server takes their address from CF-Connecting-IP, on requests from
+// Cloudflare's addresses only (see hosting/realip.go).
 type SiteProtect struct {
 	SiteID       int64
 	GeoMode      string
@@ -29,18 +34,19 @@ type SiteProtect struct {
 	LockedAt     time.Time
 	ScanAt       time.Time
 	ScanChanges  int
+	CFRealIP     bool
 }
 
 // GeoOn reports whether the site blocks or allows countries.
 func (p *SiteProtect) GeoOn() bool { return p.GeoMode != "" && len(p.GeoCountries) > 0 }
 
-const protectCols = `site_id, geo_mode, geo_countries, lock_on, lock_writable, lock_alert, locked_at, scan_at, scan_changes`
+const protectCols = `site_id, geo_mode, geo_countries, lock_on, lock_writable, lock_alert, locked_at, scan_at, scan_changes, cf_real_ip`
 
 func scanProtect(row scanner) (*SiteProtect, error) {
 	var p SiteProtect
 	var countries, writable string
 	var locked, scanned int64
-	if err := row.Scan(&p.SiteID, &p.GeoMode, &countries, &p.LockOn, &writable, &p.LockAlert, &locked, &scanned, &p.ScanChanges); err != nil {
+	if err := row.Scan(&p.SiteID, &p.GeoMode, &countries, &p.LockOn, &writable, &p.LockAlert, &locked, &scanned, &p.ScanChanges, &p.CFRealIP); err != nil {
 		return nil, err
 	}
 	p.GeoCountries = strings.Fields(countries)
@@ -85,11 +91,12 @@ func (s *Store) SiteProtects(ctx context.Context) ([]*SiteProtect, error) {
 
 // SetSiteProtect saves a site's settings.
 func (s *Store) SetSiteProtect(ctx context.Context, p *SiteProtect) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO site_protect (`+protectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO site_protect (`+protectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (site_id) DO UPDATE SET geo_mode = excluded.geo_mode, geo_countries = excluded.geo_countries,
 			lock_on = excluded.lock_on, lock_writable = excluded.lock_writable, lock_alert = excluded.lock_alert,
-			locked_at = excluded.locked_at, scan_at = excluded.scan_at, scan_changes = excluded.scan_changes`,
+			locked_at = excluded.locked_at, scan_at = excluded.scan_at, scan_changes = excluded.scan_changes,
+			cf_real_ip = excluded.cf_real_ip`,
 		p.SiteID, p.GeoMode, strings.Join(p.GeoCountries, " "), boolInt(p.LockOn), strings.Join(p.LockWritable, "\n"),
-		boolInt(p.LockAlert), zeroOrUnix(p.LockedAt), zeroOrUnix(p.ScanAt), p.ScanChanges)
+		boolInt(p.LockAlert), zeroOrUnix(p.LockedAt), zeroOrUnix(p.ScanAt), p.ScanChanges, boolInt(p.CFRealIP))
 	return err
 }

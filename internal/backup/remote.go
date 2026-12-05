@@ -339,7 +339,7 @@ func (m *Manager) downloadFrom(ctx context.Context, l location, passphrase strin
 	}
 	// The copy is decrypted as it arrives when it is an encrypted one,
 	// whatever the storage's settings are now.
-	rw := newRestoreWriter(tmp, enc.passphrases(passphrase))
+	rw := newRestoreWriter(tmp, enc.passphrases(passphrase)).requireEncrypted(l.key)
 	err = r.Get(ctx, l.key, rw)
 	if rw.err != nil {
 		err = rw.err // the decryption's own message, not the download's
@@ -420,7 +420,7 @@ func testStorage(ctx context.Context, r remote, enc Encryption) error {
 		}
 	}
 	var got strings.Builder
-	rw := newRestoreWriter(&got, enc.passphrases(""))
+	rw := newRestoreWriter(&got, enc.passphrases("")).requireEncrypted(key)
 	err := r.Get(ctx, key, rw)
 	if err == nil {
 		err = rw.Close()

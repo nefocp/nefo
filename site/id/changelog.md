@@ -8,8 +8,48 @@ description: Apa yang berubah di setiap rilis Nefo, yang terbaru lebih dulu, dan
 Setiap rilis Nefo, yang terbaru lebih dulu, dengan apa yang baru, apa yang berubah, dan apa yang diperbaiki, serta apa yang perlu diketahui sebelum Anda memperbarui. Setiap rilis menautkan ke halamannya di GitHub, yang berisi program untuk amd64 dan arm64, penginstal, checksum, dan tanda tangannya. Untuk memperbarui, lihat [Pembaruan](./docs/update).
 
 ::: warning Kembali setelah pembaruan
-v0.21.0, v0.22.0, v0.23.0, dan v0.24.0 masing-masing mengubah format basis data panel saat pertama kali dijalankan. Setelah itu, versi yang lebih lama menolak berjalan dengan data tersebut. Jika Anda mungkin ingin kembali, salin `/var/lib/nefo` sebelum memperbarui, seperti yang ditunjukkan di [Pembaruan](./docs/update#if-an-update-fails).
+v0.21.0, v0.22.0, v0.23.0, v0.24.0, dan v0.25.0 masing-masing mengubah format basis data panel saat pertama kali dijalankan. Setelah itu, versi yang lebih lama menolak berjalan dengan data tersebut. Jika Anda mungkin ingin kembali, salin `/var/lib/nefo` sebelum memperbarui, seperti yang ditunjukkan di [Pembaruan](./docs/update#if-an-update-fails).
 :::
+
+## v0.25.0 {#v0-25-0}
+
+5 Desember 2026 · [Rilis di GitHub](https://github.com/nefocp/nefo/releases/tag/v0.25.0)
+
+Alamat asli pengunjung di balik proxy Cloudflare, dan rilis keamanan. Sebuah tinjauan atas panel menemukan cara bagi pengguna situs web, file yang diimpor, cadangan, atau kunci API hanya-baca untuk menjangkau lebih jauh dari seharusnya. Semuanya diperbaiki di rilis ini: segera perbarui, dan baca **Sebelum memperbarui** terlebih dahulu.
+
+**Baru**
+
+- **Pengunjung datang lewat proxy Cloudflare:** sakelar untuk setiap situs web, di **Blokir akses**. Saat aktif, server web mengambil alamat pengunjung dari header `CF-Connecting-IP`, tetapi hanya pada permintaan yang datang dari alamat Cloudflare. Log akses, PHP, alamat yang diblokir, batas laju permintaan, statistik lalu lintas, dan aplikasi lalu melihat pengunjung, bukan Cloudflare. Berfungsi di Nginx dan Apache. OpenLiteSpeed hanya bisa melakukannya untuk seluruh server, jadi tidak ditawarkan di sana. Selama ada situs web yang memakainya, panel memperbarui daftar alamat Cloudflare sebulan sekali. Lihat [Di balik proxy Cloudflare](./docs/websites#behind-cloudflare-s-proxy).
+
+**Keamanan**
+
+- **Impor SQL** (unggah basis data, impor situs web, pemulihan cadangan) menjalankan klien `mysql` sebagai root, sehingga dump bisa memakai perintah milik klien itu sendiri: `\!` memberi shell root, dan `LOAD DATA LOCAL INFILE` bisa membaca file apa pun di server. Keduanya kini dimatikan, dan impor berhenti dengan menyebut nomor barisnya. Prosedur, fungsi, trigger, event, dan view dari dump yang diimpor kini dimiliki akun impor milik basis data itu sendiri, bukan akun yang disebut dalam dump (misalnya `root`), sehingga hanya bisa menjangkau basis datanya sendiri. Selain itu, izin pengguna basis data pada nama yang mengandung `_` juga menjangkau basis data lain (dalam izin MySQL, `_` cocok dengan karakter apa pun): panel memperbaikinya saat dimulai.
+- **Cadangan yang ditemukan di penyimpanan** tidak lagi dipercaya seperti cadangan milik panel sendiri. Sebelum pemulihan, Anda membaca apa yang akan disiapkan cadangan itu, dan direktif Nginx miliknya serta reverse proxy ke alamat di server ini hanya dipakai jika Anda mencentangnya. Cadangan situs web yang ditemukan hanya memuat basis datanya sendiri, file yang oleh arsip diberikan kepada root atau ditandai setuid diserahkan kepada pengguna situs web, dan tautan yang mengarah ke luar situs web dilewati. Salinan bernama `.enc` yang tidak terenkripsi ditolak, dan salinan tanpa enkripsi di penyimpanan yang mengenkripsi baru dicantumkan setelah Anda mengonfirmasi. Lihat [Cadangan yang ditemukan di penyimpanan](./docs/backups#found-backups).
+- **Cadangan aplikasi:** pemulihan hanya mengambil data aplikasi dari arsip dan menolak tautan di tempat folder aplikasi. File Compose dan rahasia aplikasi diperiksa sebelum setiap kali aplikasi dijalankan.
+- **Tautan yang dipasang pengguna situs web:** panel bekerja sebagai root di folder situs web, dan tautan simbolik yang dipasang oleh pengguna PHP atau SFTP situs web bisa membuat kunci file, pemasangan aplikasi (WooCommerce, Moodle, dan lainnya), push staging WordPress, impor situs web, ekstraksi arsip, atau pengelola file mengubah file di luar situs web. Kini semuanya menolak melewati tautan. Nginx hanya menyajikan file melalui tautan jika tautan dan file memiliki pemilik yang sama, sehingga sebuah situs web tidak bisa menyajikan file situs web lain. Named pipe (FIFO) tidak lagi membuat unduhan, pencadangan, atau pemindaian malware macet.
+- **OpenLiteSpeed** mengambil alamat pengunjung dari header `X-Forwarded-For`, `X-Real-IP`, atau `CF-Connecting-IP`, yang bisa dikirim pengunjung mana pun, sehingga alamat yang diblokir dan pemblokiran negara bisa diakali. Kini ia memakai alamat koneksi; panel memperbaiki pengaturan server saat dimulai. Selain itu, baris `.htaccess` situs web yang berisi karakter kontrol, atau `CacheKeyModify` selain milik plugin LiteSpeed Cache, bisa menambahkan pengaturannya sendiri ke konfigurasi OpenLiteSpeed situs web: kini baris itu dilewati.
+- **Masuk:** banyak upaya yang dikirim bersamaan bisa diperiksa semuanya sebelum kegagalan pertama dihitung, melewati batas 5 upaya gagal. Kini setiap upaya dihitung sebelum diperiksa, dan sisanya mendapat "Terlalu banyak upaya masuk sekaligus" tanpa dihitung sebagai kegagalan. Hal yang sama berlaku untuk kode 2FA dan formulir yang meminta kata sandi Anda lagi.
+- **Kunci API:** kunci hanya-baca kini hanya membaca status dan daftar. Kunci itu tidak lagi bisa membaca log, log aktivitas, tugas, proses, cron job, file, atau apa pun yang berisi kata sandi. Membuat kunci meminta kata sandi Anda, dan kode 2FA jika aktif. Mengganti kata sandi juga mencabut kunci API Anda, kecuali Anda menghapus centang **Cabut juga kunci API saya**, dan `nefo reset-password` juga mencabutnya (`--keep-api-keys` mempertahankannya). Terminal yang terbuka ditutup saat Anda keluar atau mengganti kata sandi. Lihat [Kunci API](./docs/api).
+- **phpMyAdmin dan Adminer:** nilai di basis data (misalnya gambar SVG) yang ditampilkan atau diunduh lewat keduanya bisa menjalankan skrip di alamat panel. Apa pun yang mereka kirim yang bukan halaman atau file mereka sendiri kini dikirim dalam sandbox atau sebagai unduhan, dan transformation wrapper phpMyAdmin ditolak kecuali untuk gambar.
+- **Pembaruan:** rilis kini juga menandatangani nomor versinya. `nefo update` dan **Periksa pembaruan** menolak rilis yang tidak lebih baru dari versi yang Anda jalankan (`nefo update --downgrade` jika memang Anda inginkan), sehingga orang yang bisa menyajikan file rilis lama tidak bisa membawa panel Anda kembali ke versi dengan bug yang sudah diketahui. Lihat [Bagaimana rilis diverifikasi](./docs/update#how-releases-are-verified).
+- **Penyimpanan SFTP:** saat Anda menyimpan penyimpanan yang servernya kini menunjukkan kunci host yang berbeda dari yang dipercaya, panel berhenti sebelum mengirim kata sandi atau kunci, dan menampilkan kedua sidik jari. Pilih **Percayai kunci baru dan simpan** hanya jika Anda memang mengharapkan perubahan itu.
+- Salinan terenkripsi yang header-nya meminta pengaturan scrypt ekstrem ditolak, alih-alih membuat pemulihan memakan banyak memori dan waktu.
+
+**Diubah**
+
+- Jika kunci file tidak bisa dipasang kembali setelah suatu perubahan, situs web menampilkan **Tidak terkunci: gagal dikunci lagi** dengan tombol **Kunci lagi**, bukannya tampak terkunci, dan panel mencoba lagi setiap jam.
+
+**Diperbaiki**
+
+- Pemasangan Laravel atau Drupal gagal ("//vendor/composer does not exist") karena Composer dijalankan di `/`.
+
+**Sebelum memperbarui**
+
+- v0.25.0 mengubah format basis data panel (lihat peringatan di atas), dan rilis hingga v0.24.1 tidak menandatangani nomor versinya, sehingga `nefo update` menolaknya. Untuk kembali, Anda harus memasang versi lama secara manual, dengan salinan `/var/lib/nefo` yang Anda buat sebelum memperbarui.
+- Saat pertama kali dimulai, v0.25.0 menulis ulang konfigurasi Nginx dan OpenLiteSpeed situs web dan memperbaiki izin basis data. Situs web tetap berjalan.
+- Situs web yang dipulihkan sebelum pembaruan ini dari cadangan yang ditemukan di penyimpanan disiapkan dengan semua yang diminta cadangan itu, termasuk direktif Nginx miliknya dan alamat proxy, dan panel kini menganggap cadangan tersebut miliknya sendiri. Jika Anda pernah memulihkan cadangan yang bukan buatan Anda sendiri, periksa situs web tersebut.
+- Impor dump yang berisi perintah klien `mysql` (baris yang diawali `\`, seperti `\!` atau `\.`) atau `LOAD DATA LOCAL INFILE` kini berhenti dengan galat. Dump buatan `mysqldump`, phpMyAdmin, dan panel lain tidak memilikinya. Prosedur yang membaca basis data lain berhenti bekerja, karena kini berjalan sebagai akun impor basis datanya sendiri.
+- Skrip yang membaca log atau file dengan kunci API hanya-baca kini memerlukan kunci akses penuh, dan membuat kunci lewat API memerlukan `password` (dan `code` dengan 2FA).
 
 ## v0.24.1 {#v0-24-1}
 

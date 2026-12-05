@@ -93,7 +93,7 @@ Nefo 可以从任何位置读取压缩包，系统文件夹（`/etc`、`/proc`�
 ## 网站压缩包 {#website-archives}
 
 - 压缩包顶层的单个文件夹（如 aaPanel 的备份）不会保留：它里面的内容会成为网站。含有 `public_html` 的主文件夹也可以。
-- 网站可以是新网站（会询问它的域名、`www.` 和 PHP 版本），也可以是已有的空网站：`public` 文件夹中只有欢迎页面、而且文件没有被 [锁定](./website-protection#lock-a-website-s-files) 的 PHP 网站或静态网站。
+- 网站可以是新网站（会询问它的域名、`www.` 和 PHP 版本），也可以是已有的空网站：`public` 文件夹是真实的文件夹（不是符号链接）且其中只有欢迎页面、而且文件没有被 [锁定](./website-protection#lock-a-website-s-files) 的 PHP 网站或静态网站。
 - 每个 SQL 转储都会成为一个新数据库，带一个同名用户和一个新密码。WordPress 的 `wp-config.php` 会指向它所写的那个转储（或唯一的转储）。其他应用请把配置改为新的数据库、用户和密码（**数据库** 页面上的 **显示登录信息**）。
 
 ## 来自 MySQL 8 的转储 {#dumps-from-mysql-8}

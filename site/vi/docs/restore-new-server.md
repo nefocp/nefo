@@ -19,14 +19,27 @@ Trang này hướng dẫn: tìm các bản sao lưu, những gì một lần kh�
 
 1. Cài Nefo lên máy chủ mới, rồi cài web server, PHP và MariaDB (xem [Những việc đầu tiên](./first-steps)).
 2. Vào **Sao lưu** → **Kho lưu trữ từ xa** và cấu hình đúng kho cũ: cùng bucket và thư mục, cùng máy chủ SFTP và thư mục, hoặc cùng thư mục Google Drive. Với Google Drive, hãy dùng cùng project Google Cloud (xem [Google Drive](./backups#google-drive)). Đánh dấu **Mã hóa bản sao lưu trước khi tải lên** với passphrase cũ là không bắt buộc: bạn cũng có thể nhập passphrase ở bước 4.
-3. Chọn **Tìm bản sao lưu** trên dòng của kho. Panel liệt kê các file sao lưu trên kho chưa có trong danh sách sao lưu của nó, và đọc phần đầu của từng file (`manifest.json` của nó): file sao lưu cái gì, được tạo lúc nào, kích thước, phiên bản PHP và các database. Panel không tải phần còn lại về.
+3. Chọn **Tìm bản sao lưu** trên dòng của kho. Panel liệt kê các file sao lưu trên kho chưa có trong danh sách sao lưu của nó, và đọc phần đầu của từng file (`manifest.json` của nó): file sao lưu cái gì, được tạo lúc nào, kích thước, phiên bản PHP và các database, và với website thì cả địa chỉ reverse proxy, lệnh khởi động ứng dụng và các chỉ thị web server riêng. Panel không tải phần còn lại về.
 4. Nếu một số bản sao lưu đã mã hóa không mở được bằng passphrase của kho, hãy nhập passphrase đã dùng lúc tải chúng lên rồi chọn **Đọc lại**.
-5. Chọn **Thêm vào danh sách** cho một bản sao lưu, hoặc **Thêm tất cả vào danh sách (…)**, kèm số bản sao lưu mà panel đọc được. Trên máy chủ không có gì thay đổi: các bản sao lưu giờ đã nằm trong danh sách **Sao lưu**, và chỉ được giữ trên kho.
+5. Chọn **Thêm vào danh sách** cho một bản sao lưu, hoặc **Thêm tất cả vào danh sách (…)**, kèm số bản sao lưu mà panel đọc được. Trên máy chủ không có gì thay đổi: các bản sao lưu giờ đã nằm trong danh sách **Sao lưu**, và chỉ được giữ trên kho. Trên kho có mã hóa, bản sao lưu không được mã hóa sẽ được đánh dấu **Không mã hóa**, và việc thêm nó cần bạn xác nhận (xem [Bản sao lưu tìm thấy trên kho](#found-backups)).
 6. Khôi phục từng bản bằng **Khôi phục**, như ở [Khôi phục bản sao lưu](./backups#restore-a-backup). **Khôi phục** trong danh sách tìm được làm bước 5 và 6 cùng một lúc.
 
 Bản sao lưu mà panel không đọc được vẫn nằm trong danh sách kèm lý do, ví dụ sai passphrase, file bị hỏng, hoặc manifest ghi một website khác với thư mục chứa file. **Tìm lại** đọc lại kho.
 
-Các bản sao lưu tìm thấy trên kho không có checksum ghi trong danh sách. Lần khôi phục đầu tiên đọc toàn bộ file một lượt trước khi thay đổi bất cứ thứ gì, nên file bị hỏng sẽ bị từ chối, và lúc đó checksum được ghi lại.
+Các bản sao lưu tìm thấy trên kho không có checksum ghi trong danh sách, và không bao giờ có: mỗi lần khôi phục đều đọc toàn bộ file một lượt trước khi thay đổi bất cứ thứ gì, nên file bị hỏng sẽ bị từ chối. Panel không biết ai đã tạo chúng, nên khôi phục chúng với ít quyền hơn các bản sao lưu của chính panel: xem [Bản sao lưu tìm thấy trên kho](#found-backups).
+
+## Bản sao lưu tìm thấy trên kho {#found-backups}
+
+Ai ghi được vào kho cũng có thể đặt một file vào đó, hoặc thay một file: những người dùng khác của tài khoản kho, nhà cung cấp, hoặc ai đó lấy được khóa của nó. Vì vậy panel khôi phục bản sao lưu mà nó tìm thấy trên kho (và bạn đã thêm vào danh sách) với ít quyền hơn các bản sao lưu do chính nó tạo, vốn có checksum được ghi từ lúc tạo:
+
+- **Database.** Chỉ các database mà manifest của bản sao lưu liệt kê được khôi phục. Bản sao lưu website chỉ khôi phục database của chính website và các database chưa có trên máy chủ này: bản dump của một database thuộc website khác, hoặc không thuộc website nào, sẽ dừng việc khôi phục trước khi có gì thay đổi, kèm tên database và chủ của nó trong log. Nếu bản trong sao lưu cần thay database đó, hãy xóa database đó ở trang **Cơ sở dữ liệu** trước. Bản sao lưu database chỉ khôi phục chính database của nó.
+- **Chỉ thị web server riêng của website** (các chỉ thị Nginx, Apache hoặc OpenLiteSpeed tùy chỉnh, trong phần thiết lập web server của website) được đưa nguyên văn vào cấu hình web server: chúng có thể chạy một chương trình bằng quyền root (một `CustomLog` của Apache ghi ra một chương trình) hoặc đọc file của website khác (một `alias` của Nginx). Hộp thoại khôi phục hiện chúng, và chúng chỉ được dùng nếu bạn đánh dấu **Dùng các chỉ thị này**. Nếu không, website được tạo mà không có chúng, và log hiện chúng để bạn thêm những chỉ thị cần thiết.
+- **Website reverse proxy** chuyển tiếp tới địa chỉ link-local hoặc địa chỉ metadata của nhà cung cấp cloud sẽ không được tạo: hãy tự tạo website đó, rồi khôi phục. Website chuyển tiếp tới chính máy chủ này (`localhost` hoặc một địa chỉ của nó), chẳng hạn proxy đứng trước một ứng dụng chạy ở đây, chỉ được tạo nếu bạn đánh dấu **Tạo lại proxy này tới một địa chỉ trên máy chủ này** trong hộp thoại khôi phục, tức là chấp thuận đúng địa chỉ đó. Nếu không đánh dấu, việc khôi phục dừng lại trước khi thay đổi bất cứ thứ gì và cho biết lý do.
+- **Thư mục.** File thuộc root được chuyển cho chủ của thư mục, bit setuid và setgid bị bỏ, và các liên kết tượng trưng trỏ ra ngoài thư mục bị bỏ qua; log liệt kê chúng.
+- **Ứng dụng.** Chỉ dữ liệu của ứng dụng được lấy lại, như với mọi bản sao lưu ứng dụng: xem [Sao lưu ứng dụng](./backups#app-backups).
+- **Mã hóa.** File có tên kết thúc bằng `.enc` phải được mã hóa: một file nén thường mang tên đó sẽ bị từ chối, vì panel không bao giờ tải lên file như vậy. Trên kho có mã hóa, bản sao lưu không được mã hóa được đánh dấu **Không mã hóa** trong **Tìm bản sao lưu**: nó được tải lên trước khi bật mã hóa, hoặc do người khác tải lên. Việc thêm nó cần bạn xác nhận.
+
+Với bản sao lưu tìm thấy trên kho, hộp thoại khôi phục hiện những gì manifest của nó thiết lập trước khi bạn xác nhận: các database và, với website chưa có trên máy này, alias, địa chỉ reverse proxy, lệnh khởi động, runtime, cổng và quy tắc rewrite. Nếu bản sao được mã hóa bằng passphrase khác với passphrase của kho, hãy nhập passphrase đó rồi chọn **Đọc bản sao lưu** trước.
 
 ## Khôi phục một website chưa có trên máy này {#restoring-a-website-that-doesn-t-exist-here}
 
@@ -34,7 +47,7 @@ Khi website của một bản sao lưu chưa có trên máy chủ này, hộp th
 
 - với cùng tên miền và alias. Nếu một alias đã thuộc về website khác, website được tạo mà không có alias;
 - với cùng phiên bản PHP, hoặc phiên bản mới nhất đã cài trên máy này, kèm một cảnh báo trong log;
-- được đánh dấu là WordPress (hoặc ứng dụng khác) cùng quy tắc rewrite và các chỉ thị web server riêng, khi bản sao lưu có chúng;
+- được đánh dấu là WordPress (hoặc ứng dụng khác) cùng quy tắc rewrite và các chỉ thị web server riêng, khi bản sao lưu có chúng. Với bản sao lưu tìm thấy trên kho, các chỉ thị chỉ được dùng nếu bạn chấp thuận trong hộp thoại khôi phục (xem [Bản sao lưu tìm thấy trên kho](#found-backups));
 - với các file của nó, thuộc về user của website mới;
 - với các database và user của chúng. Bản sao lưu tạo từ v0.24.0 trở đi giữ mật khẩu của từng user database, nên cấu hình riêng của website (`wp-config.php` và các tệp tương tự) vẫn chạy được. Với bản sao lưu cũ hơn, user nhận mật khẩu mới: WordPress tự nhận mật khẩu đó trong `wp-config.php`; với phần mềm khác, hãy chép mật khẩu từ **Cơ sở dữ liệu**.
 

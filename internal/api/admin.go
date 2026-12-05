@@ -230,8 +230,13 @@ func (s *Server) handleCheckUpdate(w http.ResponseWriter, r *http.Request, a *au
 		s.opError(w, r, usererr.New("update_check_failed", err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"current": version.Version, "latest": latest,
-		"available": latest != version.Version && "v"+version.Version != latest})
+	// Only a newer release: the update refuses an older one (a downgrade
+	// takes "nefo update --downgrade").
+	available := latest != version.Version && "v"+version.Version != latest
+	if newer, known := update.Newer(latest, version.Version); known {
+		available = newer
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"current": version.Version, "latest": latest, "available": available})
 }
 
 func (s *Server) handleApplyUpdate(w http.ResponseWriter, r *http.Request, a *authed) {

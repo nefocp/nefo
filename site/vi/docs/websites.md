@@ -248,7 +248,20 @@ Trên OpenLiteSpeed, tab cho biết web server này có sẵn bộ nhớ đệm 
 
 **Mật khẩu.** Ở tab **Chặn truy cập**, trong phần **Bảo vệ bằng mật khẩu**, chọn **Bảo vệ bằng mật khẩu** rồi nhập **Tên đăng nhập** và **Mật khẩu** dài 8 đến 72 ký tự. Trình duyệt sẽ hỏi hai thông tin này trước khi hiện website. Về sau, để trống mật khẩu là giữ mật khẩu hiện tại. Việc xác thực của Let's Encrypt và webhook Git vẫn tới được website.
 
-Cũng trong tab này, bạn chặn được địa chỉ IP và, trên Nginx, giới hạn số request của mỗi khách: xem [Bảo mật](./security#rate-limit-and-blocked-addresses). Muốn chặn cả một quốc gia, xem [Chặn quốc gia](./website-protection#block-or-allow-countries).
+Cũng trong tab này, bạn chặn được địa chỉ IP và, trên Nginx, giới hạn số request của mỗi khách: xem [Bảo mật](./security#rate-limit-and-blocked-addresses). Muốn chặn cả một quốc gia, xem [Chặn quốc gia](./website-protection#block-or-allow-countries). Với website đứng sau proxy của Cloudflare, xem mục tiếp theo.
+
+## Khi đứng sau proxy của Cloudflare {#behind-cloudflare-s-proxy}
+
+Khi bản ghi DNS của website đi qua proxy của Cloudflare (đám mây màu cam), mọi request đều đến server từ một địa chỉ của Cloudflare. Khi đó log truy cập, PHP (`REMOTE_ADDR`), danh sách địa chỉ IP bị chặn, giới hạn tốc độ và thống kê truy cập đều thấy Cloudflare thay vì khách: chặn địa chỉ của một khách không có tác dụng gì, còn giới hạn tốc độ thì tính chung cho mọi khách.
+
+Để thấy địa chỉ thật của từng khách, mở **Website** → (website) → **Chặn truy cập** và bật **Khách vào qua proxy của Cloudflare**. Cài đặt này tắt sẵn với mọi website cho đến khi bạn bật, và có hiệu lực ngay.
+
+- Web server lấy địa chỉ của khách từ header `CF-Connecting-IP` mà Cloudflare thêm vào, nhưng chỉ với request đến từ địa chỉ của Cloudflare. Ai cũng gửi được header này, nên với mọi request khác, header bị bỏ qua và địa chỉ của chính người gửi được dùng. Bật cài đặt này cho website không đứng sau proxy cũng không gây hại gì.
+- Website ứng dụng, hoặc đích (upstream) của website reverse proxy có gửi **Header X-Forwarded-\***, nhận địa chỉ của khách trong header `X-Real-IP`.
+- Nefo dùng chung danh sách địa chỉ của Cloudflare với tính năng chặn quốc gia: danh sách có sẵn trong panel, được cập nhật từ Cloudflare mỗi tháng một lần khi có website dùng một trong hai cài đặt. Không có gì khác chạy thêm, và không tải gì khi không website nào dùng chúng.
+- Cài đặt này có trên Nginx và Apache. OpenLiteSpeed chỉ làm được việc này cho cả server, và còn lấy địa chỉ từ header `X-Real-IP` hoặc `X-Forwarded-For`, là những header khách có thể tự đặt khi đi qua Cloudflare, nên công tắc không có ở đó.
+- Trên Apache, [chặn quốc gia](./website-protection#behind-cloudflare) khi đang bật đã làm sẵn việc này.
+- Trên Nginx, nếu chỉ thị riêng của website (xem [Quy tắc rewrite và chỉ thị riêng](#rewrite-rules-and-your-own-directives)) có đặt `real_ip_header`, Nefo sẽ từ chối bật cài đặt này. Hãy xóa những dòng đó trước.
 
 ## Trang 404 riêng và chống hotlink {#custom-404-page-and-hotlink-protection}
 
@@ -395,7 +408,7 @@ Website WordPress được chép như một [bản staging](./wordpress#make-a-s
 
 ### Không sao chép {#not-copied}
 
-Tên miền phụ, chứng chỉ, bảo vệ bằng mật khẩu, chuyển hướng và cài đặt tường lửa, chặn quốc gia, khóa file, cron job, cài đặt triển khai Git, truy cập SFTP, theo dõi website và lịch sao lưu.
+Tên miền phụ, chứng chỉ, bảo vệ bằng mật khẩu, chuyển hướng và cài đặt tường lửa, chặn quốc gia, khóa file, cài đặt proxy Cloudflare, cron job, cài đặt triển khai Git, truy cập SFTP, theo dõi website và lịch sao lưu.
 
 Nếu một bước bị lỗi, Nefo xóa mọi thứ đã tạo cho bản sao: website, user Linux của nó, các cơ sở dữ liệu mới, các chương trình nền đã chép và, với ứng dụng Docker, các container mới cùng dữ liệu của chúng. Bản gốc vẫn chạy bình thường.
 

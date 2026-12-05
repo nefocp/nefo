@@ -101,7 +101,12 @@ func TestVhostDisablesForeignSymlinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustContain(t, string(out), "disable_symlinks if_not_owner from=$document_root;")
+	// From the site's folder, not the document root: public/ itself is
+	// checked, so the site cannot swap it for a link to another site.
+	mustContain(t, string(out), "disable_symlinks if_not_owner from=/var/www/example.com;")
+	if strings.Contains(string(out), "$document_root") {
+		t.Error("disable_symlinks starts after the document root")
+	}
 }
 
 func TestSetPasswordPolicy(t *testing.T) {

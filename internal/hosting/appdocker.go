@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -517,13 +520,48 @@ func (m *Manager) prepareInstance(ctx context.Context, app *appstore.App, env *a
 }
 
 // ensureLayout creates what is missing of an instance's folders, secret
-// files and files written once.
+// files and files written once, and gives the folders their owner and
+// mode again.
+//
+// Everything happens inside os.Root handles (the apps folder, the
+// instance's folder, the website's folder for a site volume), and nothing
+// at a path the panel manages is followed: the instance folder, data/,
+// secrets/ and each volume folder must be real folders and each secret a
+// real file, or ensureLayout refuses. A restored archive (older panels
+// restored links) or a container writing in its own volume can put a
+// symbolic link there; following it would make the panel chmod, chown or
+// write a folder of the host, and Docker mount it into a container. A file
+// written once is left alone when anything is at its path already.
 func ensureLayout(app *appstore.App, env *appstore.Env) error {
+	dir, err := instanceDir(env.Name)
+	if err != nil {
+		return err
+	}
+	if filepath.ToSlash(dir) != env.ProjectDir {
+		return fmt.Errorf("invalid app folder %s", env.ProjectDir)
+	}
 	if err := mkdir(AppsDir, 0o700); err != nil {
 		return err
 	}
-	for _, d := range []string{env.ProjectDir, env.DataDir(), env.SecretsDir()} {
-		if err := mkdir(d, 0o700); err != nil {
+	apps, err := os.OpenRoot(AppsDir)
+	if err != nil {
+		return err
+	}
+	defer apps.Close()
+	// The instance's folder, data/ and secrets/ are the panel's (root's):
+	// an archive restored by an older panel may have given them another
+	// owner, who could then put links in them.
+	uid, gid := os.Geteuid(), os.Getegid()
+	if err := ensureRealDir(apps, env.Name, 0o700, uid, gid); err != nil {
+		return err
+	}
+	root, err := apps.OpenRoot(env.Name)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for _, d := range []string{"data", "secrets"} {
+		if err := ensureRealDir(root, d, 0o700, uid, gid); err != nil {
 			return err
 		}
 	}
@@ -534,7 +572,7 @@ func ensureLayout(app *appstore.App, env *appstore.Env) error {
 		}
 		// 0444: some images read *_FILE after dropping to their own user
 		// (mongo). The folder (0700 root) keeps it from the server's users.
-		if err := writeFile(filepath.Join(env.SecretsDir(), name), []byte(v), 0o444); err != nil {
+		if err := writeInRoot(root, "secrets/"+name, []byte(v), 0o444, -1, -1, true); err != nil {
 			return err
 		}
 	}
@@ -549,25 +587,110 @@ func ensureLayout(app *appstore.App, env *appstore.Env) error {
 			}
 			continue
 		}
-		if err := mkdir(d.Path, os.FileMode(d.Mode)); err != nil {
-			return err
+		rel, ok := strings.CutPrefix(d.Path, env.ProjectDir+"/")
+		if !ok || !strings.HasPrefix(rel, "data/") || !fs.ValidPath(rel) {
+			return fmt.Errorf("invalid volume folder %s", d.Path)
 		}
-		if err := os.Chown(d.Path, d.UID, d.GID); err != nil {
+		parts := strings.Split(rel, "/")
+		for i := 2; i < len(parts); i++ { // folders between data/ and the volume's
+			if err := ensureRealDir(root, strings.Join(parts[:i], "/"), 0o700, -1, -1); err != nil {
+				return err
+			}
+		}
+		if err := ensureRealDir(root, rel, os.FileMode(d.Mode), d.UID, d.GID); err != nil {
 			return err
 		}
 	}
+	var site *os.Root
+	defer func() {
+		if site != nil {
+			site.Close()
+		}
+	}()
 	for _, f := range files {
-		if fileExists(f.Path) {
-			continue // written once: the app may have changed it since
+		in, rel := root, ""
+		if r, ok := strings.CutPrefix(f.Path, env.ProjectDir+"/"); ok {
+			rel = r
+		} else if r, ok := strings.CutPrefix(f.Path, strings.TrimRight(env.SiteDir, "/")+"/"); ok && strings.HasPrefix(env.SiteDir, "/") {
+			if site == nil {
+				if site, err = os.OpenRoot(filepath.FromSlash(env.SiteDir)); err != nil {
+					return err
+				}
+			}
+			in, rel = site, r
 		}
-		if err := writeFile(f.Path, f.Data, os.FileMode(f.Mode)); err != nil {
-			return err
+		if rel == "" || !fs.ValidPath(rel) {
+			return fmt.Errorf("invalid app file %s", f.Path)
 		}
-		if err := os.Chown(f.Path, f.UID, f.GID); err != nil {
+		if _, err := in.Lstat(rel); err == nil {
+			continue // written once: the app may have changed it since (or put a link there: not followed)
+		}
+		if parent := path.Dir(rel); parent != "." {
+			if err := in.MkdirAll(parent, 0o700); err != nil {
+				return err
+			}
+		}
+		if err := writeInRoot(in, rel, f.Data, os.FileMode(f.Mode), f.UID, f.GID, false); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// ensureRealDir makes name in root a folder with mode and owner (uid -1: the
+// owner is left as it is): created when missing, refused when something
+// else than a real folder is there (a symbolic link is not followed).
+func ensureRealDir(root *os.Root, name string, mode os.FileMode, uid, gid int) error {
+	fi, err := root.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err = root.Mkdir(name, mode); err == nil || errors.Is(err, fs.ErrExist) {
+			fi, err = root.Lstat(name)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if !fi.IsDir() {
+		return fmt.Errorf("%s in the app's folder is not a real folder (%s): refusing to use it", name, fi.Mode().Type())
+	}
+	if uid >= 0 && runtime.GOOS != "windows" {
+		if err := root.Lchown(name, uid, gid); err != nil {
+			return err
+		}
+	}
+	return root.Chmod(name, mode) // after chown, which may clear bits
+}
+
+// writeInRoot writes a file in root through a temporary file and a rename,
+// so a link or anything else at name is replaced, never followed. With
+// mustBeFile, something else than a regular file at name is refused
+// rather than replaced. uid -1 leaves the owner (root).
+func writeInRoot(root *os.Root, name string, data []byte, mode os.FileMode, uid, gid int, mustBeFile bool) error {
+	if fi, err := root.Lstat(name); err == nil && mustBeFile && !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s in the app's folder is not a regular file (%s): refusing to write it", name, fi.Mode().Type())
+	}
+	tmp := path.Join(path.Dir(name), ".tmp-"+strconv.FormatInt(time.Now().UnixNano(), 36))
+	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && uid >= 0 && runtime.GOOS != "windows" {
+		err = root.Lchown(tmp, uid, gid)
+	}
+	if err == nil {
+		err = root.Chmod(tmp, mode)
+	}
+	if err == nil {
+		err = root.Rename(tmp, name)
+	}
+	if err != nil {
+		root.Remove(tmp)
+	}
+	return err
 }
 
 // siteVolumeDir creates a site volume's folder in the website's folder,
@@ -597,28 +720,34 @@ func siteVolumeDir(siteDir string, d appstore.Dir) error {
 }
 
 // writeCompose renders compose.json and has Compose check it with the
-// panel's container rules before anything starts.
+// panel's container rules before anything starts. It never leaves an
+// unchecked file: when the new one fails the check, it is removed (not
+// replaced by the previous one, which may have come from somewhere else,
+// such as an older panel's restore); when rendering fails, the file that is
+// there stays only if it passes the check.
 func (m *Manager) writeCompose(ctx context.Context, app *appstore.App, env *appstore.Env) error {
+	file := composeFile(env.ProjectDir)
 	data, err := appstore.Render(app, env)
 	if err != nil {
+		if fileExists(file) && m.checkInstance(ctx, env.Name) != nil {
+			removeIfExists(file)
+		}
 		return err
 	}
-	file := composeFile(env.ProjectDir)
-	old, oldErr := os.ReadFile(file)
 	if err := writeFile(file, data, 0o600); err != nil {
 		return err
 	}
 	if err := m.checkInstance(ctx, env.Name); err != nil {
-		if oldErr == nil {
-			writeFile(file, old, 0o600)
-		}
+		removeIfExists(file)
 		return err
 	}
 	return nil
 }
 
 // checkInstance runs the Compose validator on an instance's final
-// configuration, with the same checks as the administrator's own projects.
+// configuration, with the same checks as the administrator's own projects,
+// and checks that what it mounts from the instance's folder is not reached
+// through a symbolic link.
 func (m *Manager) checkInstance(ctx context.Context, name string) error {
 	out, err := m.run.Output(ctx, "docker", composeArgs(name, "config", "--format", "json")...)
 	if err != nil {
@@ -628,13 +757,77 @@ func (m *Manager) checkInstance(ctx context.Context, name string) error {
 	if i := strings.Index(out, "{"); i > 0 {
 		out = out[i:]
 	}
-	return docker.CheckConfig([]byte(out))
+	if err := docker.CheckConfig([]byte(out)); err != nil {
+		return err
+	}
+	return checkMountLinks(name, []byte(out))
+}
+
+// checkMountLinks refuses an instance whose volumes or secret files, in its
+// folder, go through a symbolic link: Docker (root) would follow it on the
+// host and mount what it points to. The panel makes real folders and files
+// there; a link can only come from an archive restored by an older panel.
+func checkMountLinks(name string, config []byte) error {
+	var c struct {
+		Services map[string]struct {
+			Volumes []struct {
+				Type   string `json:"type"`
+				Source string `json:"source"`
+			} `json:"volumes"`
+		} `json:"services"`
+		Secrets map[string]struct {
+			File string `json:"file"`
+		} `json:"secrets"`
+	}
+	if err := json.Unmarshal(config, &c); err != nil {
+		return fmt.Errorf("docker compose config: %w", err)
+	}
+	dir, err := instanceDir(name)
+	if err != nil {
+		return err
+	}
+	var sources []string
+	for _, s := range c.Services {
+		for _, v := range s.Volumes {
+			if v.Type == "bind" {
+				sources = append(sources, v.Source)
+			}
+		}
+	}
+	for _, s := range c.Secrets {
+		sources = append(sources, s.File)
+	}
+	for _, src := range sources {
+		rel, err := filepath.Rel(dir, filepath.FromSlash(src))
+		if err != nil || src == "" || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue // outside the instance's folder: the Compose checks decide
+		}
+		p := dir
+		for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+			p = filepath.Join(p, part)
+			fi, err := os.Lstat(p)
+			if errors.Is(err, fs.ErrNotExist) {
+				break // Docker creates a missing folder
+			}
+			if err != nil {
+				return err
+			}
+			if fi.Mode()&fs.ModeSymlink != 0 {
+				return fmt.Errorf("%s is a symbolic link: Docker would mount what it points to, so the app is not started. "+
+					"Restore the app from a backup made by this panel, or reinstall it", p)
+			}
+		}
+	}
+	return nil
 }
 
 // startInstance pulls the images, runs the set-up steps and starts the
 // containers. first runs the before-start and after-start steps.
 func (m *Manager) startInstance(ctx context.Context, app *appstore.App, inst *store.App, env *appstore.Env, first bool, lg Logger) error {
 	r := app.Docker
+	if err := m.checkInstance(ctx, inst.Name); err != nil {
+		return err
+	}
 	lg.Logf("Downloading the images (this can take a few minutes)")
 	if err := m.run.Stream(ctx, lg, "docker", composeArgs(inst.Name, "pull", "--quiet")...); err != nil {
 		return err
@@ -668,8 +861,13 @@ func (m *Manager) startInstance(ctx context.Context, app *appstore.App, inst *st
 }
 
 // upInstance starts (or recreates) the containers and waits until the app
-// answers.
+// answers. compose.json is checked first, as before every start: whatever
+// put it there, containers only start from a file that passes the panel's
+// container rules.
 func (m *Manager) upInstance(ctx context.Context, app *appstore.App, inst *store.App, lg Logger) error {
+	if err := m.checkInstance(ctx, inst.Name); err != nil {
+		return err
+	}
 	lg.Logf("Starting %s", app.Name)
 	if err := m.run.Stream(ctx, lg, "docker", composeArgs(inst.Name, "up", "-d", "--remove-orphans", "--wait", "--wait-timeout", "600")...); err != nil {
 		return m.withLogs(ctx, inst.Name, err)

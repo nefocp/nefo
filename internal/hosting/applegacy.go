@@ -87,9 +87,13 @@ func (m *Manager) convertLegacy(ctx context.Context, app *appstore.App, site *st
 	if !ok || app.Docker.Legacy == nil || app.Kind != appstore.KindDocker {
 		return fmt.Errorf("%s cannot be converted", app.ID)
 	}
+	// The website's user owns <site>/data and could have put a link there:
+	// moving and chowning it would then take another folder of the server.
 	oldData := filepath.Join(m.paths.siteRoot(site.Domain), "data")
-	if _, err := os.Stat(oldData); err != nil {
+	if fi, err := os.Lstat(oldData); err != nil {
 		return fmt.Errorf("the app's data folder %s is missing: %w", oldData, err)
+	} else if !fi.IsDir() {
+		return fmt.Errorf("the app's data folder %s is not a real folder (%s): it is not converted", oldData, fi.Mode().Type())
 	}
 	inst := &store.App{Name: site.SysUser, AppID: app.ID, Kind: app.Kind, SiteID: site.ID, Version: app.Version,
 		Images: imageList(app), Port: site.ProxyPort, ExtraPorts: map[int]int{}, Inputs: map[string]string{}}
@@ -131,6 +135,9 @@ func (m *Manager) convertLegacy(ctx context.Context, app *appstore.App, site *st
 		return undo(err)
 	}
 	for _, d := range []string{env.ProjectDir, env.DataDir(), env.SecretsDir()} {
+		if fi, err := os.Lstat(d); err == nil && !fi.IsDir() {
+			return undo(fmt.Errorf("%s is not a real folder", d))
+		}
 		if err := mkdir(d, 0o700); err != nil {
 			return undo(err)
 		}
@@ -144,6 +151,11 @@ func (m *Manager) convertLegacy(ctx context.Context, app *appstore.App, site *st
 		return undo(err)
 	}
 	moved = true
+	// What arrived must still be the real folder that was checked (the
+	// user could swap it for a link meanwhile; a rename moves the link).
+	if fi, err := os.Lstat(newData); err != nil || !fi.IsDir() {
+		return undo(fmt.Errorf("the app's data folder changed while it was moved: it is not converted"))
+	}
 	// The new recipe may run the app as another user (the website's).
 	dirs, _, err := appstore.Layout(app, env)
 	if err != nil {
@@ -151,7 +163,8 @@ func (m *Manager) convertLegacy(ctx context.Context, app *appstore.App, site *st
 	}
 	for _, d := range dirs {
 		if d.Path == newData {
-			if _, err := m.run.Output(ctx, "chown", "-R", fmt.Sprintf("%d:%d", d.UID, d.GID), newData); err != nil {
+			// -P: links inside are changed themselves, never followed.
+			if _, err := m.run.Output(ctx, "chown", "-R", "-P", fmt.Sprintf("%d:%d", d.UID, d.GID), newData); err != nil {
 				return undo(err)
 			}
 		}

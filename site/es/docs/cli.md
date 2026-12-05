@@ -14,7 +14,7 @@ Esta página enumera los comandos y luego muestra cómo administrar el servicio 
 | Comando | Qué hace |
 |---|---|
 | `nefo info` | Muestra la URL del panel |
-| `nefo reset-password` | Define una contraseña aleatoria nueva y cierra todas las sesiones |
+| `nefo reset-password` | Define una contraseña aleatoria nueva, cierra todas las sesiones y revoca las claves de API |
 | `nefo update` | Instala la última versión y reinicia el panel |
 | `nefo setup` | Instala un servidor web, versiones de PHP, un servidor de bases de datos y extras |
 | `nefo unlock-files` | Devuelve sus archivos a los sitios web bloqueados (antes de quitar el panel) |
@@ -57,7 +57,7 @@ nefo info --host 203.0.113.10
 
 ## nefo reset-password {#nefo-reset-password}
 
-Define una contraseña aleatoria nueva para la cuenta, cierra su sesión en todos los dispositivos y muestra la contraseña. Úsalo cuando hayas olvidado la contraseña.
+Define una contraseña aleatoria nueva para la cuenta, cierra su sesión en todos los dispositivos, revoca sus claves de API y muestra la contraseña. Úsalo cuando hayas olvidado la contraseña.
 
 ```sh
 nefo reset-password
@@ -65,7 +65,10 @@ nefo reset-password
 
 ```
 New password for admin: ••••••••••••••••••••
+2 API keys were revoked: make new ones in Settings → API keys.
 ```
+
+Quien conocía la contraseña anterior pudo crear claves de API, así que se revocan. Si estás seguro de que nadie más tenía la contraseña, agrega `--keep-api-keys` para conservarlas.
 
 Si además perdiste el teléfono con tu aplicación de autenticación, agrega `--disable-2fa`. Desactiva la autenticación de dos factores de la cuenta:
 
@@ -81,10 +84,11 @@ Two-factor authentication is off. Turn it on again after signing in.
 | Opción | Qué hace |
 |---|---|
 | `--disable-2fa` | Desactiva además la autenticación de dos factores |
+| `--keep-api-keys` | Conserva las claves de API de la cuenta |
 | `--user` | El nombre de la cuenta (predeterminado: `admin`, la única cuenta del panel) |
 | `--config` | El archivo de configuración que se lee |
 
-El panel sigue funcionando: no hace falta reiniciarlo. El restablecimiento se anota en el registro de actividad.
+El panel sigue funcionando: no hace falta reiniciarlo. El restablecimiento se anota en el registro de actividad. Las terminales web abiertas se cierran en menos de 30 segundos.
 
 ## nefo update {#nefo-update}
 
@@ -105,9 +109,12 @@ Installed: v0.1.0
 Latest:    v0.2.0
 ```
 
+Si la última versión es más antigua que la instalada, el comando lo indica y no instala nada. Agrega `--downgrade` para instalarla de todos modos.
+
 | Opción | Qué hace |
 |---|---|
 | `--check` | Solo muestra la versión instalada y la última |
+| `--downgrade` | Instala la última versión aunque no sea más reciente que la instalada |
 | `--config` | El archivo de configuración que se lee |
 
 Consulta [Actualizar](./update) para saber qué comprueba la actualización y qué hacer si falla.

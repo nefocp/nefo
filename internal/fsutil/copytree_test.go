@@ -19,6 +19,22 @@ func put(t *testing.T, path, content string) {
 	}
 }
 
+// copyPaths runs CopyTree between two folders.
+func copyPaths(t *testing.T, src, dst string, o CopyOptions) (*CopyStats, error) {
+	t.Helper()
+	s, err := os.OpenRoot(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	d, err := os.OpenRoot(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	return CopyTree(context.Background(), s, d, o)
+}
+
 func TestCopyTreeMirror(t *testing.T) {
 	src, dst := t.TempDir(), t.TempDir()
 	put(t, filepath.Join(src, "a.txt"), "new a")
@@ -48,7 +64,7 @@ func TestCopyTreeMirror(t *testing.T) {
 	}
 	linked := os.Symlink("/elsewhere", filepath.Join(dst, "link")) == nil
 
-	st, err := CopyTree(context.Background(), src, dst, CopyOptions{UID: -1, SrcUID: -1, Mirror: true, Skip: []string{"keep.php"},
+	st, err := copyPaths(t, src, dst, CopyOptions{UID: -1, SrcUID: -1, Mirror: true, Skip: []string{"keep.php"},
 		Transform: map[string]func([]byte) ([]byte, error){"conf.ini": func(b []byte) ([]byte, error) { return []byte("path=/dst/"), nil }}})
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +103,7 @@ func TestCopyTreeMirror(t *testing.T) {
 		}
 	}
 	// Only conf.ini, which is rewritten, is written again.
-	st, err = CopyTree(context.Background(), src, dst, CopyOptions{UID: -1, SrcUID: -1, Mirror: true, Skip: []string{"keep.php"}})
+	st, err = copyPaths(t, src, dst, CopyOptions{UID: -1, SrcUID: -1, Mirror: true, Skip: []string{"keep.php"}})
 	if err != nil || st.Files != 1 || st.Unchanged != 4 || st.Removed != 0 {
 		t.Fatalf("second run: %+v, %v", st, err)
 	}
@@ -110,7 +126,7 @@ func TestCopyTreeLinks(t *testing.T) {
 		}
 	}
 	// Without Links, the links are left out as before.
-	st, err := CopyTree(context.Background(), src, dst, CopyOptions{UID: -1, SrcUID: -1})
+	st, err := copyPaths(t, src, dst, CopyOptions{UID: -1, SrcUID: -1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +134,7 @@ func TestCopyTreeLinks(t *testing.T) {
 		t.Fatalf("links copied without Links: %v %q", err, st.Skipped)
 	}
 	dst = t.TempDir()
-	st, err = CopyTree(context.Background(), src, dst, CopyOptions{UID: -1, SrcUID: -1, Links: func(target string) string {
+	st, err = copyPaths(t, src, dst, CopyOptions{UID: -1, SrcUID: -1, Links: func(target string) string {
 		switch target {
 		case "/drop/me":
 			return ""

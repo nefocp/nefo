@@ -66,7 +66,8 @@ func TestApplyRequiresSignature(t *testing.T) {
 
 	binary := []byte("new panel binary")
 	sum := sha256.Sum256(binary)
-	sums := hex.EncodeToString(sum[:]) + "  nefo-linux-" + goarch() + "\n"
+	vsum := sha256.Sum256([]byte("9.9.9\n"))
+	sums := hex.EncodeToString(sum[:]) + "  nefo-linux-" + goarch() + "\n" + hex.EncodeToString(vsum[:]) + "  VERSION\n"
 	files := map[string][]byte{
 		"VERSION":                []byte("9.9.9\n"),
 		"checksums.txt":          []byte(sums),

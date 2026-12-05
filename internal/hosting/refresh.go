@@ -97,7 +97,9 @@ func (m *Manager) Refresh(ctx context.Context) (changed int, err error) {
 				os.Remove(path + ".bin")
 			}
 		}
-		if len(files) > 0 && ws.kind() == ServerApache {
+		// mod_remoteip: country blocking and the visitor's address from
+		// Cloudflare (see realip.go) use it.
+		if (len(files) > 0 || realIPInUse(prot)) && ws.kind() == ServerApache {
 			if err := m.apacheEnableRemoteIP(ctx); err != nil {
 				m.log.Warn("country blocking", "err", err)
 			}

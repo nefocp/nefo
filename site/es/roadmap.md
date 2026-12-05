@@ -26,7 +26,6 @@ Hasta la versión 1.0, solo la última versión recibe correcciones de seguridad
 Son ideas, no promesas. Algunas pueden cambiar, y algunas quizá nunca se publiquen.
 
 - **Copias de seguridad en Google Drive sin un cliente OAuth propio.** Hoy cada servidor necesita un cliente OAuth que creas una sola vez en un proyecto de Google Cloud (consulta [Google Drive](./docs/backups#google-drive)).
-- **La dirección real del visitante detrás del proxy de Cloudflare,** en los registros y en el PHP de un sitio web con Nginx, como un ajuste por sitio web. Hoy un sitio web con Nginx detrás del proxy ve ahí las direcciones de Cloudflare; el bloqueo por país ya consulta la dirección del visitante.
 - **Una interfaz del panel más tranquila.**
 
 El panel está en siete idiomas. Las traducciones a más idiomas son bienvenidas: consulta [CONTRIBUTING.md](https://github.com/nefocp/nefo/blob/main/CONTRIBUTING.md).

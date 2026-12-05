@@ -99,7 +99,7 @@ Ele avisa, mas deixa você instalar, quando o servidor tem menos memória do que
 
 Quando ela terminar, o Nefo mostra uma única vez o **Endereço de login**, o **Administrador** e a **Senha do administrador**. Salve-os agora.
 
-A pasta `public` do site precisa estar vazia; a página de boas-vindas do painel não atrapalha. Os arquivos do site não podem estar [bloqueados](./website-protection#lock-a-website-s-files). O Drupal e o Laravel são montados com o Composer, e o Moodle também precisa da pasta inteira do site: o site deles precisa ser novo e vazio, e a pasta do site vira o projeto, com `public` como a pasta web dele.
+A pasta `public` do site precisa estar vazia; a página de boas-vindas do painel não atrapalha. Os arquivos do site não podem estar [bloqueados](./website-protection#lock-a-website-s-files). A pasta `public` e as pastas que um app cria no site, como `data` no Nextcloud ou `moodledata` no Moodle, precisam ser pastas de verdade: o Nefo não instala nada através de um link simbólico. O Drupal e o Laravel são montados com o Composer, e o Moodle também precisa da pasta inteira do site: o site deles precisa ser novo e vazio, e a pasta do site vira o projeto, com `public` como a pasta web dele.
 
 Um app PHP recebe:
 
@@ -181,6 +181,8 @@ A receita de um app Docker no catálogo é dado, nunca um script. O Nefo a trans
 
 Veja [Docker](./docker) para essas regras. As senhas são geradas para cada instalação, e as senhas iniciais são removidas das configurações do contêiner depois da primeira inicialização. Um catálogo baixado só é usado se a assinatura dele for válida.
 
+O arquivo Compose é conferido de novo antes de cada inicialização: **Iniciar**, **Reiniciar**, uma atualização e a inicialização depois de uma restauração. Um arquivo que não passa nas verificações nunca é usado: o app não inicia e, se o painel acabou de gravá-lo, ele é removido. Uma restauração de backup de app tira do backup só os dados do app: o arquivo Compose e os arquivos de segredos são sempre gravados de novo a partir da receita (veja [Backups de apps](./backups#app-backups)). A pasta do app, as pastas `data` e `secrets` dele e cada pasta de volume precisam ser pastas reais, não links simbólicos, ou o painel se recusa a usá-las.
+
 ## Gerenciar os apps instalados {#manage-installed-apps}
 
 A aba **Instalados** lista todos os apps instalados. Filtre com **Todos**, **Com site** ou **Serviços**, ou pesquise. As colunas são **App**, **Versão**, **Status** e **Memória** (o que os contêineres usam agora).
@@ -213,7 +215,7 @@ Alguns apps recusam uma atualização com um clique quando a versão principal m
 
 Os apps PHP não são atualizados por aqui: "Atualize-o pela própria página de administração do app." Para o WordPress, use as [Ferramentas do WordPress](./wordpress).
 
-Um app instalado antes de o catálogo existir mostra **Instalação antiga**. **Converter e atualizar** move os dados dele para a pasta da loja de aplicativos, roda-o com o Docker Compose e o atualiza, depois de um backup.
+Um app instalado antes de o catálogo existir mostra **Instalação antiga**. **Converter e atualizar** move os dados dele para a pasta da loja de aplicativos, roda-o com o Docker Compose e o atualiza, depois de um backup. Se a pasta de dados antiga (`data` na pasta do site) for um link simbólico, ele não é convertido.
 
 ## Desinstalar um app {#uninstall-an-app}
 

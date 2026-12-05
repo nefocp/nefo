@@ -15,7 +15,7 @@ Khóa API nằm ở **Cài đặt** → **Khóa API**.
 
 Mỗi khóa có một trong hai mức quyền:
 
-- **Chỉ đọc**: chỉ các yêu cầu `GET` và `HEAD`. Khóa xem được danh sách website, database và bản sao lưu, đọc nhật ký tác vụ, thống kê và trạng thái máy chủ, nhưng không thay đổi được gì. Khóa cũng không đọc được những thứ cho nó thêm quyền: mật khẩu database và ứng dụng, bản xuất database, file (trình quản lý file), tải bản sao lưu về, giá trị Redis và khóa bí mật webhook Git. Các yêu cầu đó, và mọi yêu cầu khác `GET` hoặc `HEAD`, nhận `403` với `api_key_read_only`.
+- **Chỉ đọc**: chỉ các yêu cầu `GET` và `HEAD` tới những route cho xem trạng thái máy chủ và các danh sách, như website, database và bản sao lưu, ngoài ra không gì khác (xem [Khóa chỉ đọc đọc được gì](#what-a-read-only-key-can-read)). Khóa không thay đổi được gì. Khóa cũng không đọc được những thứ có thể chứa bí mật hoặc cho nó thêm quyền: mọi loại log (kể cả nhật ký tác vụ và nhật ký hoạt động), file, lệnh, mật khẩu, bản xuất và file tải về. Các yêu cầu đó, và mọi yêu cầu khác `GET` hoặc `HEAD`, nhận `403` với `api_key_read_only`.
 - **Toàn quyền**: mọi yêu cầu mà chính các trang của panel gửi, dưới tên bạn.
 
 Ngay cả khóa toàn quyền cũng không thể:
@@ -31,6 +31,26 @@ Các yêu cầu này nhận `403` với `api_key_forbidden`: hãy đăng nhập 
 Khóa toàn quyền mạnh ngang bạn: nó ghi được file, thêm cron job chạy bằng root và cài phần mềm. Hãy giữ nó bí mật như mật khẩu root. Khóa chỉ đọc cũng là bí mật: nó đọc được cài đặt, nhật ký và danh sách của website và máy chủ.
 :::
 
+### Khóa chỉ đọc đọc được gì {#what-a-read-only-key-can-read}
+
+Khóa chỉ đọc đọc được các route dưới đây, và chỉ chúng. Mọi route khác trả về `403` với `api_key_read_only`, kể cả các route mà phiên bản sau thêm vào, cho đến khi chúng được đưa vào danh sách này.
+
+| Mục | Route |
+|---|---|
+| Máy chủ | `/api/system/info`, `/api/system/stats`, `/api/system/history`, `/api/system/addresses`, `/api/system/ports`, `/api/system/updates`, `/api/system/swap`, `/api/system/time`, `/api/system/timezones`, `/api/system/network`, `/api/system/cleanup`, `/api/services`, `/api/features`, `/api/software`, `/api/setup` |
+| Panel | `/api/panel`, `/api/panel/update`, `/api/alerts`, `/api/mail-relay`, `/api/settings/cloudflare` |
+| Tường lửa và SSH | `/api/security`, `/api/security/ssh/keys`, `/api/security/check` |
+| Website | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
+| WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
+| DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
+| Ứng dụng và Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
+| Database | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis` |
+| Sao lưu | `/api/backups`, `/api/backups/remote-scan` |
+
+Các câu trả lời này giấu bí mật, như chính các trang của panel: token và mật khẩu của cảnh báo, mật khẩu của mail relay, token Cloudflare và thông tin đăng nhập của kho lưu trữ từ xa.
+
+Khóa chỉ đọc bị từ chối, trong số nhiều thứ khác: nhật ký tác vụ (`/api/jobs`), nhật ký hoạt động (`/api/audit`), log của dịch vụ, website, ứng dụng, container, daemon và cron job, slow query log, lịch sử đăng nhập SSH, các tiến trình đang chạy, cron job và daemon (vì có lệnh của chúng), file Compose, trình quản lý file, cấu hình Nginx, kết quả quét mã độc, key và giá trị Redis, quản trị viên WordPress, thiết lập triển khai từ Git, các lần nhập, mật khẩu database và ứng dụng, bản xuất database và tải bản sao lưu về.
+
 ## Tạo khóa {#create-a-key}
 
 1. Vào **Cài đặt** → **Khóa API** và chọn **Tạo khóa**.
@@ -38,7 +58,8 @@ Khóa toàn quyền mạnh ngang bạn: nó ghi được file, thêm cron job ch
 3. Chọn **Chỉ đọc** hoặc **Toàn quyền**.
 4. Không bắt buộc: ở **Địa chỉ được phép (tùy chọn)**, nhập các địa chỉ IP hoặc dải mạng được dùng khóa, như `203.0.113.7` hay `198.51.100.0/24`, IPv4 hoặc IPv6, cách nhau bằng dấu cách hoặc xuống dòng. Để trống nếu cho phép mọi địa chỉ.
 5. Chọn khi nào khóa **Hết hạn**: sau 30, 90 hoặc 365 ngày, hoặc **Không hết hạn**.
-6. Chọn **Tạo khóa**.
+6. Nhập **Mật khẩu của bạn**, và **Mã xác thực hai lớp** nếu xác thực hai lớp đang bật. Khóa hành động dưới tên bạn, nên tạo khóa cần cùng bằng chứng như khi đổi mật khẩu.
+7. Chọn **Tạo khóa**.
 
 Panel hiện khóa một lần duy nhất, kèm nút **Sao chép**: hãy sao chép ngay, bạn sẽ không xem lại được. Khóa có dạng `nefo_` và 43 ký tự ngẫu nhiên. Panel chỉ giữ mã băm SHA-256 của khóa.
 
@@ -143,7 +164,7 @@ Lỗi trả về dạng JSON, như `{"error": "invalid_api_key"}`, đôi khi kè
 | Mã HTTP | `error` | Ý nghĩa |
 |---|---|---|
 | 401 | `invalid_api_key` | Khóa không tồn tại, đã bị thu hồi hay đã hết hạn, hoặc được dùng từ địa chỉ không được phép. Câu trả lời không nói là trường hợp nào; nhật ký hoạt động thì có. |
-| 403 | `api_key_read_only` | Khóa chỉ đọc gửi yêu cầu khác `GET` hoặc `HEAD`, hoặc xin mật khẩu, file, bản xuất hay tải bản sao lưu về. |
+| 403 | `api_key_read_only` | Khóa chỉ đọc gửi yêu cầu khác `GET` hoặc `HEAD`, hoặc tới một route không có trong [danh sách chỉ đọc](#what-a-read-only-key-can-read). |
 | 403 | `api_key_forbidden` | Chỉ phiên đã đăng nhập mới làm được việc này (xem [Khóa làm được gì](#what-a-key-can-do)). |
 | 429 | `too_many_attempts` | Địa chỉ này thử sai quá nhiều lần. Hãy chờ `retry_after` giây, cũng có trong header `Retry-After`. |
 | 400 | như `bad_request` | Yêu cầu sai; `detail` có thể nói sai ở đâu. |
@@ -173,4 +194,5 @@ Bản thân khóa không bao giờ được ghi vào nhật ký nào.
 - **Đặt hạn cho khóa và thay khóa định kỳ**: tạo khóa mới, đưa vào script, rồi xóa khóa cũ.
 - **Đừng để khóa trong kho mã hay trong địa chỉ.** Hãy dùng kho secret của CI hoặc một file chỉ chủ sở hữu đọc được, và dùng biến trong lệnh để khóa không nằm lại trong lịch sử shell.
 - **Xóa khóa ngay nếu nghi bị lộ**, rồi xem **Hoạt động gần đây** để biết khóa đã làm gì.
+- **Đổi mật khẩu cũng thu hồi các khóa của bạn**, trừ khi bạn bỏ chọn **Xóa luôn các khóa API của tôi** trong form. `nefo reset-password` cũng vậy, trừ khi bạn thêm `--keep-api-keys` (xem [Đổi mật khẩu panel](./security#change-the-panel-password)). Ai biết mật khẩu cũ đều có thể đã tự tạo khóa cho mình.
 - Nếu [tường lửa](./security#firewall-ufw) chỉ mở cổng của panel cho một số địa chỉ, hãy cho phép cả địa chỉ của script.

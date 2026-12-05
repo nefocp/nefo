@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"mime"
 	"net/http"
@@ -33,6 +34,10 @@ type backupResponse struct {
 	// Exists tells whether the website, database or app is on this
 	// server; a restore creates a missing website or database again.
 	Exists bool `json:"exists"`
+	// Found is a backup found on a storage (its checksum was never
+	// recorded): the panel cannot tell who made it, and restores it with
+	// fewer rights (see backup.RestoreOptions).
+	Found bool `json:"found"`
 }
 
 type scheduleResponse struct {
@@ -77,7 +82,7 @@ func (s *Server) handleListBackups(w http.ResponseWriter, r *http.Request, a *au
 		_, statErr := os.Stat(b.File)
 		backups = append(backups, backupResponse{b.ID, b.Kind, b.Target, filepath.Base(b.File), b.Size,
 			statErr == nil, b.RemoteKey != "", backup.Remotes(b), backup.EncryptedRemotes(b), b.ScheduleID != 0, b.CreatedAt, b.AppID,
-			b.Kind == backup.KindFolder || exists[b.Kind+" "+b.Target]})
+			b.Kind == backup.KindFolder || exists[b.Kind+" "+b.Target], b.SHA256 == ""})
 		if b.Kind == backup.KindFolder {
 			folders[b.Target] = true
 		}
@@ -215,6 +220,12 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request, a *
 		// Passphrase decrypts an encrypted remote copy (optional: the
 		// storage's own passphrases are tried too).
 		Passphrase string `json:"passphrase"`
+		// NginxCustomSHA256 approves the own web server directives of a
+		// backup found on a storage, as the preview showed them.
+		NginxCustomSHA256 string `json:"nginx_custom_sha256"`
+		// ProxyURLSHA256 approves, the same way, its reverse proxy to an
+		// address on this server itself.
+		ProxyURLSHA256 string `json:"proxy_url_sha256"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -233,7 +244,8 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request, a *
 		// A website whose files are locked is unlocked for the restore and
 		// locked again after it (see hosting/filelock.go).
 		restore := func() error {
-			return s.backup.RestoreWith(ctx, id, backup.RestoreOptions{Passphrase: req.Passphrase}, j)
+			return s.backup.RestoreWith(ctx, id, backup.RestoreOptions{Passphrase: req.Passphrase,
+				NginxCustomSHA256: req.NginxCustomSHA256, ProxyURLSHA256: req.ProxyURLSHA256}, j)
 		}
 		var err error
 		switch b.Kind {
@@ -260,6 +272,31 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request, a *
 		return
 	}
 	writeJSON(w, http.StatusAccepted, job.Snapshot())
+}
+
+// handleBackupPreview reads a backup's manifest for the restore dialog:
+// what a backup found on a storage would set up. POST, since it may carry
+// the passphrase of an encrypted copy.
+func (s *Server) handleBackupPreview(w http.ResponseWriter, r *http.Request, a *authed) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	var req struct {
+		Passphrase string `json:"passphrase"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	// Reading the start of a copy on a storage can take a while.
+	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(3 * time.Minute))
+	p, err := s.backup.Preview(r.Context(), id, req.Passphrase)
+	if err != nil {
+		s.opError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
 }
 
 func (s *Server) handleUploadBackup(w http.ResponseWriter, r *http.Request, a *authed) {
@@ -396,8 +433,11 @@ func (s *Server) handleRemoveStorage(w http.ResponseWriter, r *http.Request, a *
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// handleSaveSFTP is "Test and save" for SFTP storage: it connects, trusts
-// the host key the server presents, tests a file and stores the settings.
+// handleSaveSFTP is "Test and save" for SFTP storage: it connects, tests a
+// file and stores the settings. A new server is trusted with the host key
+// it presents; the same server must present the trusted key, or the answer
+// is 409 backup_sftp_host_key_changed with both fingerprints, until the
+// request confirms the new one (accept_host_key).
 func (s *Server) handleSaveSFTP(w http.ResponseWriter, r *http.Request, a *authed) {
 	var req backup.SFTPConfig
 	if !decodeJSON(w, r, &req) {
@@ -406,6 +446,12 @@ func (s *Server) handleSaveSFTP(w http.ResponseWriter, r *http.Request, a *authe
 	// Connecting and testing can take longer than the server's write timeout.
 	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2 * time.Minute))
 	res, err := s.backup.SaveSFTP(r.Context(), req)
+	var changed *backup.HostKeyChangedError
+	if errors.As(err, &changed) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "backup_sftp_host_key_changed", "detail": changed.New,
+			"old_fingerprint": changed.Old, "new_fingerprint": changed.New})
+		return
+	}
 	if err != nil {
 		s.opError(w, r, err)
 		return
@@ -489,6 +535,9 @@ func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request, a *a
 	var req struct {
 		Remote string   `json:"remote"`
 		Keys   []string `json:"keys"`
+		// AllowPlain confirms archives that are not encrypted on a storage
+		// that encrypts (marked not_encrypted in the scan).
+		AllowPlain bool `json:"allow_plain"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -497,7 +546,7 @@ func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request, a *a
 		writeError(w, http.StatusBadRequest, "bad_request")
 		return
 	}
-	ids, err := s.backup.ImportFound(r.Context(), req.Remote, req.Keys)
+	ids, err := s.backup.ImportFound(r.Context(), req.Remote, req.Keys, req.AllowPlain)
 	if err != nil {
 		s.opError(w, r, err)
 		return

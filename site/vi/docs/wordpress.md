@@ -104,7 +104,7 @@ Nefo từ chối tạo bản staging khi:
 
 - MariaDB không chạy;
 - tên miền staging đã có website dùng, hoặc thư mục của nó đã có trong `/var/www`;
-- `wp-config.php` không nằm trong thư mục `public` của website;
+- `wp-config.php` không nằm trong thư mục `public` của website, hoặc `public` là liên kết tượng trưng;
 - `DB_NAME` trong `wp-config.php` không phải chuỗi đơn giản trong dấu nháy, hoặc tên cơ sở dữ liệu có ký tự ngoài chữ thường, chữ số và `_`;
 - cơ sở dữ liệu của website nằm trên máy chủ khác;
 - website là mạng multisite.
@@ -139,6 +139,7 @@ Việc đẩy thay thế website chính. Những gì thêm vào website chính k
 Nefo từ chối đẩy khi:
 
 - website không phải bản staging, hoặc website chính của nó đã bị xóa;
+- thư mục `public` của bản staging hoặc của website chính là liên kết tượng trưng (một website bị hack có thể trỏ nó tới thư mục của website khác);
 - bạn đẩy cơ sở dữ liệu mà MariaDB không chạy, cơ sở dữ liệu chính không có trên trang **Cơ sở dữ liệu**, hai website dùng chung một cơ sở dữ liệu, tiền tố bảng (`$table_prefix`) của chúng khác nhau, hoặc một lý do trong danh sách ở trên áp dụng cho `wp-config.php` của một trong hai website.
 
 Cài đặt trong `wp-config.php` không bao giờ được đẩy lên: hãy tự sửa trên website chính.

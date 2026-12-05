@@ -104,7 +104,7 @@ Nefo refuses to make a copy when:
 
 - MariaDB is not running;
 - the staging domain is already used by a website, or its folder exists in `/var/www`;
-- `wp-config.php` is not in the site's `public` folder;
+- `wp-config.php` is not in the site's `public` folder, or `public` is a symbolic link;
 - `DB_NAME` in `wp-config.php` is not a plain value in quotes, or the database name uses other characters than lowercase letters, digits and `_`;
 - the site's database is on another server;
 - the site is a multisite network.
@@ -139,6 +139,7 @@ A push replaces the live site. What was added to the live site since the staging
 Nefo refuses to push when:
 
 - the site is not a staging copy, or its live site was deleted;
+- the `public` folder of the staging copy or of the live site is a symbolic link (a hacked site could point it at another website's folder);
 - you push the database and MariaDB is not running, the live database is not on the **Databases** page, both sites use the same database, their table prefixes (`$table_prefix`) differ, or a reason in the list above applies to either `wp-config.php`.
 
 Settings in `wp-config.php` are never pushed: change them on the live site yourself.

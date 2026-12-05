@@ -92,12 +92,45 @@ type target struct {
 
 func (t *target) Close() { t.root.Close() }
 
-// writable applies the scope's Guard to the target (see Scope).
+// writable applies the scope's Guard to the target (see Scope). In a
+// website whose files are locked, the folders on the way to the target
+// must also be real folders, and with self (the target is a folder the
+// operation works in, or whose mode it changes) the target too: the
+// website's user can make a link in a writable folder that points into a
+// locked one, and the panel, as root, would change the locked files
+// through it.
 func (t *target) writable(self bool) error {
 	if t.scope.Guard == nil {
 		return nil
 	}
-	return t.scope.Guard(t.rel, self)
+	if err := t.scope.Guard(t.rel, self); err != nil {
+		return err
+	}
+	return t.noLinks(self)
+}
+
+// noLinks refuses a target whose path, inside the scope, goes through a
+// symbolic link; with final, the target itself must not be one either.
+func (t *target) noLinks(final bool) error {
+	parts := strings.Split(t.rel, "/")
+	n := len(parts) - 1
+	if final {
+		n++
+	}
+	for i := 1; i <= n; i++ {
+		rel := strings.Join(parts[:i], "/")
+		fi, err := t.root.Lstat(rel)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return mapErr(err, t.abs)
+		}
+		if fi.Mode()&fs.ModeSymlink != 0 {
+			return usererr.New("folder_is_link", path.Join(t.scope.Root, rel))
+		}
+	}
+	return nil
 }
 
 func (m *Manager) open(ctx context.Context, p string) (*target, error) {
@@ -250,19 +283,25 @@ func (m *Manager) ReadText(ctx context.Context, p string) (string, time.Time, er
 		return "", time.Time{}, err
 	}
 	defer t.Close()
-	fi, err := t.root.Stat(t.rel)
+	// Checked on the open file, so a FIFO or a larger file swapped in after
+	// a check cannot make the panel wait or read more than MaxEditSize.
+	f, fi, err := fsutil.OpenRead(t.root, t.rel)
+	if errors.Is(err, fsutil.ErrNotRegular) {
+		return "", time.Time{}, usererr.New("not_a_file", t.abs)
+	}
 	if err != nil {
 		return "", time.Time{}, mapErr(err, t.abs)
 	}
-	if !fi.Mode().IsRegular() {
-		return "", time.Time{}, usererr.New("not_a_file", t.abs)
-	}
+	defer f.Close()
 	if fi.Size() > MaxEditSize {
 		return "", time.Time{}, usererr.New("file_too_large", t.abs)
 	}
-	b, err := t.root.ReadFile(t.rel)
+	b, err := io.ReadAll(io.LimitReader(f, MaxEditSize+1))
 	if err != nil {
 		return "", time.Time{}, mapErr(err, t.abs)
+	}
+	if len(b) > MaxEditSize {
+		return "", time.Time{}, usererr.New("file_too_large", t.abs)
 	}
 	if isBinary(b) {
 		return "", time.Time{}, usererr.New("binary_file", t.abs)
@@ -305,25 +344,54 @@ func (m *Manager) WriteText(ctx context.Context, p, content string, create bool)
 	case err == nil && !fi.Mode().IsRegular():
 		return usererr.New("not_a_file", t.abs)
 	case err == nil:
-		return mapErr(t.root.WriteFile(t.rel, []byte(content), fi.Mode().Perm()), t.abs)
+		// The file opened must be the regular file checked (not a FIFO or
+		// a link swapped in since): it keeps its mode and owner.
+		f, _, err := fsutil.OpenNoFollow(t.root, t.rel, os.O_WRONLY)
+		if errors.Is(err, fsutil.ErrNotRegular) || errors.Is(err, fsutil.ErrLink) || errors.Is(err, fsutil.ErrChanged) {
+			return usererr.New("not_a_file", t.abs)
+		}
+		if err != nil {
+			return mapErr(err, t.abs)
+		}
+		defer f.Close()
+		if err := f.Truncate(0); err != nil {
+			return mapErr(err, t.abs)
+		}
+		if _, err := f.WriteString(content); err != nil {
+			return mapErr(err, t.abs)
+		}
+		return mapErr(f.Close(), t.abs)
 	case !errors.Is(err, fs.ErrNotExist):
 		return mapErr(err, t.abs)
 	case !create:
 		return usererr.New("path_not_found", t.abs)
 	}
-	if err := t.root.WriteFile(t.rel, []byte(content), 0o644); err != nil {
+	f, err := t.root.OpenFile(t.rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
 		return mapErr(err, t.abs)
 	}
-	return t.own(t.rel, 0o644)
+	_, err = f.WriteString(content)
+	if err == nil {
+		err = t.ownFile(f, 0o644)
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		t.root.Remove(t.rel)
+		return mapErr(err, t.abs)
+	}
+	return nil
 }
 
-// own sets the mode explicitly (the panel runs with umask 077) and gives a
-// new item to the scope's owner.
-func (t *target) own(rel string, mode fs.FileMode) error {
-	if err := t.root.Chmod(rel, mode); err != nil {
+// ownFile sets the mode explicitly (the panel runs with umask 077) and gives
+// a new item to the scope's owner, through the open file: never through a
+// name that could be a link by then.
+func (t *target) ownFile(f *os.File, mode fs.FileMode) error {
+	if err := f.Chmod(mode); err != nil {
 		return err
 	}
-	return t.root.Lchown(rel, t.scope.UID, t.scope.GID)
+	return f.Chown(t.scope.UID, t.scope.GID)
 }
 
 // Mkdir creates a folder.
@@ -339,7 +407,17 @@ func (m *Manager) Mkdir(ctx context.Context, p string) error {
 	if err := t.root.Mkdir(t.rel, 0o755); err != nil {
 		return mapErr(err, t.abs)
 	}
-	return t.own(t.rel, 0o755)
+	// The mode and owner go through the new folder itself, not its name.
+	f, fi, err := fsutil.OpenNoFollow(t.root, t.rel, os.O_RDONLY)
+	if err == nil && !fi.IsDir() {
+		f.Close()
+		err = fsutil.ErrChanged
+	}
+	if err != nil {
+		return mapErr(err, t.abs)
+	}
+	defer f.Close()
+	return t.ownFile(f, 0o755)
 }
 
 func (t *target) checkChangeable() error {
@@ -447,6 +525,14 @@ func (m *Manager) Chmod(ctx context.Context, p, mode string) error {
 	if err := t.writable(true); err != nil {
 		return err
 	}
+	if t.scope.Guard != nil {
+		// Through the file itself (a link swapped in is not followed).
+		err := fsutil.ChmodNoFollow(t.root, t.rel, fs.FileMode(v))
+		if errors.Is(err, fsutil.ErrLink) || errors.Is(err, fsutil.ErrChanged) || errors.Is(err, fsutil.ErrNotRegular) {
+			return usererr.New("not_a_file", t.abs)
+		}
+		return mapErr(err, t.abs)
+	}
 	return mapErr(t.root.Chmod(t.rel, fs.FileMode(v)), t.abs)
 }
 
@@ -469,18 +555,37 @@ func (m *Manager) Upload(ctx context.Context, dir, name string, r io.Reader, ove
 	if err := t.writable(false); err != nil {
 		return 0, err
 	}
-	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
-	if overwrite {
-		if fi, err := t.root.Lstat(t.rel); err == nil && !fi.Mode().IsRegular() {
+	var f *os.File
+	if fi, err := t.root.Lstat(t.rel); err == nil && overwrite {
+		if !fi.Mode().IsRegular() {
 			return 0, usererr.New("not_a_file", t.abs)
 		}
-		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
-	}
-	f, err := t.root.OpenFile(t.rel, flags, 0o644)
-	if err != nil {
-		return 0, mapErr(err, t.abs)
+		// The file checked is the one emptied and written: a link or a
+		// FIFO swapped in since is neither followed nor waited on.
+		f, _, err = fsutil.OpenNoFollow(t.root, t.rel, os.O_WRONLY)
+		if errors.Is(err, fsutil.ErrNotRegular) || errors.Is(err, fsutil.ErrLink) || errors.Is(err, fsutil.ErrChanged) {
+			return 0, usererr.New("not_a_file", t.abs)
+		}
+		if err == nil {
+			if err = f.Truncate(0); err != nil {
+				f.Close()
+			}
+		}
+		if err != nil {
+			return 0, mapErr(err, t.abs)
+		}
+	} else {
+		// O_EXCL: a name taken meanwhile, by a link too, is not written
+		// through. O_NONBLOCK: nothing can make the open wait.
+		f, err = t.root.OpenFile(t.rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL|fsutil.NonBlock, 0o644)
+		if err != nil {
+			return 0, mapErr(err, t.abs)
+		}
 	}
 	n, err := io.Copy(f, r)
+	if err == nil {
+		err = t.ownFile(f, 0o644)
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -488,7 +593,7 @@ func (m *Manager) Upload(ctx context.Context, dir, name string, r io.Reader, ove
 		t.root.Remove(t.rel)
 		return n, err
 	}
-	return n, t.own(t.rel, 0o644)
+	return n, nil
 }
 
 // OpenFile opens a regular file for download.
@@ -498,14 +603,12 @@ func (m *Manager) OpenFile(ctx context.Context, p string) (*os.File, fs.FileInfo
 		return nil, nil, err
 	}
 	defer t.Close()
-	f, err := t.root.Open(t.rel)
+	f, fi, err := fsutil.OpenRead(t.root, t.rel)
+	if errors.Is(err, fsutil.ErrNotRegular) {
+		return nil, nil, usererr.New("not_a_file", t.abs)
+	}
 	if err != nil {
 		return nil, nil, mapErr(err, t.abs)
-	}
-	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() {
-		f.Close()
-		return nil, nil, usererr.New("not_a_file", t.abs)
 	}
 	return f, fi, nil
 }

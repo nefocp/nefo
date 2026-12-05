@@ -41,6 +41,8 @@ Khi bản ghi DNS của website đi qua proxy của Cloudflare, mọi request đ
 
 Nefo có sẵn danh sách địa chỉ của Cloudflare và cập nhật danh sách này từ Cloudflare mỗi tháng, cùng lúc với cơ sở dữ liệu quốc gia.
 
+Trên Nginx, riêng tính năng chặn quốc gia không thay đổi những gì log truy cập và PHP thấy. Để log truy cập, PHP, danh sách địa chỉ IP bị chặn và giới hạn tốc độ thấy địa chỉ thật của từng khách trên Nginx hoặc Apache, hãy bật **Khách vào qua proxy của Cloudflare** trong tab **Chặn truy cập** của website: xem [Khi đứng sau proxy của Cloudflare](./websites#behind-cloudflare-s-proxy).
+
 ### Giới hạn theo web server {#limits-per-web-server}
 
 | Web server | Cách hoạt động | Giới hạn |
@@ -89,7 +91,7 @@ Các thư mục có sẵn:
 | Symfony | `var` |
 | CodeIgniter | `writable` |
 
-Thư mục được ghi nào chưa có sẽ được tạo, thuộc user của website, khi bạn khóa file, nếu thư mục cha của nó đã có. Tab liệt kê các thư mục không tìm thấy.
+Thư mục được ghi nào chưa có sẽ được tạo, thuộc user của website, khi bạn khóa file, nếu thư mục cha của nó đã có. Tab liệt kê các thư mục không tìm thấy. Tên nào là liên kết tượng trưng thì không bao giờ được đi theo hay tạo qua đó: nó được liệt kê là không tìm thấy.
 
 ### Những gì thay đổi khi file bị khóa {#what-changes-while-the-files-are-locked}
 
@@ -97,7 +99,7 @@ Thư mục được ghi nào chưa có sẽ được tạo, thuộc user của w
 - WordPress không tự cập nhật, không cài hay cập nhật plugin và giao diện từ trang quản trị của nó, và không ghi lại được `wp-config.php` hay `.htaccess`. Hãy cập nhật WordPress từ tab **WordPress** (xem bên dưới).
 - Website vẫn chạy: web server và PHP vẫn đọc được mọi file mà chúng đọc được trước đó. File mà chỉ user của website đọc được, như `wp-config.php` (quyền `0600`), vẫn không đọc được với web server.
 
-Cách hoạt động: các file và thư mục mà user của website sở hữu giờ thuộc về root, không ai khác có quyền ghi. File mà group của website đọc được vẫn giữ group đó. File mà chỉ chủ sở hữu đọc được thì nhận group khóa riêng của website (`panel-lock-<uid>`, thành viên duy nhất là user của website). Không dùng module kernel, không dùng `chattr`. Những gì việc khóa đã thay đổi được ghi lại trong `/var/lib/nefo/filelock/`, nên khi mở khóa mọi thứ được trả lại đúng như cũ, kể cả sau khi máy bị sập.
+Cách hoạt động: các file và thư mục mà user của website sở hữu giờ thuộc về root, không ai khác có quyền ghi. File mà group của website đọc được vẫn giữ group đó. File mà chỉ chủ sở hữu đọc được thì nhận group khóa riêng của website (`panel-lock-<uid>`, thành viên duy nhất là user của website). Không dùng module kernel, không dùng `chattr`. Những gì việc khóa đã thay đổi được ghi lại trong `/var/lib/nefo/filelock/`, nên khi mở khóa mọi thứ được trả lại đúng như cũ, kể cả sau khi máy bị sập. Khóa và mở khóa thay đổi từng file qua chính file đó, không bao giờ qua đường dẫn của nó, nên một website đổi một thư mục thành liên kết tượng trưng trong lúc chúng chạy cũng không khiến chúng thay đổi được gì bên ngoài thư mục của website. File biến mất giữa chừng sẽ được bỏ qua.
 
 ### Thao tác của panel trên website đã khóa {#panel-operations-on-a-locked-website}
 
@@ -114,7 +116,7 @@ Cách hoạt động: các file và thư mục mà user của website sở hữu
 | Nhập một website vào website (trống) này | Bị từ chối: hãy mở khóa file trước |
 | Nhân bản website, tạo bản staging của nó, sao lưu | Vẫn chạy: các thao tác này chỉ đọc file, kể cả file mà chỉ website đọc được (như `wp-config.php`). Bản sao thuộc về website riêng của nó và không bị khóa |
 
-Sau khi đẩy lên, triển khai hay khôi phục, file mới cũng bị khóa như các file khác; file được đưa vào thư mục được ghi vẫn thuộc về website. Mỗi thao tác mở khóa file đều ghi "Unlocking the files of example.com for this change" và "Locking the files of example.com again" vào nhật ký tác vụ của nó. Nếu khóa lại bị lỗi, tác vụ sẽ báo, và panel thử lại mỗi giờ. Trong lúc một thao tác đang chạy, tab cho biết file đang được mở khóa cho thao tác đó.
+Sau khi đẩy lên, triển khai hay khôi phục, file mới cũng bị khóa như các file khác; file được đưa vào thư mục được ghi vẫn thuộc về website. Mỗi thao tác mở khóa file đều ghi "Unlocking the files of example.com for this change" và "Locking the files of example.com again" vào nhật ký tác vụ của nó. Nếu khóa lại bị lỗi, tác vụ sẽ báo, và panel thử lại mỗi giờ. Cho đến lúc đó, tab **Khóa file** hiện **Chưa khóa: không khóa lại được**, kèm lý do và nút **Khóa lại**, và website không còn hiện là đã khóa trong danh sách website. Trong lúc một thao tác đang chạy, tab cho biết file đang được mở khóa cho thao tác đó.
 
 ::: warning
 Khóa file chặn user của chính website, không chặn root. Mọi thứ chạy bằng root, như phiên SSH bằng root hay terminal của panel, vẫn sửa được file. Trước khi gỡ panel, hãy chạy `nefo unlock-files` (xem [Gỡ cài đặt](./uninstall#unlock-the-websites-files)), nếu không file của các website đã khóa sẽ vẫn thuộc về root.

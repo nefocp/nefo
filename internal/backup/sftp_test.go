@@ -459,14 +459,37 @@ func TestSFTPSaveAndHostKeyPinning(t *testing.T) {
 		t.Fatalf("other key type: %v", err)
 	}
 
-	// Test and save again trusts the new key and tells which one it replaced.
+	// Test and save of the same server does not trust another key: it is
+	// refused with both fingerprints (also when the server only has a key
+	// of another type now), until the new one is confirmed.
+	newFP := ssh.FingerprintSHA256(newKey.PublicKey())
+	var changed *HostKeyChangedError
+	if _, err := m.SaveSFTP(ctx, again); !errors.As(err, &changed) || changed.Old != fp || changed.New != ssh.FingerprintSHA256(rsaSigner.PublicKey()) {
+		t.Fatalf("other key type on re-save: %v", err)
+	}
 	srv.setHostKey(newKey)
-	res, err = m.SaveSFTP(ctx, again)
+	if _, err := m.SaveSFTP(ctx, again); !errors.As(err, &changed) || changed.Old != fp || changed.New != newFP {
+		t.Fatalf("changed key on re-save: %v", err)
+	}
+	if v, _ := m.SFTPStorage(ctx); v.HostKeyFingerprint != fp {
+		t.Fatalf("trusted key changed by a refused save: %+v", v)
+	}
+	wrongFP := again
+	wrongFP.AcceptHostKey = ssh.FingerprintSHA256(rsaSigner.PublicKey())
+	if _, err := m.SaveSFTP(ctx, wrongFP); !errors.As(err, &changed) || changed.New != newFP {
+		t.Fatalf("another confirmed key: %v", err)
+	}
+	confirmed := again
+	confirmed.AcceptHostKey = newFP
+	res, err = m.SaveSFTP(ctx, confirmed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.PreviousFingerprint != fp || res.SFTP.HostKeyFingerprint != ssh.FingerprintSHA256(newKey.PublicKey()) {
+	if res.PreviousFingerprint != fp || res.SFTP.HostKeyFingerprint != newFP {
 		t.Fatalf("after re-trust: %+v", res)
+	}
+	if stored, _ := st.Setting(ctx, sftpSettingKey); strings.Contains(stored, "accept_host_key") {
+		t.Fatal("the confirmation was stored")
 	}
 	r, _, err = m.openRemote(ctx, RemoteSFTP)
 	if err != nil {

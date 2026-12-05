@@ -22,17 +22,18 @@ import (
 // apt-get), its SQL answers, its dump and import programs, cp -a, and a
 // program that fails.
 type engineRunner struct {
-	mu       sync.Mutex
-	t        *testing.T
-	m        *Manager
-	engine   Engine
-	version  string
-	pkgs     map[string]string // installed package -> version
-	sql      []string
-	apt      []string
-	imported map[string]string // database -> what its import read
-	failRun  string            // a program (Stream or Pipe) that fails
-	failSQL  string            // SQL containing this fails
+	mu         sync.Mutex
+	t          *testing.T
+	m          *Manager
+	engine     Engine
+	version    string
+	pkgs       map[string]string // installed package -> version
+	sql        []string
+	apt        []string
+	imported   map[string]string // database -> what its import read
+	clientArgs []string          // the client's arguments for the last import
+	failRun    string            // a program (Stream or Pipe) that fails
+	failSQL    string            // SQL containing this fails
 }
 
 var (
@@ -192,6 +193,7 @@ func (f *engineRunner) Pipe(ctx context.Context, stdin io.Reader, stdout io.Writ
 		b, err := io.ReadAll(stdin)
 		f.mu.Lock()
 		f.imported[args[len(args)-1]] = string(b)
+		f.clientArgs = args
 		f.mu.Unlock()
 		return err
 	}
@@ -370,6 +372,11 @@ func TestSwitchToMySQLAndBack(t *testing.T) {
 	}
 	if !slices.Equal(fixedFor, []Engine{MySQL}) {
 		t.Errorf("fixed for %v", fixedFor)
+	}
+	// As root, but no client commands and no local files (the data comes
+	// from the websites); the definers stay.
+	if want := []string{"--binary-mode", "--local-infile=0", "--default-character-set=utf8mb4", "--batch", "shop"}; !slices.Equal(f.clientArgs, want) {
+		t.Errorf("client ran with %q", f.clientArgs)
 	}
 	if !f.sqlHas("CREATE USER 'shop'@'localhost' IDENTIFIED BY 'Shop-pass-1';") || !f.sqlHas("GRANT ALL PRIVILEGES ON `shop`.* TO `shop`@`localhost`;") {
 		t.Errorf("account not carried: %q", f.sql)

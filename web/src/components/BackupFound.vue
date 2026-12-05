@@ -53,12 +53,16 @@ const found = computed(() => list.value?.found || [])
 const locked = computed(() => found.value.filter((f) => !f.readable && f.encrypted))
 const importable = computed(() => found.value.filter((f) => f.readable && !f.imported))
 
+// On a storage that encrypts, a plain archive is someone else's or from
+// before encryption was turned on: it is added only once the admin agrees.
 async function importKeys(keys) {
   error.value = ''
   notice.value = ''
+  const plain = found.value.filter((f) => keys.includes(f.key) && f.not_encrypted).length
+  if (plain && !window.confirm(t('backups.found_plain_confirm', { n: plain }))) return null
   busy.value = true
   try {
-    const { ids } = await api('POST', 'api/backups/remote-import', { remote: props.remote, keys })
+    const { ids } = await api('POST', 'api/backups/remote-import', { remote: props.remote, keys, allow_plain: plain > 0 })
     await load()
     notice.value = t('backups.found_imported', { n: ids.length })
     emit('changed')
@@ -78,6 +82,17 @@ async function restore(f) {
 
 // The usual reasons a file cannot be read are translated; others are shown as the server says them.
 const reason = (f) => (f.error_code ? t(`backups.found_err_${f.error_code}`) : f.error)
+
+// What a website backup sets up when its website is created again: a
+// found backup is only as trustworthy as whoever can write to the storage.
+function siteNotes(f) {
+  const st = f.settings
+  if (!st) return []
+  const out = []
+  if (st.proxy_url) out.push(t('backups.found_proxy', { url: st.proxy_url }))
+  if (st.app_command) out.push(t('backups.found_command', { command: st.app_command }))
+  return out
+}
 
 const kindIcon = (k) => ({ site: 'globe', database: 'database', folder: 'folder', app: 'package' })[k] || 'archive'
 const when = (f) => new Date(f.created_at || f.modified).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
@@ -126,6 +141,7 @@ const when = (f) => new Date(f.created_at || f.modified).toLocaleString(locale.v
                       <div class="found-target" :class="{ mono: f.kind === 'folder' }">
                         {{ f.target || f.name }}
                         <span v-if="f.encrypted" class="tag tag-ok found-tag"><Icon name="lock" :size="12" />{{ t('backups.encrypted') }}</span>
+                        <span v-if="f.not_encrypted" class="tag tag-warn found-tag" :title="t('backups.found_plain_hint')">{{ t('backups.found_plain') }}</span>
                       </div>
                       <div v-if="f.target" class="name-ico-sub mono found-file">{{ f.name }}</div>
                       <div class="name-ico-sub found-meta-inline">{{ when(f) }} · {{ formatBytes(f.size) }}</div>
@@ -134,6 +150,11 @@ const when = (f) => new Date(f.created_at || f.modified).toLocaleString(locale.v
                         <template v-if="f.php_version && f.databases.length"> · </template>
                         <span v-if="f.databases.length" class="mono">{{ f.databases.join(', ') }}</span>
                       </div>
+                      <div v-for="n in siteNotes(f)" :key="n" class="name-ico-sub mono found-file">{{ n }}</div>
+                      <details v-if="f.settings?.nginx_custom" class="found-custom small">
+                        <summary>{{ t('backups.found_custom') }}</summary>
+                        <pre class="code-block small">{{ f.settings.nginx_custom }}</pre>
+                      </details>
                       <div v-if="!f.readable" class="found-err small">{{ reason(f) }}</div>
                     </div>
                   </div>
@@ -171,6 +192,8 @@ const when = (f) => new Date(f.created_at || f.modified).toLocaleString(locale.v
 .found-tag { min-height: 20px; font-size: 11px; margin-left: 4px; vertical-align: 1px; }
 .found-tag .icon { margin-right: 3px; }
 .found-err { color: var(--crit); overflow-wrap: anywhere; }
+.found-custom { margin-top: 4px; }
+.found-custom pre { margin-top: 6px; max-height: 200px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .found-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .found-meta-inline { display: none; }
 /* On a phone the date and size go under the name, so the buttons stay in view. */

@@ -41,6 +41,8 @@ Jika record DNS sebuah situs web diproksikan oleh Cloudflare, setiap permintaan 
 
 Nefo menyimpan daftar bawaan alamat Cloudflare dan memperbaruinya dari Cloudflare setiap bulan, bersama basis data negara.
 
+Di Nginx, pemblokiran negara saja tidak mengubah apa yang dilihat log akses dan PHP. Agar log akses, PHP, alamat IP yang diblokir, dan batas laju melihat alamat setiap pengunjung di Nginx atau Apache, aktifkan **Pengunjung datang lewat proxy Cloudflare** di tab **Blokir akses** situs web: lihat [Di balik proxy Cloudflare](./websites#behind-cloudflare-s-proxy).
+
 ### Batasan per server web {#limits-per-web-server}
 
 | Server web | Cara kerjanya | Batasan |
@@ -89,7 +91,7 @@ Folder bawaan:
 | Symfony | `var` |
 | CodeIgniter | `writable` |
 
-Folder yang bisa ditulis tetapi belum ada akan dibuat, untuk pengguna situs web, saat Anda mengunci file, jika folder di atasnya sudah ada. Tab ini mencantumkan folder yang tidak ditemukannya.
+Folder yang bisa ditulis tetapi belum ada akan dibuat, untuk pengguna situs web, saat Anda mengunci file, jika folder di atasnya sudah ada. Tab ini mencantumkan folder yang tidak ditemukannya. Nama yang berupa tautan simbolik tidak pernah diikuti atau dipakai untuk membuat sesuatu: nama itu dicantumkan sebagai tidak ditemukan.
 
 ### Apa yang berubah selama file dikunci {#what-changes-while-the-files-are-locked}
 
@@ -97,7 +99,7 @@ Folder yang bisa ditulis tetapi belum ada akan dibuat, untuk pengguna situs web,
 - WordPress tidak bisa memperbarui dirinya sendiri, menginstal atau memperbarui plugin dan tema dari dasbornya, atau menulis ulang `wp-config.php` maupun `.htaccess`. Perbarui dari tab **WordPress** sebagai gantinya (lihat di bawah).
 - Situs tetap berfungsi: server web dan PHP tetap membaca setiap file yang bisa dibacanya sebelumnya. File yang hanya bisa dibaca pengguna situs web, seperti `wp-config.php` (mode `0600`), tetap tidak bisa dibaca server web.
 
-Cara kerjanya: file dan folder yang dulu dimiliki pengguna situs web kini dimiliki root, tanpa izin tulis untuk siapa pun. File yang bisa dibaca grup situs web tetap memakai grup itu. File yang hanya bisa dibaca pemiliknya mendapat grup kunci milik situs web sendiri (`panel-lock-<uid>`, yang satu-satunya anggotanya adalah pengguna situs web). Tanpa modul kernel, tanpa `chattr`. Apa yang diubah oleh penguncian dicatat di `/var/lib/nefo/filelock/`, jadi pembukaan kunci memulihkannya dengan tepat, bahkan setelah crash.
+Cara kerjanya: file dan folder yang dulu dimiliki pengguna situs web kini dimiliki root, tanpa izin tulis untuk siapa pun. File yang bisa dibaca grup situs web tetap memakai grup itu. File yang hanya bisa dibaca pemiliknya mendapat grup kunci milik situs web sendiri (`panel-lock-<uid>`, yang satu-satunya anggotanya adalah pengguna situs web). Tanpa modul kernel, tanpa `chattr`. Apa yang diubah oleh penguncian dicatat di `/var/lib/nefo/filelock/`, jadi pembukaan kunci memulihkannya dengan tepat, bahkan setelah crash. Penguncian dan pembukaan kunci mengubah setiap file melalui file itu sendiri, tidak pernah melalui path-nya, sehingga situs web yang menukar sebuah folder dengan tautan simbolik selagi keduanya berjalan tidak bisa membuatnya mengubah apa pun di luar foldernya. File yang hilang di tengah jalan dilewati.
 
 ### Operasi panel pada situs web yang dikunci {#panel-operations-on-a-locked-website}
 
@@ -114,7 +116,7 @@ Cara kerjanya: file dan folder yang dulu dimiliki pengguna situs web kini dimili
 | Mengimpor situs web ke situs web ini (yang kosong) | Ditolak: buka kunci file terlebih dahulu |
 | Mengkloning situs web, membuat salinan staging-nya, pencadangan | Berfungsi: operasi ini hanya membaca file, termasuk yang hanya bisa dibaca situs web (seperti `wp-config.php`). Salinannya milik situs webnya sendiri dan tidak dikunci |
 
-Setelah pendorongan, deploy, atau pemulihan, file baru ikut terkunci seperti file lainnya; file yang masuk ke folder yang bisa ditulis tetap milik situs web. Setiap operasi yang membuka kunci file menulis "Unlocking the files of example.com for this change" dan "Locking the files of example.com again" di log tugasnya. Jika penguncian ulang gagal, tugas menyebutkannya dan panel mencoba lagi setiap jam. Selama operasi berjalan, tab ini menunjukkan bahwa file sedang dibuka kuncinya untuk operasi tersebut.
+Setelah pendorongan, deploy, atau pemulihan, file baru ikut terkunci seperti file lainnya; file yang masuk ke folder yang bisa ditulis tetap milik situs web. Setiap operasi yang membuka kunci file menulis "Unlocking the files of example.com for this change" dan "Locking the files of example.com again" di log tugasnya. Jika penguncian ulang gagal, tugas menyebutkannya dan panel mencoba lagi setiap jam. Sampai saat itu, tab **Penguncian file** menampilkan **Tidak terkunci: gagal dikunci lagi**, beserta alasannya dan tombol **Kunci lagi**, dan situs web tidak lagi tampil sebagai terkunci di daftar situs web. Selama operasi berjalan, tab ini menunjukkan bahwa file sedang dibuka kuncinya untuk operasi tersebut.
 
 ::: warning
 Penguncian menghalangi pengguna situs web itu sendiri, bukan root. Apa pun yang berjalan sebagai root, seperti sesi SSH sebagai root atau terminal panel, tetap bisa mengubah file. Sebelum Anda menghapus panel, jalankan `nefo unlock-files` (lihat [Mencopot Nefo](./uninstall#unlock-the-websites-files)), karena jika tidak, file situs web yang dikunci tetap dimiliki root.

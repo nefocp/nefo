@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/store"
 	"github.com/nefocp/nefo/internal/usererr"
 )
@@ -57,7 +58,7 @@ func (m *Manager) BackupFolder(ctx context.Context, dir string, scheduleID int64
 	}
 	man := manifest{Format: 1, Kind: KindFolder, Path: dir}
 	return m.make(ctx, KindFolder, dir, man, scheduleID, remote, lg, func(tw *tar.Writer) error {
-		root, err := os.OpenRoot(dir)
+		root, err := openFolder(dir, false, lg)
 		if err != nil {
 			return err
 		}
@@ -103,6 +104,158 @@ func (m *Manager) checkFolder(p string) error {
 		}
 	}
 	return nil
+}
+
+// Opening a folder without following links
+//
+// A folder to back up or restore is opened from / one part at a time, and
+// a symbolic link on the way is followed only when nobody but root could
+// have made or changed it: a link owned by root, in a folder that only
+// root can write to (/lib on systems with a merged /usr). Any other link,
+// such as one a website's user puts in place of a folder below its
+// website before a restore, is refused, so a restore never empties and
+// fills another folder (/etc/profile.d) than the one named, and a backup
+// never reads one. Each part is opened with os.Root and checked to be the
+// folder that was looked at, so swapping it meanwhile is noticed too.
+
+// folderOwner returns a file's owner, -1 where the platform has none;
+// tests replace it.
+var folderOwner = func(fi fs.FileInfo) int {
+	uid, _ := fsutil.Owner(fi)
+	return uid
+}
+
+// rootOnly reports whether only root can create, remove or replace the
+// entries of a folder: it is root's and nobody else may write to it, or
+// it is sticky (/tmp), where only an entry's owner may replace it.
+func rootOnly(dir string) bool {
+	fi, err := os.Lstat(dir)
+	if err != nil || !fi.IsDir() || folderOwner(fi) != 0 {
+		return false
+	}
+	return fi.Mode().Perm()&0o022 == 0 || fi.Mode()&fs.ModeSticky != 0
+}
+
+// resolveFolder returns dir with its symbolic links resolved, refusing
+// (folder_link) a link that someone else than root could have made or
+// changed. The part of the path that does not exist is kept as it is.
+func resolveFolder(dir string) (string, error) {
+	if runtime.GOOS == "windows" {
+		return dir, nil
+	}
+	resolved := "/"
+	rest := strings.Split(strings.Trim(dir, "/"), "/")
+	for links := 0; len(rest) > 0; {
+		c := rest[0]
+		rest = rest[1:]
+		switch c {
+		case "", ".":
+			continue
+		case "..":
+			resolved = filepath.Dir(resolved)
+			continue
+		}
+		next := filepath.Join(resolved, c)
+		fi, err := os.Lstat(next)
+		if errors.Is(err, fs.ErrNotExist) {
+			return filepath.Join(append([]string{next}, rest...)...), nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if fi.Mode()&fs.ModeSymlink == 0 {
+			resolved = next
+			continue
+		}
+		if links++; links > 40 {
+			return "", usererr.New("folder_link", dir)
+		}
+		if folderOwner(fi) != 0 || !rootOnly(resolved) {
+			return "", usererr.New("folder_link", dir)
+		}
+		target, err := os.Readlink(next)
+		if err != nil {
+			return "", err
+		}
+		if strings.HasPrefix(target, "/") {
+			resolved = "/"
+		}
+		rest = append(strings.Split(target, "/"), rest...)
+	}
+	return resolved, nil
+}
+
+// openFolder opens dir (see resolveFolder) one part at a time, never
+// following a link. With create, missing parts are made: parents with mode
+// 0755 (as a package would), the folder itself private (a restore then
+// gives it the backup's owner and mode).
+func openFolder(dir string, create bool, lg Logger) (*os.Root, error) {
+	real, err := resolveFolder(dir)
+	if err != nil {
+		return nil, err
+	}
+	if real != dir && lg != nil {
+		lg.Logf("%s is %s (through symbolic links that only root can change)", dir, real)
+	}
+	vol := filepath.VolumeName(real)
+	root, err := os.OpenRoot(vol + string(filepath.Separator))
+	if err != nil {
+		return nil, err
+	}
+	sep := string(filepath.Separator)
+	parts := strings.Split(strings.Trim(real[len(vol):], sep), sep)
+	at := vol
+	for i, c := range parts {
+		if c == "" {
+			continue
+		}
+		at += sep + c
+		last := i == len(parts)-1
+		fi, err := root.Lstat(c)
+		made := false
+		if errors.Is(err, fs.ErrNotExist) && create {
+			if last && lg != nil {
+				lg.Logf("Creating %s", dir)
+			}
+			mode := os.FileMode(0o755)
+			if last {
+				mode = 0o700
+			}
+			if err = root.Mkdir(c, mode); err == nil || errors.Is(err, fs.ErrExist) {
+				made = err == nil && !last
+				fi, err = root.Lstat(c)
+			}
+		}
+		if err != nil {
+			root.Close()
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, usererr.New("folder_missing", dir)
+			}
+			return nil, err
+		}
+		if fi.Mode()&fs.ModeSymlink != 0 {
+			root.Close()
+			return nil, usererr.New("folder_link", dir)
+		}
+		if !fi.IsDir() {
+			root.Close()
+			return nil, fmt.Errorf("%s is not a folder", at)
+		}
+		next, err := root.OpenRoot(c)
+		root.Close()
+		if err != nil {
+			return nil, err
+		}
+		if got, err := next.Stat("."); err != nil || (runtime.GOOS != "windows" && !os.SameFile(fi, got)) {
+			next.Close()
+			return nil, fmt.Errorf("%s changed while it was opened: try again", at)
+		}
+		if made {
+			next.Chmod(".", 0o755) // the panel's umask made it private
+		}
+		root = next
+	}
+	return root, nil
 }
 
 // within reports whether p is dir or inside it.
@@ -213,9 +366,9 @@ func addFolderTreeFiltered(ctx context.Context, tw *tar.Writer, root *os.Root, p
 		if !fi.Mode().IsRegular() {
 			return tw.WriteHeader(hdr)
 		}
-		src, err := root.Open(p)
-		if err != nil {
-			return err
+		src, ok, err := openRegular(root, p)
+		if err != nil || !ok {
+			return err // something else than a file is there now: left out
 		}
 		defer src.Close()
 		if err := tw.WriteHeader(hdr); err != nil {
@@ -232,10 +385,33 @@ func addFolderTreeFiltered(ctx context.Context, tw *tar.Writer, root *os.Root, p
 	return count, err
 }
 
+// openRegular opens a file to back up inside root without waiting on a
+// FIFO; ok is false (and nothing open) when it is not a regular file any
+// more: a website's user may swap a file for a FIFO, a link or nothing
+// between the listing and the open, and such an entry is left out. (A
+// link is followed only inside root, which os.Root ensures.)
+func openRegular(root *os.Root, p string) (f *os.File, ok bool, err error) {
+	f, err = root.OpenFile(p, os.O_RDONLY|openFlags, 0)
+	if err != nil {
+		if fi, lerr := root.Lstat(p); errors.Is(lerr, fs.ErrNotExist) || (lerr == nil && !fi.Mode().IsRegular()) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		f.Close()
+		return nil, false, err
+	}
+	return f, true, nil
+}
+
 // restoreFolder puts a folder back where it was. The backup is first
 // written to a temporary folder inside it; only when that worked is the
 // current content replaced, so a broken backup leaves the folder as it was.
-func (m *Manager) restoreFolder(ctx context.Context, b *store.Backup, man manifest, tr *tar.Reader, lg Logger) error {
+// A backup found on a storage gives no root owners, setuid or setgid bits
+// or links out of the folder (see treeRules).
+func (m *Manager) restoreFolder(ctx context.Context, b *store.Backup, man manifest, tr *tar.Reader, found bool, lg Logger) error {
 	dir := b.Target
 	if man.Kind != KindFolder || man.Path != dir {
 		return fmt.Errorf("the archive is not a backup of %s", dir)
@@ -243,34 +419,87 @@ func (m *Manager) restoreFolder(ctx context.Context, b *store.Backup, man manife
 	if err := m.checkFolder(dir); err != nil {
 		return err
 	}
-	return restoreTree(ctx, dir, tr, lg, nil)
-}
-
-// restoreTree puts the files/ entries of an archive into dir (created if
-// missing), replacing its content only once everything was unpacked. Other
-// entries go to other (nil: ignored).
-func restoreTree(ctx context.Context, dir string, tr *tar.Reader, lg Logger, other func(name string, r io.Reader) error) error {
-	fi, err := os.Stat(dir)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		lg.Logf("Creating %s", dir)
-		if err := mkdirParents(filepath.Dir(dir)); err != nil {
-			return err
-		}
-		if err := os.Mkdir(dir, 0o700); err != nil {
-			return err
-		}
-	case err != nil:
-		return err
-	case !fi.IsDir():
-		return fmt.Errorf("%s is not a folder", dir)
-	}
-	root, err := os.OpenRoot(dir)
+	root, err := openFolder(dir, true, lg)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
+	rules := treeRules{}
+	if found {
+		rules = untrustedRules(root, dir)
+	}
+	return restoreTree(ctx, root, dir, tr, lg, rules, nil)
+}
 
+// treeRules are what a restore takes from an archive besides the files'
+// content: by default everything it holds (owners, modes with setuid and
+// setgid, symbolic links), as the panel made it.
+type treeRules struct {
+	// untrusted (a backup found on a storage): root as owner or group
+	// becomes the folder's own (uid, gid), and setuid and setgid bits are
+	// dropped. With linksInside, symbolic links that point out of the
+	// folder are left out too.
+	untrusted   bool
+	linksInside bool
+	uid, gid    int
+	dir         string // the folder, with slashes, for absolute link targets
+	// skip leaves an entry (relative to the folder, with slashes) out, with
+	// what is inside it.
+	skip func(rel string) bool
+	// strict names the entries that must be a real folder or file: a link
+	// or anything else there refuses the archive.
+	strict func(rel string) bool
+	// keepTop keeps the folder's own owner and mode rather than the
+	// archive's.
+	keepTop bool
+}
+
+// untrustedRules are the rules for a backup found on a storage, restored
+// into root (dir).
+func untrustedRules(root *os.Root, dir string) treeRules {
+	r := treeRules{untrusted: true, linksInside: true, dir: filepath.ToSlash(dir)}
+	if fi, err := root.Stat("."); err == nil {
+		r.uid, r.gid = fsutil.Owner(fi)
+	}
+	if r.uid < 0 {
+		r.uid, r.gid = 0, 0
+	}
+	return r
+}
+
+// attrs is hdr as the rules let it be restored.
+func (r treeRules) attrs(hdr *tar.Header) *tar.Header {
+	if !r.untrusted {
+		return hdr
+	}
+	h := *hdr
+	if h.Uid == 0 {
+		h.Uid = r.uid
+	}
+	if h.Gid == 0 {
+		h.Gid = r.gid
+	}
+	h.Mode &^= 0o6000 // setuid, setgid
+	return &h
+}
+
+// linkInside reports whether a link whose target is t stays in the folder:
+// an absolute target inside it, or a relative one, with no ".." in either
+// (after a ".." the kernel follows links that the text does not show).
+func (r treeRules) linkInside(t string) bool {
+	if t == "" || strings.Contains("/"+t+"/", "/../") {
+		return false
+	}
+	if strings.HasPrefix(t, "/") {
+		return t == r.dir || strings.HasPrefix(t, strings.TrimSuffix(r.dir, "/")+"/")
+	}
+	return true
+}
+
+// restoreTree puts the files/ entries of an archive into the folder root
+// (dir), replacing its content only once everything was unpacked. Other
+// entries go to other (nil: ignored).
+func restoreTree(ctx context.Context, root *os.Root, dir string, tr *tar.Reader, lg Logger, rules treeRules, other func(name string, r io.Reader) error) error {
 	stage := restoreStagePrefix + randomHex(4)
 	if err := root.Mkdir(stage, 0o700); err != nil {
 		return err
@@ -285,6 +514,7 @@ func restoreTree(ctx context.Context, dir string, tr *tar.Reader, lg Logger, oth
 	lg.Logf("Unpacking the backup next to the current files")
 	var top *tar.Header
 	var dirs []*tar.Header
+	var outside []string // links left out
 	count := 0
 	for {
 		hdr, err := tr.Next()
@@ -316,6 +546,18 @@ func restoreTree(ctx context.Context, dir string, tr *tar.Reader, lg Logger, oth
 		if !fs.ValidPath(rel) {
 			return fmt.Errorf("the backup contains an invalid name %q", hdr.Name)
 		}
+		if rules.skip != nil && rules.skip(rel) {
+			continue
+		}
+		if rules.strict != nil && rules.strict(rel) && hdr.Typeflag != tar.TypeDir && hdr.Typeflag != tar.TypeReg {
+			return fmt.Errorf("the backup has a symbolic link or a special file at %s, where the panel expects a real "+
+				"folder or file: it is refused", rel)
+		}
+		if hdr.Typeflag == tar.TypeSymlink && rules.linksInside && !rules.linkInside(hdr.Linkname) {
+			outside = append(outside, rel+" -> "+hdr.Linkname)
+			continue
+		}
+		hdr = rules.attrs(hdr)
 		p := stage + "/" + rel
 		switch hdr.Typeflag {
 		case tar.TypeDir:
@@ -363,6 +605,14 @@ func restoreTree(ctx context.Context, dir string, tr *tar.Reader, lg Logger, oth
 			return err
 		}
 	}
+	if len(outside) > 0 {
+		shown := outside
+		if len(shown) > 20 {
+			shown = shown[:20]
+		}
+		lg.Logf("Left out %d symbolic links that point out of %s (the backup was found on a storage, so its links "+
+			"are not trusted): %s", len(outside), dir, strings.Join(shown, ", "))
+	}
 
 	lg.Logf("Replacing the content of %s", dir)
 	old := restoreOldPrefix + randomHex(4)
@@ -375,8 +625,8 @@ func restoreTree(ctx context.Context, dir string, tr *tar.Reader, lg Logger, oth
 	}
 	var moved []string
 	for _, e := range current {
-		if e.Name() == stage || e.Name() == old {
-			continue
+		if e.Name() == stage || e.Name() == old || (rules.skip != nil && rules.skip(e.Name())) {
+			continue // what the archive may not bring stays as it is
 		}
 		if err := root.Rename(e.Name(), old+"/"+e.Name()); err != nil {
 			for _, n := range moved { // put back what was moved
@@ -402,8 +652,8 @@ func restoreTree(ctx context.Context, dir string, tr *tar.Reader, lg Logger, oth
 	if err := root.RemoveAll(old); err != nil {
 		lg.Logf("Warning: could not remove the previous files in %s: %v", filepath.Join(dir, old), err)
 	}
-	if top != nil {
-		if err := setAttrs(root, ".", top); err != nil {
+	if top != nil && !rules.keepTop {
+		if err := setAttrs(root, ".", rules.attrs(top)); err != nil {
 			return err
 		}
 	}
@@ -427,24 +677,4 @@ func setAttrs(root *os.Root, p string, hdr *tar.Header) error {
 		return err
 	}
 	return root.Chtimes(p, hdr.ModTime, hdr.ModTime)
-}
-
-// mkdirParents creates dir and its missing parents with mode 0755 (the
-// panel's umask would make them private).
-func mkdirParents(dir string) error {
-	if fi, err := os.Stat(dir); err == nil {
-		if !fi.IsDir() {
-			return fmt.Errorf("%s is not a folder", dir)
-		}
-		return nil
-	}
-	if parent := filepath.Dir(dir); parent != dir {
-		if err := mkdirParents(parent); err != nil {
-			return err
-		}
-	}
-	if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
-		return err
-	}
-	return os.Chmod(dir, 0o755)
 }

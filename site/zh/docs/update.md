@@ -36,6 +36,8 @@ Installed. The panel restarts now; reload the page in a few seconds.
 
 如果已经是最新的发布版本，命令会打印两个版本号，不做任何改动。只想检查，运行 `nefo update --check`。
 
+如果最新的发布版本比你正在运行的版本还旧（例如某个发布版本被撤回了），命令会说明这一点，不安装任何东西。如果仍要安装，运行 `nefo update --downgrade`。面板中的 **检查更新** 只提供更新的发布版本。
+
 ## 更新时会发生什么 {#what-happens-during-an-update}
 
 1. 面板从项目的 GitHub 发布页面读取最新的版本号。
@@ -49,12 +51,16 @@ Installed. The panel restarts now; reload the page in a few seconds.
 
 ## 发布版本如何验证 {#how-releases-are-verified}
 
-GitHub 上的每个发布版本包含 amd64 和 arm64 的程序、`install.sh`、一个 `VERSION` 文件、包含两个程序和安装程序 SHA-256 校验和的 `checksums.txt`，以及 `checksums.txt.sig`，即 `checksums.txt` 的 Ed25519 签名。
+GitHub 上的每个发布版本包含 amd64 和 arm64 的程序、`install.sh`、一个 `VERSION` 文件、包含两个程序、安装程序和 `VERSION` 的 SHA-256 校验和的 `checksums.txt`，以及 `checksums.txt.sig`，即 `checksums.txt` 的 Ed25519 签名。
 
 安装程序和更新程序都会拒绝没有用项目密钥签名的 `checksums.txt`，也会拒绝校验和不匹配的下载。更新时的错误信息是：
 
 - “checksums.txt has no valid signature from the project: the update was not installed”（checksums.txt 没有项目的有效签名：未安装更新）；
-- “the download does not match checksums.txt: not installed”（下载的文件与 checksums.txt 不符：未安装）。
+- “the download does not match checksums.txt: not installed”（下载的文件与 checksums.txt 不符：未安装）；
+- “the release does not sign its version (checksums.txt has no entry for VERSION): not installed”（发布版本没有对它的版本号签名：未安装）；
+- “the release v0.1.0 is not newer than this version (0.2.0): not installed”（发布版本不比当前版本新：未安装）。
+
+由于版本号和其他文件一起签名，更新程序知道自己要安装的是哪个发布版本。它会拒绝不比你正在运行的版本更新的发布版本，除非你用 `nefo update --downgrade` 明确要求，所以能提供旧发布文件的人无法让你的面板退回到有已知漏洞的旧版本。它也会拒绝 `checksums.txt` 中没有 `VERSION` 的发布版本，0.24.1 及更早的版本就是这样。要退回到这样的版本，请手动安装（见 [更新失败怎么办](#if-an-update-fails)）。
 
 所以，即使有人能修改 GitHub 上的发布文件，或在传到你服务器的途中修改它们，也无法让更新安装他们自己的程序：更新是用你正在运行的 Nefo 中内置的密钥检查的。首次安装则不同：你下载的安装程序带有它自己的一份密钥。另外，签名密钥作为 GitHub 仓库的机密保存，由 GitHub Actions 为每个发布版本签名，所以接管了仓库的人可以为发布版本签名。见 [签名能证明什么，不能证明什么](../security-policy#what-the-signature-does-and-doesn-t-prove)。
 
@@ -72,7 +78,7 @@ GitHub 上的每个发布版本包含 amd64 和 arm64 的程序、`install.sh`�
 
 ## 更新失败怎么办 {#if-an-update-fails}
 
-**更新在安装新程序之前停止。** 下载失败、签名或校验和不匹配，或新程序无法在这台服务器上运行时，就会这样。此时什么都没有改变：旧版本继续运行。错误会显示在面板的任务日志中，或终端中。稍后再试；如果问题持续，请报告这个错误。
+**更新在安装新程序之前停止。** 下载失败、签名或校验和不匹配、发布版本不比你的版本新，或新程序无法在这台服务器上运行时，就会这样。此时什么都没有改变：旧版本继续运行。错误会显示在面板的任务日志中，或终端中。稍后再试；如果问题持续，请报告这个错误。
 
 **新版本无法启动。** 检查服务及其日志：
 

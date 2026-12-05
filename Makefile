@@ -34,7 +34,9 @@ release-binaries:
 	  awk 'FNR==NR { key = key $$0 "\n"; next } /^NEFO_SIGNING_KEY$$/ && !done { printf "%s", key; done = 1 } { print }' \
 	    internal/update/release.pub dist/install.sh > dist/install.sh.tmp && mv dist/install.sh.tmp dist/install.sh; \
 	fi
-	cd dist && sha256sum nefo-linux-* install.sh > checksums.txt
+	# VERSION is in checksums.txt too, so the signature covers the version:
+	# panels refuse to "update" to an older signed release (internal/update).
+	cd dist && sha256sum nefo-linux-* install.sh VERSION > checksums.txt
 	# Sign checksums.txt with the private key in $(SIGNING_KEY), if given.
 	# Signed releases also carry the App store catalog, signed on its own:
 	# panels fetch it daily from the latest release (internal/appstore/remote.go)

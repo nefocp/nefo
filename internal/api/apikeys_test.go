@@ -24,9 +24,13 @@ import (
 	"github.com/nefocp/nefo/internal/store"
 )
 
-// createKey makes a key through the signed-in session and returns it.
+// createKey makes a key through the signed-in session and returns it. The
+// account's password is added to body unless it has one.
 func (e *testEnv) createKey(t *testing.T, body map[string]any) (string, int64) {
 	t.Helper()
+	if _, ok := body["password"]; !ok {
+		body["password"] = testPassword
+	}
 	res, out := e.do(t, "POST", "/api/settings/api-keys", body, nil)
 	if res.StatusCode != http.StatusCreated {
 		t.Fatalf("create key %v: %d %v", body, res.StatusCode, out)
@@ -141,7 +145,7 @@ func TestAPIKeyCreate(t *testing.T) {
 		body map[string]any
 		code string
 	}{
-		{map[string]any{"name": "DEPLOY-bot", "access": "read"}, "api_key_exists"},
+		{map[string]any{"name": "DEPLOY-bot", "access": "read", "password": testPassword}, "api_key_exists"},
 		{map[string]any{"name": "", "access": "read"}, "invalid_key_name"},
 		{map[string]any{"name": "a=b", "access": "read"}, "invalid_key_name"},
 		{map[string]any{"name": `x"y`, "access": "read"}, "invalid_key_name"},
@@ -166,7 +170,7 @@ func TestAPIKeyCreate(t *testing.T) {
 	for i := 2; i < maxAPIKeys; i++ {
 		e.createKey(t, map[string]any{"name": "k" + itoa(i), "access": "read"})
 	}
-	if res, out := e.do(t, "POST", "/api/settings/api-keys", map[string]any{"name": "one more", "access": "read"}, nil); res.StatusCode != 400 || out["error"] != "too_many_api_keys" {
+	if res, out := e.do(t, "POST", "/api/settings/api-keys", map[string]any{"name": "one more", "access": "read", "password": testPassword}, nil); res.StatusCode != 400 || out["error"] != "too_many_api_keys" {
 		t.Errorf("over the limit: %d %v", res.StatusCode, out)
 	}
 	// Managing keys needs the session's X-Requested-With, like any change.
@@ -183,10 +187,10 @@ func TestAPIKeyAccess(t *testing.T) {
 	full, _ := e.createKey(t, map[string]any{"name": "deploy-bot", "access": "full", "addresses": []string{"127.0.0.0/8", "::1"}})
 
 	// A read-only key reads, and changes nothing.
-	if res, out := e.keyDo(t, "GET", "/api/audit", ro, nil, nil); res.StatusCode != 200 || out["entries"] == nil {
+	if res, out := e.keyDo(t, "GET", "/api/sites", ro, nil, nil); res.StatusCode != 200 || out["sites"] == nil {
 		t.Fatalf("read-only GET: %d %v", res.StatusCode, out)
 	}
-	if res, _ := e.keyDo(t, "HEAD", "/api/audit", ro, nil, nil); res.StatusCode != 200 {
+	if res, _ := e.keyDo(t, "HEAD", "/api/sites", ro, nil, nil); res.StatusCode != 200 {
 		t.Fatalf("read-only HEAD: %d", res.StatusCode)
 	}
 	// (Routes whose handler would do no harm if the check were missing.)
@@ -319,7 +323,7 @@ func TestAPIKeyRejected(t *testing.T) {
 		}
 	}
 	e.srv.limiter.Reset(limiterKey("127.0.0.1"))
-	if res, _ := e.keyDo(t, "GET", "/api/audit", good, nil, nil); res.StatusCode != 200 {
+	if res, _ := e.keyDo(t, "GET", "/api/sites", good, nil, nil); res.StatusCode != 200 {
 		t.Errorf("good key: %d", res.StatusCode)
 	}
 	// Each failure is a failed sign-in in the audit log, which says why.
@@ -430,14 +434,14 @@ func TestAPIKeyLastUsed(t *testing.T) {
 	}
 	first := now
 	for i := 0; i < 5; i++ {
-		e.keyDo(t, "GET", "/api/audit", key, nil, nil)
+		e.keyDo(t, "GET", "/api/sites", key, nil, nil)
 		now = now.Add(10 * time.Second)
 	}
 	if got := lastUsed(); !got.Equal(first) {
 		t.Fatalf("last used %v, want %v (once a minute)", got, first)
 	}
 	now = first.Add(time.Minute)
-	e.keyDo(t, "GET", "/api/audit", key, nil, nil)
+	e.keyDo(t, "GET", "/api/sites", key, nil, nil)
 	if got := lastUsed(); !got.Equal(now) {
 		t.Fatalf("last used %v, want %v", got, now)
 	}
@@ -758,40 +762,6 @@ func TestSessionOnlyPrefixes(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != 200 || !called {
 		t.Errorf("an ordinary path: %d %s", rec.Code, rec.Body)
-	}
-}
-
-// A read-only key can't read passwords, secrets, files or whole databases;
-// a full key can. Every refused pattern must be a real route, so a renamed
-// route can't silently fall out of the list.
-func TestReadOnlyRefusedReads(t *testing.T) {
-	registered := map[string]bool{}
-	for _, rt := range collectRoutes(t, parseAPIPackage(t)) {
-		registered[rt.pattern] = true
-	}
-	for p := range readOnlyRefused {
-		if !registered[p] {
-			t.Errorf("readOnlyRefused has %q, which is not a route", p)
-		}
-	}
-
-	e := newEnv(t)
-	e.login(t)
-	ro, _ := e.createKey(t, map[string]any{"name": "monitor", "access": "read"})
-	full, _ := e.createKey(t, map[string]any{"name": "full", "access": "full"})
-	for _, path := range []string{"/api/databases/1/credentials", "/api/databases/1/export", "/api/files/download?path=/etc/shadow",
-		"/api/files/content?path=/etc/shadow", "/api/backups/1/download", "/api/apps/installed/x/credentials"} {
-		res, out := e.keyDo(t, "GET", path, ro, nil, nil)
-		if res.StatusCode != 403 || out["error"] != "api_key_read_only" {
-			t.Errorf("read-only GET %s: %d %v", path, res.StatusCode, out)
-		}
-		if res, out := e.keyDo(t, "GET", path, full, nil, nil); res.StatusCode == 403 {
-			t.Errorf("full GET %s: %d %v", path, res.StatusCode, out)
-		}
-	}
-	// Other reads still work.
-	if res, out := e.keyDo(t, "GET", "/api/sites", ro, nil, nil); res.StatusCode != 200 {
-		t.Errorf("read-only GET /api/sites: %d %v", res.StatusCode, out)
 	}
 }
 

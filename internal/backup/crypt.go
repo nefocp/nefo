@@ -71,12 +71,19 @@ const (
 
 	// Defaults for new files: scrypt with N = 2^16 needs 64 MiB for a
 	// moment (128 × N × r bytes), about a quarter of a second.
-	encLogN      = 16
-	encR         = 8
-	encP         = 1
-	encLogChunk  = 16
-	encMaxLogN   = 20 // a file asking for more (1 GiB) is refused
-	encMaxMemory = 1 << 30
+	encLogN     = 16
+	encR        = 8
+	encP        = 1
+	encLogChunk = 16
+	// What a copy may ask for: only the scrypt settings the panel writes
+	// (r 8, p 1, a cost up to one step above the default, 128 MiB), so a
+	// file someone put on the storage cannot make every scan and restore
+	// spend seconds and a gigabyte of memory per passphrase tried. Smaller
+	// costs and chunks are accepted (they only weaken that file itself).
+	encMinLogN     = 10
+	encMaxLogN     = 17
+	encMinLogChunk = 10
+	encMaxLogChunk = 20
 
 	// Passphrase limits for new settings.
 	minPassphrase = 12
@@ -90,6 +97,11 @@ var (
 	ErrNeedPassphrase = errors.New("this copy is encrypted: enter its passphrase when you restore")
 	ErrDamaged        = errors.New("the encrypted copy is damaged or was changed: a part of it does not decrypt")
 	ErrTruncated      = errors.New("the encrypted copy is incomplete: the file ends before its last part")
+	// ErrNotEncrypted is a file named like an encrypted copy (".enc") that
+	// is not one: the panel never uploads such a file, so someone else put
+	// it there or replaced the copy.
+	ErrNotEncrypted = errors.New("this file is named like an encrypted copy (.enc) but is not encrypted: " +
+		"the panel did not upload it like this, so it is refused")
 )
 
 // Encryption is the part of a storage's settings that says whether copies
@@ -218,8 +230,8 @@ func parseHeader(h []byte) (encParams, error) {
 	}
 	pr := encParams{logN: int(h[9]), r: int(h[10]), p: int(h[11]), logChunk: int(h[13])}
 	if h[8] != encKDFScrypt || h[12] != encAEADGCM || h[14] != 0 || h[15] != 0 ||
-		pr.logN < 10 || pr.logN > encMaxLogN || pr.r < 1 || pr.r > 32 || pr.p < 1 || pr.p > 16 ||
-		int64(128)<<pr.logN*int64(pr.r) > encMaxMemory || pr.logChunk < 10 || pr.logChunk > 24 {
+		pr.logN < encMinLogN || pr.logN > encMaxLogN || pr.r != encR || pr.p != encP ||
+		pr.logChunk < encMinLogChunk || pr.logChunk > encMaxLogChunk {
 		return encParams{}, errors.New("the header of the encrypted copy is damaged or uses settings this panel does not know")
 	}
 	return pr, nil
@@ -454,17 +466,29 @@ func (d *decryptWriter) Close() error {
 
 // restoreWriter writes a downloaded copy to w: as it is when it is a plain
 // archive, decrypted when it starts with the header of an encrypted copy.
+// A copy stored under a name ending in ".enc" must be encrypted (see
+// requireEncrypted): only the encryption authenticates a copy, so a plain
+// archive put there under that name is refused rather than taken as one
+// the panel encrypted.
 type restoreWriter struct {
 	w           io.Writer
 	passphrases []string
 	head        []byte
 	dec         *decryptWriter // set once the copy is known to be encrypted
 	plain       bool
+	mustEncrypt bool
 	err         error
 }
 
 func newRestoreWriter(w io.Writer, passphrases []string) *restoreWriter {
 	return &restoreWriter{w: w, passphrases: passphrases}
+}
+
+// requireEncrypted makes a plain copy an error (ErrNotEncrypted) when key,
+// the copy's name on the storage, ends in ".enc".
+func (r *restoreWriter) requireEncrypted(key string) *restoreWriter {
+	r.mustEncrypt = strings.HasSuffix(key, encSuffix)
+	return r
 }
 
 // Encrypted tells whether the copy was encrypted (once 7 bytes were written).
@@ -505,6 +529,10 @@ func (r *restoreWriter) decide() error {
 	if bytes.Equal(head, []byte(encMagic)) {
 		r.dec = newDecryptWriter(r.w, r.passphrases)
 		_, r.err = r.dec.Write(head)
+		return r.err
+	}
+	if r.mustEncrypt {
+		r.err = ErrNotEncrypted
 		return r.err
 	}
 	r.plain = true

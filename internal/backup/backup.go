@@ -157,6 +157,9 @@ func (m *Manager) CheckTarget(ctx context.Context, kind, target string) error {
 	if err := m.checkFolder(target); err != nil {
 		return err
 	}
+	if _, err := resolveFolder(target); err != nil {
+		return err
+	}
 	if fi, err := os.Stat(target); err != nil || !fi.IsDir() {
 		return usererr.New("folder_missing", target)
 	}
@@ -446,8 +449,10 @@ func addTree(ctx context.Context, tw *tar.Writer, root *os.Root, prefix string, 
 		case fi.IsDir():
 			return tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: name + "/", Mode: int64(fi.Mode().Perm()), ModTime: fi.ModTime()})
 		case fi.Mode().IsRegular():
-			src, err := root.Open(p)
-			if err != nil {
+			// Not root.Open: the website's user can put a FIFO here, which
+			// would block every backup (this runs holding m.mu).
+			src, ok, err := openRegular(root, p)
+			if err != nil || !ok {
 				return err
 			}
 			defer src.Close()
@@ -512,6 +517,44 @@ type RestoreOptions struct {
 	// storage's own passphrases, so a copy encrypted with a passphrase
 	// that is not saved here can be restored too.
 	Passphrase string
+	// NginxCustomSHA256 approves the website's own web server directives
+	// of a backup found on a storage, when the restore creates the website
+	// again: they are used only when this is the SHA-256 of their text (as
+	// Preview shows it). The panel's own backups need no approval.
+	NginxCustomSHA256 string
+	// ProxyURLSHA256 approves, in the same way, the reverse proxy address
+	// of such a website when it is on this server itself (localhost, a
+	// loopback address or one of the server's own).
+	ProxyURLSHA256 string
+}
+
+// Backups found on a storage
+//
+// A backup whose record has no checksum was found on a storage (see
+// found.go): the panel did not make it, or cannot tell that it did, so
+// anyone who could write to the storage may have made it. Its restore
+// (foundRestore) takes less from it than the panel's own backups give:
+//   - a website created again gets the backup's own web server directives
+//     only when the administrator saw them and approved them (by their
+//     SHA-256, RestoreOptions.NginxCustomSHA256); a reverse proxy to this
+//     server itself only when its address was approved the same way
+//     (RestoreOptions.ProxyURLSHA256), and never one to a link-local
+//     (metadata) address;
+//   - only the databases the manifest lists are restored, and for a
+//     website only its own (or ones that do not exist yet): an archive with
+//     another website's database is refused before anything changes;
+//   - a folder gets no root owners (they become the folder's owner), no
+//     setuid or setgid bits, and no symbolic links that point out of it;
+//   - an app's folder gets no setuid or setgid bits either (like every app
+//     restore, it never takes compose.json, the secrets or links at the
+//     folders the panel manages from the archive).
+// The panel's own backups have their checksum recorded when they are made
+// and checked before a restore, and restore as they always did.
+
+// foundRestore is how a restore treats a backup found on a storage.
+type foundRestore struct {
+	found bool
+	opt   RestoreOptions
 }
 
 // Restore puts a backup back. For a site, the site's files are replaced
@@ -541,19 +584,20 @@ func (m *Manager) RestoreWith(ctx context.Context, id int64, opt RestoreOptions,
 	defer cleanup()
 
 	// Check the archive's checksum before touching anything. A backup
-	// found on a storage has none recorded: it is read through once, which
-	// finds a damaged archive, and its checksum is recorded then.
+	// found on a storage has none recorded: it is read through, which
+	// finds a damaged archive and lists its database dumps, and its
+	// checksum is never recorded, so that it stays a found backup.
 	lg.Logf("Checking the backup")
-	h := sha256.New()
-	if b.SHA256 == "" {
-		if err := checkArchive(io.TeeReader(f, h)); err != nil {
+	fr := foundRestore{found: b.SHA256 == "", opt: opt}
+	var idx *archiveIndex
+	if fr.found {
+		if idx, err = checkArchive(f); err != nil {
 			return fmt.Errorf("the backup file is damaged: %w", err)
 		}
-		b.SHA256 = hex.EncodeToString(h.Sum(nil))
-		if err := m.store.SetBackupChecksum(ctx, b.ID, b.SHA256); err != nil {
-			return err
-		}
+		lg.Logf("This backup was found on a storage, so the panel cannot tell who made it: " +
+			"it is restored with fewer rights than the panel's own backups (see Backups in the documentation)")
 	} else {
+		h := sha256.New()
 		if _, err := io.Copy(h, f); err != nil {
 			return err
 		}
@@ -579,35 +623,43 @@ func (m *Manager) RestoreWith(ctx context.Context, id int64, opt RestoreOptions,
 		return fmt.Errorf("read manifest.json: %w", err)
 	}
 	if b.Kind == KindFolder {
-		if err := m.restoreFolder(ctx, b, man, tr, lg); err != nil {
+		if err := m.restoreFolder(ctx, b, man, tr, fr.found, lg); err != nil {
 			return err
 		}
 		lg.Logf("Restore finished")
 		return nil
 	}
 	if b.Kind == KindApp {
-		if err := m.restoreApp(ctx, b, man, tr, lg); err != nil {
+		if err := m.restoreApp(ctx, b, man, tr, fr.found, lg); err != nil {
 			return err
 		}
 		lg.Logf("Restore finished")
 		return nil
 	}
+	if (b.Kind == KindSite && man.Domain != b.Target) || man.Kind != b.Kind {
+		return errors.New("the backup's manifest names another backup than this one")
+	}
+	allowed := allowedDumps(b, &man)
 
 	var site *store.Site
+	if b.Kind == KindSite {
+		if site, err = m.siteByDomain(ctx, b.Target); err != nil && userCodeOf(err) != "site_missing" {
+			return err
+		}
+	}
+	if fr.found {
+		if err := m.checkFoundDumps(ctx, b, idx, allowed, site); err != nil {
+			return err
+		}
+	}
 	var x *files.Extractor
 	var root *os.Root
 	var start *appStart // the program of an app website created again, started once its files are back
 	if b.Kind == KindSite {
-		if site, err = m.siteByDomain(ctx, b.Target); err != nil {
-			if userCodeOf(err) != "site_missing" {
-				return err
-			}
+		if site == nil {
 			// Not on this server (a new server, or the site was deleted):
 			// it is created again from the manifest.
-			if man.Domain != b.Target {
-				return errors.New("the backup's manifest names another website than the backup")
-			}
-			if site, start, err = m.recreateSite(ctx, man, lg); err != nil {
+			if site, start, err = m.recreateSite(ctx, man, fr, lg); err != nil {
 				return err
 			}
 		}
@@ -634,6 +686,7 @@ func (m *Manager) RestoreWith(ctx context.Context, id int64, opt RestoreOptions,
 		if x, err = files.NewExtractor(ctx, root, ".", uid, gid, true, nil); err != nil {
 			return err
 		}
+		defer x.Close()
 		lg.Logf("Restoring the files")
 	}
 
@@ -647,6 +700,7 @@ func (m *Manager) RestoreWith(ctx context.Context, id int64, opt RestoreOptions,
 			return fmt.Errorf("read backup: %w", err)
 		}
 		name := path.Clean(hdr.Name)
+		dbName, pg, isDump := dumpName(name)
 		switch {
 		case strings.HasPrefix(name, "files/") && x != nil:
 			rel := strings.TrimPrefix(name, "files/")
@@ -655,13 +709,16 @@ func (m *Manager) RestoreWith(ctx context.Context, id int64, opt RestoreOptions,
 			} else if hdr.Typeflag == tar.TypeReg {
 				err = x.File(rel, tr, fs.FileMode(hdr.Mode))
 			}
-		case strings.HasPrefix(name, "databases/") && strings.HasSuffix(name, ".sql"):
-			dbName := strings.TrimSuffix(strings.TrimPrefix(name, "databases/"), ".sql")
+		case isDump && !allowed.has(dbName, pg):
+			// Never in an archive the panel made: only the databases the
+			// manifest lists (a database backup's own) are restored.
+			err = fmt.Errorf("the backup holds a dump of the database %s, which its manifest does not list: "+
+				"it is not restored", dbName)
+		case isDump && !pg:
 			err = m.restoreDB(ctx, dbName, man.DBPasswords[dbName], site, tr, lg)
 			restoredDBs = append(restoredDBs, dbName)
-		case strings.HasPrefix(name, pgDir) && strings.HasSuffix(name, ".sql"):
-			pgName := strings.TrimSuffix(strings.TrimPrefix(name, pgDir), ".sql")
-			err = m.restorePG(ctx, pgName, man.DBPasswords[pgName], site, tr, lg)
+		case isDump:
+			err = m.restorePG(ctx, dbName, man.DBPasswords[dbName], site, tr, lg)
 		}
 		if err != nil {
 			return err
@@ -685,6 +742,86 @@ func (m *Manager) RestoreWith(ctx context.Context, id int64, opt RestoreOptions,
 		}
 	}
 	lg.Logf("Restore finished")
+	return nil
+}
+
+// dumpSet is the databases whose dumps a restore loads.
+type dumpSet struct{ mysql, pg map[string]bool }
+
+func (d dumpSet) has(name string, pg bool) bool {
+	if pg {
+		return d.pg[name]
+	}
+	return d.mysql[name]
+}
+
+// allowedDumps is what a restore of b may load: the databases its
+// manifest lists, and for a database backup only the database it is of.
+func allowedDumps(b *store.Backup, man *manifest) dumpSet {
+	d := dumpSet{map[string]bool{}, map[string]bool{}}
+	for _, n := range man.Databases {
+		if b.Kind == KindSite || n == b.Target {
+			d.mysql[n] = true
+		}
+	}
+	for _, n := range man.PGDatabases {
+		if b.Kind == KindSite || n == b.Target {
+			d.pg[n] = true
+		}
+	}
+	return d
+}
+
+// checkFoundDumps checks, before a restore of a backup found on a storage
+// changes anything, that its archive holds only dumps the manifest lists,
+// and, for a website, only of databases that are the website's own or do
+// not exist here yet: such a backup never replaces another website's
+// database, nor one that belongs to no website.
+func (m *Manager) checkFoundDumps(ctx context.Context, b *store.Backup, idx *archiveIndex, allowed dumpSet, site *store.Site) error {
+	check := func(name string, pg bool) error {
+		if !allowed.has(name, pg) {
+			return fmt.Errorf("the backup holds a dump of the database %s, which its manifest does not list: "+
+				"a backup found on a storage is restored only with the databases it lists, so nothing was restored", name)
+		}
+		if b.Kind != KindSite {
+			return nil // the database the backup is of, which the restore dialog names
+		}
+		var d *store.Database
+		var err error
+		if pg {
+			d, err = m.store.PGDatabaseByName(ctx, name)
+		} else {
+			d, err = m.store.DatabaseByName(ctx, name)
+		}
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return nil // created for the website
+		case err != nil:
+			return err
+		case site != nil && d.SiteID == site.ID:
+			return nil
+		}
+		owner := "no website"
+		if d.SiteID != 0 {
+			owner = "another website"
+			if o, err := m.store.SiteByID(ctx, d.SiteID); err == nil {
+				owner = o.Domain
+			}
+		}
+		return fmt.Errorf("the database %s exists on this server and belongs to %s, not to %s: a backup found on a storage "+
+			"only restores the website's own databases, so nothing was restored. If the backup's copy should replace it, "+
+			"delete the database under Databases first", name, owner, b.Target)
+	}
+	for _, n := range idx.databases {
+		if err := check(n, false); err != nil {
+			return err
+		}
+	}
+	for _, n := range idx.pgDatabases {
+		if err := check(n, true); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

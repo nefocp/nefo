@@ -248,7 +248,20 @@ Di OpenLiteSpeed, tab ini menyatakan bahwa LSCache, cache halaman milik OpenLite
 
 **Kata sandi.** Di tab **Blokir akses**, di bawah **Perlindungan kata sandi**, centang **Lindungi dengan kata sandi** lalu masukkan **Nama pengguna** dan **Kata sandi** sepanjang 8 sampai 72 karakter. Browser lalu memintanya sebelum menampilkan situs. Saat mengubah pengaturan ini nanti, kosongkan kata sandi untuk mempertahankan kata sandi yang sekarang. Validasi Let's Encrypt dan webhook Git tetap bisa menjangkau situs.
 
-Tab yang sama memblokir alamat IP dan, di Nginx, membatasi permintaan per pengunjung: lihat [Keamanan](./security#rate-limit-and-blocked-addresses). Untuk menolak seluruh negara, lihat [Pemblokiran negara](./website-protection#block-or-allow-countries).
+Tab yang sama memblokir alamat IP dan, di Nginx, membatasi permintaan per pengunjung: lihat [Keamanan](./security#rate-limit-and-blocked-addresses). Untuk menolak seluruh negara, lihat [Pemblokiran negara](./website-protection#block-or-allow-countries). Untuk situs web di balik proxy Cloudflare, lihat bagian berikutnya.
+
+## Di balik proxy Cloudflare {#behind-cloudflare-s-proxy}
+
+Saat record DNS situs web diproksikan oleh Cloudflare (awan oranye), setiap permintaan sampai ke server dari salah satu alamat Cloudflare. Log akses, PHP (`REMOTE_ADDR`), alamat IP yang diblokir, batas laju, dan statistik lalu lintas lalu melihat Cloudflare, bukan pengunjung: memblokir alamat seorang pengunjung tidak berpengaruh, dan batas laju menghitung semua pengunjung bersama-sama.
+
+Untuk melihat alamat setiap pengunjung, buka **Situs web** → (situs) → **Blokir akses** dan aktifkan **Pengunjung datang lewat proxy Cloudflare**. Pengaturan ini nonaktif di setiap situs web sampai Anda mengaktifkannya, dan langsung berlaku.
+
+- Server web mengambil alamat pengunjung dari header `CF-Connecting-IP` yang ditambahkan Cloudflare, tetapi hanya pada permintaan yang datang dari alamat Cloudflare. Siapa pun bisa mengirim header itu, jadi pada semua permintaan lain header itu diabaikan dan alamat pengirim sendiri yang dipakai. Pengaturan ini tidak merugikan situs web yang tidak berada di balik proxy.
+- Situs web aplikasi, atau upstream situs web reverse proxy yang mengirim **Header X-Forwarded-\***, menerima alamat pengunjung di header `X-Real-IP`.
+- Nefo memakai daftar alamat Cloudflare yang dipakai pemblokiran negara: daftar bawaan panel, yang diperbarui dari Cloudflare sebulan sekali selama ada situs web yang memakai salah satu dari kedua pengaturan itu. Tidak ada hal lain yang berjalan, dan tidak ada yang diunduh selama tidak ada situs web yang memakainya.
+- Ini berfungsi di Nginx dan Apache. OpenLiteSpeed hanya bisa melakukannya untuk seluruh server, dan juga akan mengambil alamat dari header `X-Real-IP` atau `X-Forwarded-For`, yang bisa diisi sendiri oleh pengunjung lewat Cloudflare, jadi sakelarnya tidak tersedia di sana.
+- Di Apache, [pemblokiran negara](./website-protection#behind-cloudflare) sudah melakukan ini selama aktif.
+- Di Nginx, jika direktif situs web itu sendiri (lihat [Aturan rewrite dan direktif Anda sendiri](#rewrite-rules-and-your-own-directives)) mengatur `real_ip_header`, Nefo menolak mengaktifkan pengaturan ini. Hapus baris-baris itu terlebih dahulu.
 
 ## Halaman 404 kustom dan perlindungan hotlink {#custom-404-page-and-hotlink-protection}
 
@@ -395,7 +408,7 @@ Situs WordPress disalin seperti [salinan staging](./wordpress#make-a-staging-cop
 
 ### Yang tidak disalin {#not-copied}
 
-Alias, sertifikat, perlindungan kata sandi, pengalihan dan pengaturan firewall, pemblokiran negara, penguncian file, tugas cron, pengaturan deploy Git, akses SFTP, pemantauan, dan jadwal pencadangan.
+Alias, sertifikat, perlindungan kata sandi, pengalihan dan pengaturan firewall, pemblokiran negara, penguncian file, pengaturan proxy Cloudflare, tugas cron, pengaturan deploy Git, akses SFTP, pemantauan, dan jadwal pencadangan.
 
 Jika satu langkah gagal, Nefo menghapus semua yang dibuatnya untuk salinan itu: situs web, pengguna Linux-nya, basis data baru, program latar belakang yang disalin, dan, untuk aplikasi Docker, kontainer baru beserta datanya. Situs asli tetap berjalan.
 

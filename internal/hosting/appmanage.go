@@ -235,6 +235,13 @@ func (m *Manager) AppInstanceAction(ctx context.Context, name, action string) er
 	if _, err := m.store.AppByName(ctx, name); err != nil {
 		return usererr.New("app_not_installed", name)
 	}
+	// Starting creates the containers compose.json describes: it must pass
+	// the panel's container rules first, whatever put it there.
+	if action == "start" || action == "restart" {
+		if err := m.checkInstance(ctx, name); err != nil {
+			return err
+		}
+	}
 	if action == "start" {
 		_, err := m.run.Output(ctx, "docker", composeArgs(name, "up", "-d", "--no-recreate")...)
 		return err
@@ -548,7 +555,10 @@ func (m *Manager) UpdateApp(ctx context.Context, name string, lg Logger) error {
 	if err := m.upInstance(ctx, app, inst, lg); err != nil {
 		lg.Logf("The new version did not start; putting the previous one back")
 		writeFile(file, prev, 0o600)
-		if _, rerr := m.run.Output(context.WithoutCancel(ctx), "docker", composeArgs(inst.Name, "up", "-d", "--remove-orphans")...); rerr != nil {
+		bg := context.WithoutCancel(ctx)
+		if cerr := m.checkInstance(bg, inst.Name); cerr != nil {
+			lg.Logf("Warning: the previous compose.json does not pass the checks either: %v", cerr)
+		} else if _, rerr := m.run.Output(bg, "docker", composeArgs(inst.Name, "up", "-d", "--remove-orphans")...); rerr != nil {
 			lg.Logf("Warning: %v", rerr)
 		}
 		return fmt.Errorf("%w\nThe previous version runs again; if the app changed its data, restore the backup made before the update", err)
@@ -650,9 +660,12 @@ func (m *Manager) AppStart(ctx context.Context, name string, lg Logger) error {
 // restored data and files written once were made with them: a backup made
 // before a reinstall has other passwords than the new instance), then
 // what is missing of the folders is recreated (a dumped database's folder
-// is left out of backups) and compose.json is rendered again for the
-// instance as it is now (its ports and images). saved is nil for an
-// archive without secrets: the current ones stay.
+// is left out of backups) and compose.json and the secret files are
+// rendered again for the instance as it is now (its ports and images):
+// they never come from the archive. saved is nil for an archive without
+// secrets: the current ones stay. A secret that does not have the form of
+// the ones the panel generates is refused (it would go into compose.json,
+// files written once and the secret files).
 func (m *Manager) AppRestored(ctx context.Context, name string, saved map[string]string, lg Logger) error {
 	inst, err := m.store.AppByName(ctx, name)
 	if err != nil {
@@ -668,10 +681,14 @@ func (m *Manager) AppRestored(ctx context.Context, name string, saved map[string
 	}
 	changed := map[string]string{}
 	for k, v := range saved {
-		if _, known := app.Docker.Secrets[k]; known && v != "" && v != secrets[k] {
-			changed[k] = v
-			secrets[k] = v
+		if _, known := app.Docker.Secrets[k]; !known || v == "" || v == secrets[k] {
+			continue
 		}
+		if !appstore.ValidSecretValue(v) {
+			return fmt.Errorf("the backup's secret %s has characters that the panel's own secrets never have: it is refused", k)
+		}
+		changed[k] = v
+		secrets[k] = v
 	}
 	if len(changed) > 0 {
 		lg.Logf("Taking back the passwords of the backup")

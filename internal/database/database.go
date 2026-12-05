@@ -82,6 +82,11 @@ type Manager struct {
 	dumpsDir     string
 
 	fix DumpFixer // adapts imports from the other engine, see SetDumpFixer
+
+	clientMu   sync.Mutex // guards clientOpts
+	clientOpts map[Engine]clientOption
+
+	grantsRepaired atomic.Bool // see RepairGrants
 	// busy is set while an upgrade or a switch runs: other changes are
 	// refused at once (db_busy) rather than waiting for its lock.
 	busy atomic.Bool
@@ -400,7 +405,7 @@ func (m *Manager) Create(ctx context.Context, name, password string, siteID int6
 
 	if _, err := m.sql(ctx, fmt.Sprintf(`CREATE DATABASE `+"`%[1]s`"+` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER '%[1]s'@'localhost' IDENTIFIED BY '%[2]s';
-GRANT ALL PRIVILEGES ON `+"`%[1]s`"+`.* TO '%[1]s'@'localhost';`, name, password)); err != nil {
+GRANT ALL PRIVILEGES ON `+"`%[3]s`"+`.* TO '%[1]s'@'localhost';`, name, password, grantPattern(name))); err != nil {
 		m.drop(context.WithoutCancel(ctx), name, name)
 		return nil, err
 	}
@@ -540,15 +545,21 @@ func (m *Manager) Dump(ctx context.Context, name string, w io.Writer) error {
 // see Manager.importUser.
 const importUserPrefix = "nefo-import-"
 
-// Import runs an SQL dump against a database.
+// Import runs an SQL dump against a database. The dump may come from
+// anywhere (an upload, another panel's backup, a backup found on a
+// storage), so it is treated as hostile:
 //
-// The dump runs as a temporary account that may only use this database,
-// not as root: a dump that says USE other_db, CREATE DATABASE
-// other_db or INSERT INTO other_db.t is refused (see OtherDBError) instead
-// of writing into another database. This guards against mistakes, not
-// against a hostile dump: the account may also set the DEFINER of
-// triggers, views and routines, which a dump made with --routines
-// --triggers (as Dump makes them) needs.
+//   - it runs as a temporary account that may only use this database, not
+//     as root: a dump that says USE other_db, CREATE DATABASE other_db or
+//     INSERT INTO other_db.t is refused (see OtherDBError) instead of
+//     writing into another database;
+//   - the account has no global privilege, so it can't create a trigger,
+//     view, routine or event that runs as another user. The DEFINER
+//     clauses of the dump (a dump made with --routines --triggers, as Dump
+//     makes them, has them) are rewritten to the account itself while the
+//     dump streams in (see definerRewriter);
+//   - the client runs no client commands (\! and the like) and reads no
+//     local files (see clientSafety).
 func (m *Manager) Import(ctx context.Context, name string, r io.Reader) error {
 	if err := validate.DBName(name); err != nil {
 		return err
@@ -581,32 +592,41 @@ func (m *Manager) Import(ctx context.Context, name string, r io.Reader) error {
 	}
 	defer os.Remove(cnf)
 	e := m.engine()
+	r = skipSandboxLine(r)
 	if e == MySQL {
-		r = newNoAutoCreateUser(skipSandboxLine(r))
+		r = newNoAutoCreateUser(r)
 	}
 	if m.fix != nil {
 		// A dump from the other engine (a backup from before a switch):
 		// its collation names.
 		r = m.fix(r, e)
 	}
+	defs := newDefinerRewriter(r)
 	// --defaults-file must come first. It also keeps a ~/.my.cnf of root
 	// from replacing the account's user name or password.
-	err = m.run.Pipe(ctx, r, io.Discard, e.client(), "--defaults-file="+cnf, "--default-character-set=utf8mb4", name)
+	args := append([]string{"--defaults-file=" + cnf}, m.clientSafety(ctx, e)...)
+	err = m.run.Pipe(ctx, defs, io.Discard, e.client(), append(args, "--default-character-set=utf8mb4", name)...)
+	if n := defs.rewritten.Load(); n > 0 {
+		m.log.Info("import: DEFINER clauses set to the import account", "db", name, "count", n)
+	}
 	return importError(name, err)
 }
 
 // sandboxLineRe is the first line newer mariadb-dump versions write. The
-// mysql client stops at it ("Unknown command '\-'"), so a dump from MariaDB
-// imports into MySQL without it. The line does nothing on MySQL.
+// mysql client and MariaDB's before 10.5.25 stop at it ("Unknown command
+// '\-'"); the newer ones turn on the sandbox mode, which the panel asks for
+// itself where the client has it (see clientSafety). So the line is left
+// out.
 var sandboxLineRe = regexp.MustCompile(`^/\*M?!999999\\- enable the sandbox mode \*/\r?\n?$`)
 
 // skipSandboxLine returns r without MariaDB's sandbox line, if it starts
-// with one.
+// with one. Its line ending stays, so the client's line numbers in an error
+// ("at line 12") are still those of the file.
 func skipSandboxLine(r io.Reader) io.Reader {
 	br := bufio.NewReaderSize(r, 4096)
 	line, err := br.ReadSlice('\n')
 	if (err == nil || err == io.EOF) && sandboxLineRe.Match(line) {
-		return br
+		line = line[len(bytes.TrimRight(line, "\r\n")):]
 	}
 	return io.MultiReader(bytes.NewReader(bytes.Clone(line)), br)
 }
@@ -626,17 +646,23 @@ func (m *Manager) importLock(name string) *sync.Mutex {
 	return l
 }
 
-// grantPattern returns a database name for GRANT. There _ matches any
-// character: escaped, an account gets shop_db only, and not also shopxdb.
+// grantPattern returns a database name for GRANT ON `…`.*, where _ matches
+// any character: escaped, an account gets shop_db only, and not also shopxdb
+// (WordPress database names come from domains, with _ for . and -). Every
+// GRANT on a database uses it; RepairGrants fixes those made before.
+// Database names have no % (see validate.DBName).
 func grantPattern(name string) string { return strings.ReplaceAll(name, "_", `\_`) }
 
 // createImportUser creates the account an import runs as, with every
 // privilege on the database name and nothing else, and returns the path of
 // the server's socket. An account left by an import that crashed, or kept by
-// dropImportUser, gets a new password and is unlocked.
+// dropImportUser, gets a new password, loses any other privilege (Nefo
+// 0.24.1 and older gave it SET USER, SUPER or SET_ANY_DEFINER during an
+// import) and is unlocked.
 func (m *Manager) createImportUser(ctx context.Context, name, user, password string) (string, error) {
 	out, err := m.sql(ctx, fmt.Sprintf(`CREATE USER IF NOT EXISTS '%[1]s'@'localhost' IDENTIFIED BY '%[2]s';
 ALTER USER '%[1]s'@'localhost' IDENTIFIED BY '%[2]s';
+REVOKE ALL PRIVILEGES, GRANT OPTION FROM '%[1]s'@'localhost';
 GRANT ALL PRIVILEGES ON `+"`%[3]s`"+`.* TO '%[1]s'@'localhost';
 SELECT @@socket;`, user, password, grantPattern(name)))
 	if err != nil {
@@ -644,27 +670,15 @@ SELECT @@socket;`, user, password, grantPattern(name)))
 	}
 	// MariaDB before 10.4 can't lock accounts, so nothing to undo there.
 	_, _ = m.sql(ctx, fmt.Sprintf("ALTER USER '%s'@'localhost' ACCOUNT UNLOCK;", user))
-	// Creating a trigger, view or routine for another DEFINER needs one of
-	// these (see importDefinerGrants); the first that works is enough.
-	var first error
-	for _, q := range m.importDefinerGrants(user) {
-		_, err := m.sql(ctx, q)
-		if err == nil {
-			return strings.TrimSpace(out), nil
-		}
-		if first == nil {
-			first = err
-		}
-	}
-	return "", first
+	return strings.TrimSpace(out), nil
 }
 
-// dropImportUser removes the account after an import. Triggers, views,
-// routines and events that the dump created without a DEFINER clause run
-// as the account, though, and would fail without it. Then the account is
-// kept, with the privileges on its database only and locked, so nobody can
-// log in with it; the next import drops it when nothing uses it any more,
-// and so does deleting the database.
+// dropImportUser removes the account after an import. The triggers, views,
+// routines and events the dump created run as the account, though (see
+// definerRewriter), and would fail without it. Then the account is kept,
+// with the privileges on its database only and locked, so nobody can log
+// in with it; the next import drops it when nothing uses it any more, and
+// so does deleting the database.
 func (m *Manager) dropImportUser(ctx context.Context, name, user string) {
 	out, err := m.sql(ctx, fmt.Sprintf(`SELECT
  (SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = '%[1]s' AND DEFINER = '%[2]s@localhost') +
@@ -739,13 +753,52 @@ func (e *OtherDBError) Error() string {
 
 func (e *OtherDBError) Unwrap() error { return e.ue }
 
-// importError explains a failed import. The server refusing another
-// database becomes an OtherDBError; any other error keeps the client's own
-// message.
+var (
+	// What the clients say when they refuse a client command (see
+	// clientSafety): --binary-mode, MariaDB's --sandbox, MySQL's
+	// --skip-system-command.
+	//	ERROR at line 2: Unknown command '\!'.
+	clientCommandRe = regexp.MustCompile(`ERROR at line ([0-9]+): (?:Unknown command '\\.'|Not allowed in the sandbox mode|'system' command received)`)
+	// LOAD DATA LOCAL INFILE with --local-infile=0: MariaDB (4166, 1148
+	// before 10.5), MySQL's server (3948) and client (2068).
+	//	ERROR 4166 (HY000) at line 5: The used command is not allowed because the MariaDB server or client has disabled the local infile capability
+	localInfileRe = regexp.MustCompile(`ERROR (?:4166|1148|3948|2068) \([0-9A-Z]+\) at line ([0-9]+)`)
+)
+
+// RefusedError means a dump holds something an import does not do: a
+// command of the client (\! runs a shell command, source reads a file…) or
+// LOAD DATA LOCAL INFILE, which copies a file of the server into a table.
+// errors.As finds a *usererr.Error in it (import_client_command or
+// import_local_infile, with the line as detail), for the API; a job log
+// shows the English sentence.
+type RefusedError struct {
+	Line string
+	ue   *usererr.Error
+}
+
+func (e *RefusedError) Error() string {
+	if e.ue.Code == "import_local_infile" {
+		return fmt.Sprintf("line %s of the SQL file loads a file of this server into a table (LOAD DATA LOCAL INFILE), "+
+			"which Nefo does not allow in an import: remove that statement and import the file again", e.Line)
+	}
+	return fmt.Sprintf("line %s of the SQL file is a command of the mysql client (a line starting with a backslash, such as \\! or \\.), "+
+		"not SQL, and Nefo does not run such commands in an import: remove that line and import the file again", e.Line)
+}
+
+func (e *RefusedError) Unwrap() error { return e.ue }
+
+// importError explains a failed import. A refused client command or local
+// file becomes a RefusedError, the server refusing another database an
+// OtherDBError; any other error keeps the client's own message.
 func importError(name string, err error) error {
 	var re *run.Error
 	if err == nil || !errors.As(err, &re) {
 		return err
+	}
+	for code, rx := range map[string]*regexp.Regexp{"import_client_command": clientCommandRe, "import_local_infile": localInfileRe} {
+		if mm := rx.FindStringSubmatch(re.Output); mm != nil {
+			return &RefusedError{Line: mm[1], ue: &usererr.Error{Code: code, Detail: mm[1]}}
+		}
 	}
 	for _, rx := range []*regexp.Regexp{dbDeniedRe, tableDeniedRe} {
 		if mm := rx.FindStringSubmatch(re.Output); mm != nil && mm[1] != name {
@@ -772,6 +825,6 @@ func (m *Manager) Reset(ctx context.Context, name string) error {
 	}
 	_, err = m.sql(ctx, fmt.Sprintf("DROP DATABASE IF EXISTS `%[1]s`;\n"+
 		"CREATE DATABASE `%[1]s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"+
-		"GRANT ALL PRIVILEGES ON `%[1]s`.* TO '%[2]s'@'localhost';", d.Name, d.Username))
+		"GRANT ALL PRIVILEGES ON `%[3]s`.* TO '%[2]s'@'localhost';", d.Name, d.Username, grantPattern(d.Name)))
 	return err
 }

@@ -51,7 +51,9 @@ O certificado se renova sozinho, como os certificados dos sites; uma renovação
 ### Limites de login {#sign-in-limits}
 
 - 5 tentativas malsucedidas em 15 minutos bloqueiam o endereço por 15 minutos. A página de login então diz "Tentativas malsucedidas demais. Tente de novo em … segundos."
-- Uma senha errada e um código de dois fatores errado contam os dois. Uma senha atual errada nos formulários de senha e de 2FA da página **Conta** também conta.
+- Uma senha errada e um código de dois fatores errado contam os dois. Uma senha atual errada nos formulários de senha e de 2FA da página **Conta** também conta. E também no formulário **Nova chave** das chaves de API.
+- Tentativas enviadas ao mesmo tempo contam antes de serem respondidas: quando as falhas de um endereço e as verificações dele ainda em andamento somam 5, as próximas tentativas dele recebem "Tentativas de entrar demais ao mesmo tempo. Aguarde alguns segundos e tente de novo." Assim, um script que manda muitas senhas de uma vez continua tendo só 5 tentativas.
+- O painel verifica no máximo duas senhas ao mesmo tempo (uma em um servidor com menos de quatro CPUs), seja quem for que as envie, então uma enxurrada de logins não consegue tomar o processador. Uma tentativa que esperou a vez dela por 2 segundos recebe a mesma mensagem.
 - Os endereços IPv6 são contados por rede /64, porque um usuário geralmente controla uma /64 inteira.
 - Um login bem-sucedido zera a contagem.
 - Um nome de usuário errado e uma senha errada dão a mesma mensagem e levam o mesmo tempo, por isso a página de login não revela quais nomes de usuário existem.
@@ -67,7 +69,8 @@ Se você se trancar do lado de fora, espere 15 minutos. A contagem fica na memó
 
 - Um login dura 12 horas. Depois disso, você faz login de novo, mesmo que estivesse ativo.
 - Para encerrar a sessão, abra o menu da conta no canto superior direito e selecione **Sair**.
-- Trocar a sua senha encerra a sua sessão em todos os dispositivos. O `nefo reset-password` no servidor também.
+- Trocar a sua senha encerra a sua sessão em todos os dispositivos. O `nefo reset-password` no servidor também. Os dois também revogam as suas chaves de API, a não ser que você as mantenha (veja [Trocar a senha do painel](#change-the-panel-password)).
+- Quando uma sessão termina ao sair ou ao trocar a senha, os terminais web e de contêineres abertos com ela também fecham: na hora, ou em até 30 segundos depois do `nefo reset-password`.
 - O cookie de sessão não pode ser lido por scripts, só é enviado por HTTPS e só para o próprio caminho do painel.
 
 ### Cabeçalhos de segurança {#security-headers}
@@ -111,9 +114,10 @@ Sem o seu celular, o acesso root ao servidor é o único caminho de volta ao pai
 
 1. Vá até **Conta** → **Trocar senha**.
 2. Informe a sua **Senha atual** e depois a **Nova senha** duas vezes (**Repita a nova senha**). Ela precisa ter de 12 a 72 caracteres.
-3. Selecione **Trocar senha**.
+3. Deixe **Revogar também minhas chaves de API** marcado, a não ser que você tenha certeza de que ninguém mais conhecia a senha antiga. Quem a conhecia pode ter criado chaves de API próprias. Os scripts que usam as suas chaves param de funcionar até você dar chaves novas a eles (veja [Chaves de API](./api)).
+4. Selecione **Trocar senha**.
 
-A sua sessão é encerrada em todos os dispositivos. Faça login de novo com a nova senha.
+A sua sessão é encerrada em todos os dispositivos, e os terminais abertos nessas sessões fecham. Faça login de novo com a nova senha: a página de login diz quantas chaves de API foram revogadas.
 
 ## Log de atividades {#activity-log}
 
@@ -199,7 +203,7 @@ O Nefo configura duas jails em `/etc/fail2ban/jail.d/panel.conf`:
 | Jail | Vigia | Bloqueia depois de | Tempo de bloqueio |
 |---|---|---|---|
 | `sshd` | Os logins SSH, inclusive o SFTP | 5 falhas em 10 minutos | 1 hora |
-| `panel` | Os logins no painel que falham, ou que são recusados enquanto o endereço está bloqueado | 10 em 10 minutos | 1 hora |
+| `panel` | Os logins no painel que falham, ou que o limite de login recusa | 10 em 10 minutos | 1 hora |
 
 Um endereço bloqueado não consegue chegar à porta que a jail protege. O próprio limite de login do painel (5 falhas em 15 minutos) age primeiro. Um endereço que continua tentando enquanto está bloqueado é então bloqueado no firewall pela jail `panel`.
 
@@ -331,6 +335,8 @@ Vá até **Sites** → (site) → **Bloquear acesso**.
 - **Endereços IP bloqueados**: um endereço ou faixa IPv4 ou IPv6 por linha, como `203.0.113.7` ou `198.51.100.0/24`, até 200 por site. Os visitantes bloqueados recebem HTTP 403.
 
 Selecione **Salvar**. Os dois funcionam sozinhos, sem o firewall de aplicação web, e em todos os tipos de site, inclusive os de proxy reverso. A mesma aba tem a **Proteção por senha**, descrita em [Sites](./websites#suspend-redirect-or-password-protect-a-website).
+
+Atrás do proxy do Cloudflare, toda requisição vem dos endereços do Cloudflare, então o endereço de um visitante bloqueado nunca coincide e o limite de requisições conta todos os visitantes juntos. Ative **Os visitantes chegam pelo proxy do Cloudflare** na mesma aba: veja [Atrás do proxy do Cloudflare](./websites#behind-cloudflare-s-proxy).
 
 ### Verificação de malware {#malware-scan}
 

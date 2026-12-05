@@ -47,7 +47,9 @@ func TestExtractTar(t *testing.T) {
 	base := t.TempDir()
 	dir := filepath.Join(base, "public")
 	os.Mkdir(dir, 0o755)
-	n, err := extractTar(tar.NewReader(&buf), dir, "nextcloud/", -1, -1)
+	root, _ := os.OpenRoot(dir)
+	defer root.Close()
+	n, err := extractTar(tar.NewReader(&buf), root, "nextcloud/", -1, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +205,9 @@ func TestExtractZip(t *testing.T) {
 	base := t.TempDir()
 	dir := filepath.Join(base, "public")
 	os.Mkdir(dir, 0o755)
-	n, err := extractZip(zr, dir, "upload/", -1, -1)
+	root, _ := os.OpenRoot(dir)
+	defer root.Close()
+	n, err := extractZip(zr, root, "upload/", -1, -1)
 	if err != nil || n != 2 {
 		t.Fatalf("%d %v", n, err)
 	}
@@ -262,7 +266,9 @@ func TestClearOtherBits(t *testing.T) {
 	os.WriteFile(outside, nil, 0o644)
 	os.Chmod(outside, 0o666)
 	os.Symlink(outside, filepath.Join(dir, "link"))
-	if err := clearOtherBits(dir); err != nil {
+	root, _ := os.OpenRoot(dir)
+	defer root.Close()
+	if err := clearOtherBits(root, "."); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]os.FileMode{"cache": 0o770 | os.ModeSetgid | os.ModeDir, ".htaccess": 0o660} {
@@ -273,5 +279,42 @@ func TestClearOtherBits(t *testing.T) {
 	}
 	if fi, err := os.Stat(outside); err != nil || fi.Mode().Perm() != 0o666 {
 		t.Error("followed the link out of the folder")
+	}
+}
+
+// moveIntoSite puts a Composer project built in the build folder into the
+// site: its public folder's content into public/, the rest beside it.
+func TestMoveIntoSite(t *testing.T) {
+	site := t.TempDir()
+	for name, body := range map[string]string{
+		"public/index.html":             "placeholder",
+		".panel-build/public/index.php": "<?php",
+		".panel-build/artisan":          "#!/usr/bin/env php",
+		".panel-build/app/Models/x.php": "<?php // x",
+	} {
+		os.MkdirAll(filepath.Dir(filepath.Join(site, name)), 0o755)
+		os.WriteFile(filepath.Join(site, name), []byte(body), 0o644)
+	}
+	sr, err := os.OpenRoot(site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sr.Close()
+	if err := moveIntoSite(sr, ".panel-build"); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"public/index.php": "<?php", "artisan": "#!/usr/bin/env php", "app/Models/x.php": "<?php // x"} {
+		if b, err := os.ReadFile(filepath.Join(site, name)); err != nil || string(b) != want {
+			t.Errorf("%s: %q %v", name, b, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(site, "public", "index.html")); err == nil {
+		t.Error("the placeholder page stayed")
+	}
+	// A name that exists in the site already is not replaced.
+	os.MkdirAll(filepath.Join(site, ".panel-build"), 0o755)
+	os.WriteFile(filepath.Join(site, ".panel-build", "artisan"), []byte("new"), 0o644)
+	if err := moveIntoSite(sr, ".panel-build"); err == nil {
+		t.Error("replaced an existing file of the site")
 	}
 }

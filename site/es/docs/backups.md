@@ -63,6 +63,8 @@ El panel rechaza estas carpetas, cualquier carpeta dentro de ellas y cualquier c
 
 Así, no se puede hacer copia de seguridad de `/var` ni de `/var/lib` completos, pero sí de `/var/www` o de `/etc`.
 
+También se rechaza una carpeta cuya ruta pasa por un enlace simbólico que pudo crear o cambiar un usuario distinto de root, tanto para la copia de seguridad como para la restauración: si no, el usuario de un sitio web podría poner un enlace en lugar de una carpeta dentro del sitio, y la restauración vaciaría y llenaría la carpeta a la que apunta el enlace, como `/etc/profile.d`. Los enlaces que solo root puede cambiar, como `/lib` → `/usr/lib`, se siguen. Usa la ruta real de la carpeta.
+
 ## Copias de seguridad automáticas {#automatic-backups}
 
 1. Ve a **Copias de seguridad** y selecciona **Agregar programación**.
@@ -134,7 +136,7 @@ Selecciona **Probar y guardar**. El panel se conecta, escribe, enumera, lee y el
 
 ### Fijación de la clave de host {#host-key-pinning}
 
-**Probar y guardar** confía en la clave de host que presenta el servidor SFTP en ese momento, y la muestra en **Clave de host de confianza**. Cada conexión posterior debe presentar exactamente esa clave, o la subida de la copia de seguridad falla.
+El primer **Probar y guardar** confía en la clave de host que presenta el servidor SFTP en ese momento, y la muestra en **Clave de host de confianza**. Cada conexión posterior debe presentar exactamente esa clave, o la subida de la copia de seguridad falla. Esto incluye **Probar y guardar** para el mismo servidor y puerto: cambiar la cuenta, la carpeta o el cifrado mantiene la clave de confianza.
 
 Antes de confiar en el almacenamiento, compara la huella con la propia clave del servidor de copias de seguridad. En el servidor de copias de seguridad, ejecuta:
 
@@ -142,7 +144,7 @@ Antes de confiar en el almacenamiento, compara la huella con la propia clave del
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-Si el servidor de copias de seguridad se reinstaló o sus claves cambiaron a propósito, selecciona **Cambiar** y de nuevo **Probar y guardar** para confiar en la clave nueva. El panel avisa entonces de que la clave se reemplazó.
+Si el servidor presenta otra clave, **Probar y guardar** se detiene y muestra **El servidor presenta otra clave de host**, con la huella de confianza y la que presenta ahora. No se guarda nada. Si el servidor de copias de seguridad se reinstaló o sus claves cambiaron a propósito, comprueba la nueva huella en el servidor de copias de seguridad y selecciona **Confiar en la clave nueva y guardar**: el panel confía exactamente en esa clave y avisa de que la clave se reemplazó. Guardar otro servidor u otro puerto confía en la clave que presenta, como la primera vez.
 
 ::: warning
 Una clave de host cambiada también puede significar que alguien está interceptando la conexión. Si no esperabas el cambio, revisa el servidor de copias de seguridad antes de confiar en la clave nueva.
@@ -230,7 +232,7 @@ Sin la frase de contraseña, las copias de seguridad cifradas no se pueden resta
 
 Qué cambia:
 
-- La copia cifrada se llama como la copia de seguridad, con `.enc` agregado: `example.com_20261126-030000.tar.gz.enc`.
+- La copia cifrada se llama como la copia de seguridad, con `.enc` agregado: `example.com_20261126-030000.tar.gz.enc`. Un archivo con ese nombre debe estar cifrado: un archivo comprimido sin cifrar llamado `.enc` se rechaza, porque el panel nunca sube uno así.
 - En la lista de **Copias de seguridad**, la etiqueta del almacenamiento en la columna **Guardada en** muestra un candado en lugar de una nube.
 - La fila del almacenamiento en **Almacenamiento remoto** muestra **Cifrado**.
 - La frase de contraseña no se vuelve a mostrar nunca. Para conservarla cuando cambies otros ajustes, deja vacía la **Frase de contraseña**.
@@ -259,7 +261,7 @@ Cifrar cuesta poco: derivar la clave tarda alrededor de un cuarto de segundo y u
 2. Selecciona **Restaurar** en su fila.
 3. Escribe el nombre que pide el cuadro de diálogo (el dominio, el nombre de la base de datos, la ruta de la carpeta o el nombre de la aplicación) y selecciona **Restaurar**.
 
-El panel primero comprueba la suma de verificación SHA-256 del archivo comprimido, y rechaza un archivo dañado antes de cambiar nada. Si el archivo ya no está en este servidor, se descarga desde el almacenamiento remoto.
+El panel primero comprueba la suma de verificación SHA-256 del archivo comprimido, y rechaza un archivo dañado antes de cambiar nada. Si el archivo ya no está en este servidor, se descarga desde el almacenamiento remoto. Una copia de seguridad encontrada en un almacenamiento no tiene suma de verificación: el panel la lee entera en su lugar, y la restaura con menos permisos (consulta [Copias de seguridad encontradas en un almacenamiento](#found-backups)).
 
 Si la copia está cifrada, el panel la descifra mientras la descarga, con la frase de contraseña del almacenamiento (o una anterior que este servidor recuerde). La comprobación SHA-256 se hace después sobre el archivo comprimido descifrado, como con cualquier otra copia de seguridad. Cuando una copia de seguridad solo está en el almacenamiento remoto y su copia está cifrada, el cuadro de diálogo **Restaurar** tiene un campo **Frase de contraseña de cifrado (opcional)**. Déjalo vacío para usar la frase de contraseña del almacenamiento. Escribe la frase que estaba en uso cuando se subió la copia si desde entonces el almacenamiento se volvió a configurar, por ejemplo después de quitarlo y agregarlo con una frase de contraseña nueva.
 
@@ -282,9 +284,20 @@ Qué reemplaza una restauración:
 | **Sitio web** | Se eliminan todos los archivos de la carpeta del sitio web, salvo `tmp` y `logs`, y los archivos de la copia de seguridad se vuelven a poner con el usuario del sitio web como propietario. Cada base de datos de la copia de seguridad se vacía y se llena con su volcado. Una base de datos que ya no existe se vuelve a crear, vinculada al sitio web, con la contraseña de su usuario tomada de la copia de seguridad (las copias hechas antes de v0.24.0 no la tienen: la base de datos recibe entonces una contraseña nueva). Una base de datos que ya no está vinculada a ningún sitio web se vincula al sitio restaurado. En WordPress, la contraseña actual de la base de datos se escribe en `wp-config.php` |
 | **Base de datos** | La base de datos se elimina, se vuelve a crear vacía y se llena con el volcado |
 | **Carpeta** | Primero, la copia de seguridad se descomprime junto al contenido actual. Solo cuando eso funcionó se reemplaza el contenido de la carpeta, así que una copia de seguridad dañada deja la carpeta como estaba. Los archivos agregados desde la copia de seguridad se eliminan. Vuelven los propietarios, los permisos y los enlaces simbólicos. Una carpeta que falta se crea |
-| **Aplicación** | Los contenedores de la aplicación se detienen, su carpeta y sus datos se reemplazan, los contenedores se vuelven a iniciar y se cargan los volcados de las bases de datos. También vuelven las contraseñas guardadas en la copia de seguridad |
+| **Aplicación** | Los contenedores de la aplicación se detienen, sus datos se reemplazan, los contenedores se vuelven a iniciar y se cargan los volcados de las bases de datos. También vuelven las contraseñas guardadas en la copia de seguridad. El archivo Compose y los archivos de secretos los vuelve a escribir el panel; nunca se toman de la copia de seguridad (consulta [Copias de seguridad de aplicaciones](#app-backups)) |
 
 Los volcados de las copias de seguridad de sitios web y bases de datos se cargan como una [importación](./databases#import) en la página **Bases de datos**: como un usuario temporal de MariaDB o MySQL que solo puede usar esa base de datos, así que un volcado nunca escribe en otra base de datos.
+
+### Copias de seguridad encontradas en un almacenamiento {#found-backups}
+
+Una copia de seguridad que **Buscar copias de seguridad** encontró en un almacenamiento y que agregaste a la lista no tiene suma de verificación registrada: el panel no puede saber quién la hizo, porque cualquiera que pueda escribir en el almacenamiento puede poner un archivo ahí. Su diálogo de restauración muestra lo que la copia configura antes de que confirmes, y la restauración toma de ella menos que de las copias del propio panel:
+
+- solo las bases de datos que la copia lista, y para un sitio web solo sus propias bases de datos o las que aún no existen aquí;
+- las directivas propias del servidor web del sitio solo si marcas **Usar estas directivas** en el diálogo;
+- un proxy inverso hacia este mismo servidor solo si marcas **Volver a crear este proxy a una dirección de este servidor** en el diálogo, y nunca uno hacia una dirección de enlace local o de metadatos de la nube;
+- para una carpeta: ningún archivo de root, ningún bit setuid o setgid y ningún enlace simbólico fuera de la carpeta.
+
+Consulta los detalles en [Copias de seguridad encontradas en un almacenamiento](./restore-new-server#found-backups).
 
 ### Restaurar un sitio web que se eliminó {#restore-a-website-that-was-deleted}
 
@@ -305,6 +318,8 @@ Las aplicaciones Docker de la [tienda de aplicaciones](./apps) guardan sus datos
 - Antes de actualizar una aplicación, el panel hace primero una copia de seguridad. Si esa copia falla, la actualización no empieza.
 
 Según la aplicación, el panel pausa sus contenedores mientras copia sus archivos, o primero vuelca sus bases de datos con sus propias herramientas. Restaura las copias de seguridad de aplicaciones en la página **Copias de seguridad**, como cualquier otra. Una restauración necesita que la aplicación esté instalada. Después de desinstalar una aplicación, sus copias de seguridad se quedan en la lista con su nombre y su logotipo: vuelve a instalar la aplicación (si tiene sitio web, en el mismo dominio) y luego restaura.
+
+Una restauración toma de la copia de seguridad solo los datos de la aplicación (`data/` en su carpeta). El archivo Compose y los archivos de secretos se vuelven a escribir para la aplicación tal como está instalada, y se comprueban con las [comprobaciones de seguridad](./apps#the-safety-checks-on-docker-apps) antes de que arranquen los contenedores. La carpeta de datos y cada carpeta de volumen deben ser carpetas reales: un enlace simbólico o un archivo especial ahí hace que la copia se rechace antes de cambiar nada. Las contraseñas guardadas en la copia solo se recuperan si tienen la forma de las que genera el panel.
 
 ## Eliminar una copia de seguridad {#delete-a-backup}
 

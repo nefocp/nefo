@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/secure"
 	"github.com/nefocp/nefo/internal/store"
 	"github.com/nefocp/nefo/internal/usererr"
@@ -101,12 +102,20 @@ func checkAdminPassword(p string) error {
 // placeholder page does not count.
 func (m *Manager) publicIsEmpty(site *store.Site) error {
 	public := filepath.Join(m.paths.siteRoot(site.Domain), "public")
-	entries, err := os.ReadDir(public)
+	r, err := m.siteDir(site, "public")
+	if errors.Is(err, fsutil.ErrLink) {
+		return usererr.New("folder_is_link", public)
+	}
 	if err != nil {
 		return err
 	}
-	for _, e := range entries {
-		if e.Name() == "index.html" && m.isPlaceholder(filepath.Join(public, "index.html")) {
+	defer r.Close()
+	names, err := fsutil.ReadDirNames(r, ".")
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		if n == "index.html" && isPlaceholder(r, "index.html") {
 			continue
 		}
 		return usererr.New("site_not_empty", public)
@@ -114,9 +123,40 @@ func (m *Manager) publicIsEmpty(site *store.Site) error {
 	return nil
 }
 
-func (m *Manager) isPlaceholder(p string) bool {
-	b, err := os.ReadFile(p)
-	return err == nil && len(b) < 4096 && bytes.Contains(b, []byte("placeholder page was created by the server's control panel"))
+// isPlaceholder reports whether name in r is the panel's welcome page.
+func isPlaceholder(r *os.Root, name string) bool {
+	b, err := fsutil.ReadRegular(r, name, 4096)
+	return err == nil && bytes.Contains(b, []byte("placeholder page was created by the server's control panel"))
+}
+
+// siteDir opens the folder rel of a site ("." for the site's folder
+// itself) as an os.Root, reached without following a link (see
+// fsutil.OpenRootIn): the site's user can replace public/ or data/ with a
+// link to /etc or to another site at any moment, and the panel, as root,
+// must never write, chown or read through it. Everything an install or an
+// import does in the site goes through such a root.
+func (m *Manager) siteDir(site *store.Site, rel string) (*os.Root, error) {
+	dir := m.paths.siteRoot(site.Domain)
+	r, err := fsutil.OpenRootIn(dir, rel)
+	if errors.Is(err, fsutil.ErrLink) {
+		return nil, fmt.Errorf("%s is a symbolic link, not a folder, so the panel does not write into it (replace it with a real folder): %w",
+			filepath.Join(dir, filepath.FromSlash(rel)), fsutil.ErrLink)
+	}
+	return r, err
+}
+
+// removeIn removes name inside r if it is there.
+func removeIn(r *os.Root, name string) error {
+	if err := r.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// existsIn reports whether name is a regular file inside r (not a link).
+func existsIn(r *os.Root, name string) bool {
+	fi, err := r.Lstat(name)
+	return err == nil && fi.Mode().IsRegular()
 }
 
 // InstallWordPress downloads WordPress into an empty site, writes
@@ -145,6 +185,11 @@ func (m *Manager) InstallWordPress(ctx context.Context, siteID int64, req WordPr
 	if err != nil {
 		return err
 	}
+	pub, err := m.siteDir(site, "public")
+	if err != nil {
+		return err
+	}
+	defer pub.Close()
 
 	lg.Logf("Downloading WordPress")
 	archive, size, err := downloadWordPress(ctx)
@@ -165,9 +210,9 @@ func (m *Manager) InstallWordPress(ctx context.Context, siteID int64, req WordPr
 		}
 	}()
 
-	removeIfExists(filepath.Join(public, "index.html"))
+	removeIn(pub, "index.html")
 	lg.Logf("Extracting the files")
-	n, err := extractWordPress(archive, public, uid, gid)
+	n, err := extractWordPress(archive, pub, uid, gid)
 	if err != nil {
 		return err
 	}
@@ -178,7 +223,7 @@ func (m *Manager) InstallWordPress(ctx context.Context, siteID int64, req WordPr
 	if err != nil {
 		return err
 	}
-	if err := writeOwned(public, "wp-config.php", cfg, 0o600, uid, gid); err != nil {
+	if err := writeOwned(pub, "wp-config.php", cfg, 0o600, uid, gid); err != nil {
 		return err
 	}
 
@@ -223,13 +268,17 @@ func (m *Manager) UpdateDBPassword(ctx context.Context, siteID int64, dbName, pa
 	if validate.DBPassword(password) != nil {
 		return errors.New("invalid database password")
 	}
-	public := filepath.Join(m.paths.siteRoot(site.Domain), "public")
-	root, err := os.OpenRoot(public)
+	root, err := m.siteDir(site, "public")
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	b, err := root.ReadFile("wp-config.php")
+	f, fi, err := fsutil.OpenRegular(root, "wp-config.php")
+	if err != nil {
+		return err
+	}
+	b, err := io.ReadAll(io.LimitReader(f, 1<<20))
+	f.Close()
 	if err != nil {
 		return err
 	}
@@ -240,7 +289,10 @@ func (m *Manager) UpdateDBPassword(ctx context.Context, siteID int64, dbName, pa
 		return errors.New("wp-config.php: DB_PASSWORD not found; update it by hand")
 	}
 	b = wpDefineRe.ReplaceAllLiteral(b, []byte("define( 'DB_PASSWORD', '"+password+"' );"))
-	if err := root.WriteFile("wp-config.php", b, 0o600); err != nil {
+	// Same owner and mode as before (root's on a site whose files are
+	// locked), through a new file renamed into place.
+	owner, group := fsutil.Owner(fi)
+	if err := fsutil.WriteOwned(root, "wp-config.php", b, fi.Mode().Perm(), owner, group); err != nil {
 		return err
 	}
 	// OPcache keeps the old wp-config.php for up to two seconds; a reload
@@ -318,15 +370,10 @@ func downloadWordPress(ctx context.Context) (*os.File, int64, error) {
 	return download(ctx, app.PHP.Download.URL, app.PHP.Download.SHA256)
 }
 
-// extractWordPress unpacks the wordpress/ folder of the archive into dir.
-// It works inside an os.Root, so no entry (and no symlink planted in the
-// folder) can write outside dir. Links in the archive are skipped.
-func extractWordPress(archive io.Reader, dir string, uid, gid int) (int, error) {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return 0, err
-	}
-	defer root.Close()
+// extractWordPress unpacks the wordpress/ folder of the archive into root
+// (a site's public folder, see siteDir): no entry, and no symlink planted
+// in the folder, can write outside it. Links in the archive are skipped.
+func extractWordPress(archive io.Reader, root *os.Root, uid, gid int) (int, error) {
 	gz, err := gzip.NewReader(archive)
 	if err != nil {
 		return 0, err
@@ -347,30 +394,16 @@ func extractWordPress(archive io.Reader, dir string, uid, gid int) (int, error) 
 		}
 		switch h.Typeflag {
 		case tar.TypeDir:
-			if err := root.MkdirAll(name, 0o755); err != nil {
-				return count, err
-			}
-			if err := chmodChown(root, name, 0o755, uid, gid); err != nil {
+			if err := mkdirAllIn(root, name, uid, gid); err != nil {
 				return count, err
 			}
 		case tar.TypeReg:
 			if d := path.Dir(name); d != "." {
-				if err := root.MkdirAll(d, 0o755); err != nil {
+				if err := mkdirAllIn(root, d, uid, gid); err != nil {
 					return count, err
 				}
 			}
-			f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
-			if err != nil {
-				return count, err
-			}
-			_, err = io.Copy(f, io.LimitReader(tr, wordpressMaxSize))
-			if cerr := f.Close(); err == nil {
-				err = cerr
-			}
-			if err != nil {
-				return count, err
-			}
-			if err := chmodChown(root, name, 0o644, uid, gid); err != nil {
+			if err := writeEntry(root, name, tr, wordpressMaxSize, uid, gid); err != nil {
 				return count, err
 			}
 			count++
@@ -379,44 +412,45 @@ func extractWordPress(archive io.Reader, dir string, uid, gid int) (int, error) 
 	return count, nil
 }
 
-// chmodChown sets a mode and owner; uid -1 leaves the owner alone.
+// chmodChown sets a mode and owner (uid -1 leaves the owner alone) through
+// an open handle of name: a link there is refused, not followed (see
+// fsutil.OpenNoFollow).
 func chmodChown(root *os.Root, name string, mode os.FileMode, uid, gid int) error {
-	if err := root.Chmod(name, mode); err != nil {
+	f, _, err := fsutil.OpenNoFollow(root, name, os.O_RDONLY)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := f.Chmod(mode); err != nil {
 		return err
 	}
 	if uid < 0 {
 		return nil
 	}
-	return root.Lchown(name, uid, gid)
+	return f.Chown(uid, gid)
 }
 
-func writeOwned(dir, name string, data []byte, mode os.FileMode, uid, gid int) error {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	if err := root.WriteFile(name, data, mode); err != nil {
-		return err
-	}
-	return chmodChown(root, name, mode, uid, gid)
+// writeOwned writes the file name inside root with a mode and owner,
+// replacing (never writing through) a link or hard link that is there
+// (see fsutil.WriteOwned).
+func writeOwned(root *os.Root, name string, data []byte, mode os.FileMode, uid, gid int) error {
+	return fsutil.WriteOwned(root, name, data, mode, uid, gid)
 }
 
 // emptyPublic removes everything in a site's public folder and puts the
-// placeholder page back.
+// placeholder page back. A public folder that is a link is left alone.
 func (m *Manager) emptyPublic(site *store.Site, uid, gid int) {
-	public := filepath.Join(m.paths.siteRoot(site.Domain), "public")
-	root, err := os.OpenRoot(public)
+	root, err := m.siteDir(site, "public")
 	if err != nil {
 		return
 	}
 	defer root.Close()
-	entries, _ := os.ReadDir(public)
-	for _, e := range entries {
-		root.RemoveAll(e.Name())
+	names, _ := fsutil.ReadDirNames(root, ".")
+	for _, n := range names {
+		root.RemoveAll(n)
 	}
 	if page, err := renderWelcome(site.Domain); err == nil {
-		writeOwned(public, "index.html", page, 0o640, uid, gid)
+		writeOwned(root, "index.html", page, 0o640, uid, gid)
 	}
 }
 

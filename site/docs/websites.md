@@ -248,7 +248,20 @@ On OpenLiteSpeed, the tab says that LSCache, its own page cache, is built in: fo
 
 **Password.** On the **Block access** tab, under **Password protection**, tick **Protect with a password** and enter a **User name** and a **Password** of 8 to 72 characters. The browser then asks for them before it shows the site. Leave the password empty later to keep the current one. Let's Encrypt validation and Git webhooks still reach the site.
 
-The same tab blocks IP addresses and, on Nginx, limits requests per visitor: see [Security](./security#rate-limit-and-blocked-addresses). To keep out whole countries, see [Country blocking](./website-protection#block-or-allow-countries).
+The same tab blocks IP addresses and, on Nginx, limits requests per visitor: see [Security](./security#rate-limit-and-blocked-addresses). To keep out whole countries, see [Country blocking](./website-protection#block-or-allow-countries). For a website behind Cloudflare's proxy, see the next section.
+
+## Behind Cloudflare's proxy {#behind-cloudflare-s-proxy}
+
+When a website's DNS record is proxied by Cloudflare (the orange cloud), every request reaches the server from one of Cloudflare's addresses. The access log, PHP (`REMOTE_ADDR`), the blocked IP addresses, the rate limit and the traffic statistics then see Cloudflare instead of the visitor: blocking a visitor's address does nothing, and the rate limit counts all visitors together.
+
+To see each visitor's own address, open **Websites** → (site) → **Block access** and turn on **Visitors come through Cloudflare's proxy**. It is off for every website until you turn it on, and it takes effect at once.
+
+- The web server takes the visitor's address from the `CF-Connecting-IP` header that Cloudflare adds, but only on requests that come from Cloudflare's addresses. Anyone can send that header, so on every other request it is ignored and the sender's own address counts. The setting does no harm on a website that is not behind the proxy.
+- An app website, or the upstream of a reverse proxy website that sends the **X-Forwarded-\* headers**, receives the visitor's address in the `X-Real-IP` header.
+- Nefo uses the list of Cloudflare's addresses that country blocking uses: a list built into the panel, refreshed from Cloudflare once a month while a website uses either setting. Nothing else runs, and nothing is downloaded while no website uses them.
+- It works on Nginx and Apache. OpenLiteSpeed can only do this for the whole server, and it would also take the address from the `X-Real-IP` or `X-Forwarded-For` headers, which visitors can set themselves through Cloudflare, so the switch is not available there.
+- On Apache, [country blocking](./website-protection#behind-cloudflare) already does this while it is on.
+- On Nginx, if the website's own directives (see [Rewrite rules and your own directives](#rewrite-rules-and-your-own-directives)) set `real_ip_header`, Nefo refuses to turn the setting on. Remove those lines first.
 
 ## Custom 404 page and hotlink protection
 
@@ -395,7 +408,7 @@ A WordPress site is copied like a [staging copy](./wordpress#make-a-staging-copy
 
 ### Not copied
 
-Aliases, the certificate, password protection, redirects and firewall settings, country blocking, the file lock, cron jobs, Git deploy settings, SFTP access, monitoring and backup schedules.
+Aliases, the certificate, password protection, redirects and firewall settings, country blocking, the file lock, the Cloudflare proxy setting, cron jobs, Git deploy settings, SFTP access, monitoring and backup schedules.
 
 If a step fails, Nefo removes everything it created for the copy: the website, its Linux user, the new databases, the copied background programs and, for a Docker app, the new containers and their data. The original keeps running.
 

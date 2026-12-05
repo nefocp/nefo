@@ -274,6 +274,14 @@ func (m *Manager) Cancel(id string) bool {
 	if j == nil || j.id != id || j.cancel == nil {
 		return false
 	}
+	// A job that has just finished stays m.running for a moment, until
+	// its goroutine clears it: it is no longer something to cancel.
+	j.mu.Lock()
+	done := j.status != StatusRunning
+	j.mu.Unlock()
+	if done {
+		return false
+	}
 	j.cancel()
 	return true
 }

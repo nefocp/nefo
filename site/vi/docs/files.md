@@ -27,7 +27,7 @@ Bên trong thư mục của một website, ví dụ `/var/www/example.com`, mọ
 - Đường dẫn không thể leo ra ngoài bằng `..`, và liên kết tượng trưng không thể trỏ ra ngoài thư mục. Một site bị hack có cài sẵn liên kết tới `/etc` cũng không lừa được panel động vào file hệ thống.
 - File và thư mục mới thuộc về user của website, để PHP của site dùng được chúng.
 - Không thể di chuyển, nén hay giải nén giữa thư mục của một website và thư mục khác. Thay vào đó, hãy tải file về rồi tải lên chỗ bạn cần.
-- Khi file của website đang [bị khóa](./website-protection#lock-a-website-s-files), bạn chỉ thay đổi được các thư mục cho phép ghi của nó và các thư mục `tmp` và `logs`. Ở những chỗ khác trong thư mục website, trình quản lý file từ chối và báo rằng file đang bị khóa.
+- Khi file của website đang [bị khóa](./website-protection#lock-a-website-s-files), bạn chỉ thay đổi được các thư mục cho phép ghi của nó và các thư mục `tmp` và `logs`. Ở những chỗ khác trong thư mục website, trình quản lý file từ chối và báo rằng file đang bị khóa. Ở đó nó cũng không thay đổi gì qua liên kết tượng trưng, vì user của website có thể đặt trong thư mục được ghi một liên kết trỏ vào thư mục bị khóa.
 
 Các thư mục sau không thể xóa, đổi tên hay đổi quyền:
 
@@ -42,7 +42,7 @@ Các thư mục sau không thể xóa, đổi tên hay đổi quyền:
 2. Sửa nội dung. Ctrl+S để lưu, phím Tab chèn một ký tự tab.
 3. Chọn **Lưu**, rồi **Đóng**.
 
-Trình soạn thảo mở được file văn bản tối đa 2 MB. File nhị phân và file lớn hơn bị từ chối: hãy tải chúng về. File sau khi lưu vẫn giữ nguyên quyền và chủ sở hữu. Nếu bạn đóng trình soạn thảo khi còn thay đổi chưa lưu, panel sẽ hỏi trước.
+Trình soạn thảo mở được file văn bản tối đa 2 MB. File nhị phân và file lớn hơn bị từ chối: hãy tải chúng về. FIFO và các file đặc biệt khác cũng bị từ chối, kể cả khi một file bị đổi thành chúng ngay lúc đang mở. File sau khi lưu vẫn giữ nguyên quyền và chủ sở hữu. Nếu bạn đóng trình soạn thảo khi còn thay đổi chưa lưu, panel sẽ hỏi trước.
 
 Để tạo file, chọn **File mới**, nhập tên ở ô **Tên file mới** rồi chọn **OK**. Để tạo thư mục, chọn **Thư mục mới**. File mới có quyền `0644`, thư mục mới có quyền `0755`.
 
@@ -56,7 +56,7 @@ Thanh tiến trình cho biết quá trình tải lên. Mỗi lần tải lên t�
 
 ## Tải file về {#download-a-file}
 
-Mở menu của file và chọn **Tải về**. Chỉ tải về được file. Muốn tải cả thư mục, hãy nén nó trước.
+Mở menu của file và chọn **Tải về**. Chỉ tải về được file, không tải được FIFO hay các file đặc biệt khác. Muốn tải cả thư mục, hãy nén nó trước.
 
 ## Tải file từ URL {#download-from-a-url}
 
@@ -114,6 +114,8 @@ Panel giải nén được file `.zip`, `.tar.gz`, `.tgz` và `.tar`:
 
 - File đã có cùng tên sẽ bị ghi đè.
 - Liên kết tượng trưng và file đặc biệt trong file nén bị bỏ qua.
+- Không có gì được ghi qua liên kết tượng trưng: nếu một thư mục trong đường dẫn của file nén là liên kết tượng trưng trên máy chủ, việc giải nén dừng lại kèm thông báo, còn file mà file nén mang vào sẽ thay thế liên kết tượng trưng cùng tên thay vì ghi vào nơi nó trỏ tới. Trong thư mục của website, thư mục đích cũng không được là liên kết tượng trưng.
+- Ở website có [file bị khóa](./website-protection#lock-a-website-s-files), mọi file và thư mục mà file nén tạo ra phải nằm trong thư mục được ghi.
 - File nhận quyền `0644`, hoặc `0755` nếu vốn là file thực thi. Trong thư mục website, file thuộc về user của website; ở nơi khác, file thuộc về root.
 - File nén có nội dung trên 20 GB hoặc hơn 500.000 file bị từ chối.
 

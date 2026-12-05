@@ -248,7 +248,20 @@ En OpenLiteSpeed, la pestaña indica que LSCache, su propia caché de páginas, 
 
 **Contraseña.** En la pestaña **Bloquear acceso**, en **Protección con contraseña**, marca **Proteger con contraseña** y escribe un **Nombre de usuario** y una **Contraseña** de 8 a 72 caracteres. El navegador los pide entonces antes de mostrar el sitio. Más adelante, deja la contraseña vacía para conservar la actual. La validación de Let's Encrypt y los webhooks de Git siguen llegando al sitio.
 
-La misma pestaña bloquea direcciones IP y, en Nginx, limita las solicitudes por visitante: consulta [Seguridad](./security#rate-limit-and-blocked-addresses). Para dejar fuera países enteros, consulta [Bloqueo por país](./website-protection#block-or-allow-countries).
+La misma pestaña bloquea direcciones IP y, en Nginx, limita las solicitudes por visitante: consulta [Seguridad](./security#rate-limit-and-blocked-addresses). Para dejar fuera países enteros, consulta [Bloqueo por país](./website-protection#block-or-allow-countries). Para un sitio web detrás del proxy de Cloudflare, consulta la sección siguiente.
+
+## Detrás del proxy de Cloudflare {#behind-cloudflare-s-proxy}
+
+Cuando el registro DNS de un sitio web pasa por el proxy de Cloudflare (la nube naranja), cada solicitud llega al servidor desde una de las direcciones de Cloudflare. El registro de accesos, PHP (`REMOTE_ADDR`), las direcciones IP bloqueadas, el límite de solicitudes y las estadísticas de tráfico ven entonces a Cloudflare en lugar del visitante: bloquear la dirección de un visitante no sirve de nada, y el límite de solicitudes cuenta a todos los visitantes juntos.
+
+Para ver la dirección de cada visitante, abre **Sitios web** → (sitio) → **Bloquear acceso** y activa **Los visitantes llegan a través del proxy de Cloudflare**. Está desactivado en todos los sitios web hasta que lo actives, y se aplica al instante.
+
+- El servidor web toma la dirección del visitante del encabezado `CF-Connecting-IP` que añade Cloudflare, pero solo en las solicitudes que vienen de direcciones de Cloudflare. Cualquiera puede enviar ese encabezado, así que en todas las demás solicitudes se ignora y cuenta la dirección del propio remitente. El ajuste no hace ningún daño en un sitio web que no está detrás del proxy.
+- Un sitio web de aplicación, o el destino de un sitio web de proxy inverso que envía los **Encabezados X-Forwarded-\***, recibe la dirección del visitante en el encabezado `X-Real-IP`.
+- Nefo usa la lista de direcciones de Cloudflare que usa el bloqueo por país: una lista integrada en el panel, que se actualiza desde Cloudflare una vez al mes mientras algún sitio web usa cualquiera de los dos ajustes. No se ejecuta nada más, y no se descarga nada mientras ningún sitio web los usa.
+- Funciona en Nginx y Apache. OpenLiteSpeed solo puede hacerlo para todo el servidor, y además tomaría la dirección de los encabezados `X-Real-IP` o `X-Forwarded-For`, que los visitantes pueden poner ellos mismos a través de Cloudflare, así que el interruptor no está disponible allí.
+- En Apache, el [bloqueo por país](./website-protection#behind-cloudflare) ya lo hace mientras está activado.
+- En Nginx, si las directivas propias del sitio web (consulta [Reglas de reescritura y tus propias directivas](#rewrite-rules-and-your-own-directives)) definen `real_ip_header`, Nefo se niega a activar el ajuste. Quita esas líneas primero.
 
 ## Página 404 personalizada y protección contra hotlinking {#custom-404-page-and-hotlink-protection}
 
@@ -395,7 +408,7 @@ Un sitio WordPress se copia como una [copia de staging](./wordpress#make-a-stagi
 
 ### Lo que no se copia {#not-copied}
 
-Los alias, el certificado, la protección con contraseña, las redirecciones y los ajustes del firewall, el bloqueo por país, el bloqueo de archivos, las tareas cron, los ajustes de despliegue con Git, el acceso SFTP, el monitoreo y las programaciones de copias de seguridad.
+Los alias, el certificado, la protección con contraseña, las redirecciones y los ajustes del firewall, el bloqueo por país, el bloqueo de archivos, el ajuste del proxy de Cloudflare, las tareas cron, los ajustes de despliegue con Git, el acceso SFTP, el monitoreo y las programaciones de copias de seguridad.
 
 Si un paso falla, Nefo quita todo lo que creó para la copia: el sitio web, su usuario de Linux, las bases de datos nuevas, los programas en segundo plano copiados y, en una aplicación Docker, los contenedores nuevos y sus datos. El original sigue funcionando.
 

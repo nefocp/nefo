@@ -104,7 +104,7 @@ Nefo se niega a hacer una copia cuando:
 
 - MariaDB no está en ejecución;
 - el dominio de staging ya lo usa un sitio web, o su carpeta existe en `/var/www`;
-- `wp-config.php` no está en la carpeta `public` del sitio;
+- `wp-config.php` no está en la carpeta `public` del sitio, o `public` es un enlace simbólico;
 - `DB_NAME` en `wp-config.php` no es un valor simple entre comillas, o el nombre de la base de datos usa caracteres distintos de letras minúsculas, dígitos y `_`;
 - la base de datos del sitio está en otro servidor;
 - el sitio es una red multisitio.
@@ -139,6 +139,7 @@ Un paso a producción reemplaza el sitio en producción. Lo que se haya agregado
 Nefo se niega a pasar a producción cuando:
 
 - el sitio no es una copia de staging, o su sitio en producción se eliminó;
+- la carpeta `public` de la copia de staging o del sitio en producción es un enlace simbólico (un sitio hackeado podría apuntarla a la carpeta de otro sitio web);
 - pasas la base de datos y MariaDB no está en ejecución, la base de datos en producción no está en la página **Bases de datos**, ambos sitios usan la misma base de datos, sus prefijos de tabla (`$table_prefix`) son distintos, o uno de los motivos de la lista de arriba se aplica a cualquiera de los dos `wp-config.php`.
 
 Los ajustes de `wp-config.php` nunca se pasan: cámbialos tú mismo en el sitio en producción.

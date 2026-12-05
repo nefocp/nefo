@@ -61,7 +61,9 @@ func TestExtractWordPressStaysInside(t *testing.T) {
 		"/etc/evil":                "bad",
 		"other/file.php":           "bad",
 	})
-	n, err := extractWordPress(bytes.NewReader(archive), dir, os.Getuid(), os.Getgid())
+	root, _ := os.OpenRoot(dir)
+	defer root.Close()
+	n, err := extractWordPress(bytes.NewReader(archive), root, os.Getuid(), os.Getgid())
 	if err != nil {
 		t.Fatal(err)
 	}

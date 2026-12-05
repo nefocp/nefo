@@ -50,6 +50,7 @@ const driveEnc = ref(encOf())
 
 function open(kind) {
   clearMessages()
+  keyChange.value = null
   const s3 = props.s3 ?? {}
   s3Form.value = { endpoint: s3.endpoint ?? '', region: s3.region ?? '', bucket: s3.bucket ?? '', prefix: s3.prefix ?? '', access_key: s3.access_key ?? '', secret_key: '' }
   const f = props.sftp ?? {}
@@ -83,19 +84,31 @@ async function saveS3() {
   }
 }
 
-async function saveSFTP() {
+// The same server saved again must present the trusted host key. A new
+// one is shown next to the old one, and trusted only when the admin
+// confirms that very key (accept).
+const keyChange = ref(null) // { old, new }
+
+async function saveSFTP(accept = '') {
   clearMessages()
+  keyChange.value = null
   if ((error.value = encryptionError(sftpEnc.value, t))) return
   busy.value = true
   try {
-    const res = await api('PUT', 'api/backups/sftp', { ...sftpForm.value, port: Number(sftpForm.value.port) || 22, ...encryptionFields(sftpEnc.value) })
+    const body = { ...sftpForm.value, port: Number(sftpForm.value.port) || 22, ...encryptionFields(sftpEnc.value) }
+    if (accept) body.accept_host_key = accept
+    const res = await api('PUT', 'api/backups/sftp', body)
     form.value = ''
     const key = `${res.sftp.host_key_type} ${res.sftp.host_key_fingerprint}`
     notice.value = t('backups.sftp_saved', { key })
     if (res.previous_fingerprint) warning.value = t('backups.sftp_key_replaced', { old: res.previous_fingerprint, key })
     emit('changed')
   } catch (e) {
-    error.value = errorMessage(e)
+    if (e.code === 'backup_sftp_host_key_changed' && e.data?.new_fingerprint) {
+      keyChange.value = { old: e.data.old_fingerprint, new: e.data.new_fingerprint }
+    } else {
+      error.value = errorMessage(e)
+    }
   } finally {
     busy.value = false
   }
@@ -351,8 +364,18 @@ async function remove(kind) {
       </form>
 
       <!-- SFTP -->
-      <form v-else-if="form === 'sftp'" class="stack" @submit.prevent="saveSFTP">
+      <form v-else-if="form === 'sftp'" class="stack" @submit.prevent="saveSFTP()">
         <p class="muted small">{{ t('backups.sftp_hint') }}</p>
+        <div v-if="keyChange" class="alert alert-warn stack-tight" role="alert">
+          <strong>{{ t('backups.sftp_key_changed_title') }}</strong>
+          <span>{{ t('backups.sftp_key_changed') }}</span>
+          <span>{{ t('backups.sftp_key_trusted') }} <span class="mono pre-wrap">{{ keyChange.old }}</span></span>
+          <span>{{ t('backups.sftp_key_presented') }} <span class="mono pre-wrap">{{ keyChange.new }}</span></span>
+          <div class="row">
+            <button type="button" class="btn btn-sm btn-danger" :disabled="busy" @click="saveSFTP(keyChange.new)">{{ t('backups.sftp_key_trust') }}</button>
+            <button type="button" class="btn btn-sm btn-ghost" @click="keyChange = null">{{ t('common.cancel') }}</button>
+          </div>
+        </div>
         <div class="row">
           <label class="field grow">
             <span>{{ t('backups.sftp_host') }}</span>

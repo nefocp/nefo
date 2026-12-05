@@ -51,7 +51,9 @@ Chứng chỉ tự động gia hạn như chứng chỉ của website; nếu gia
 ### Giới hạn đăng nhập {#sign-in-limits}
 
 - Sai 5 lần trong 15 phút thì địa chỉ đó bị khóa 15 phút. Trang đăng nhập sẽ báo "Bạn đã nhập sai quá nhiều lần. Hãy thử lại sau … giây."
-- Sai mật khẩu và sai mã xác thực hai lớp đều bị tính. Nhập sai mật khẩu hiện tại trong các form đổi mật khẩu và 2FA ở trang **Tài khoản** cũng bị tính.
+- Sai mật khẩu và sai mã xác thực hai lớp đều bị tính. Nhập sai mật khẩu hiện tại trong các form đổi mật khẩu và 2FA ở trang **Tài khoản** cũng bị tính. Form **Tạo khóa** cho khóa API cũng vậy.
+- Các lần thử gửi cùng lúc được tính ngay cả trước khi có kết quả: khi số lần sai và số lần đang kiểm tra của một địa chỉ cộng lại đủ 5, các lần thử tiếp theo nhận thông báo "Có quá nhiều lượt đăng nhập cùng lúc. Hãy đợi vài giây rồi thử lại." Vì vậy script gửi thật nhiều mật khẩu cùng lúc vẫn chỉ được thử 5 lần.
+- Panel kiểm tra tối đa hai mật khẩu cùng lúc (một, trên máy chủ có ít hơn bốn CPU), bất kể ai gửi, nên một loạt đăng nhập ồ ạt không chiếm hết CPU được. Lần thử nào đã chờ tới lượt 2 giây sẽ nhận cùng thông báo đó.
 - Địa chỉ IPv6 được tính theo dải /64, vì một người thường dùng cả dải /64.
 - Đăng nhập thành công thì số lần sai được xóa.
 - Sai tên đăng nhập và sai mật khẩu cho cùng một thông báo và mất cùng thời gian, nên trang đăng nhập không để lộ tên đăng nhập nào có thật.
@@ -67,7 +69,8 @@ Nếu tự khóa mình, hãy chờ 15 phút. Bộ đếm nằm trong bộ nhớ,
 
 - Mỗi lần đăng nhập có hiệu lực 12 giờ. Hết thời gian đó bạn phải đăng nhập lại, kể cả khi đang dùng.
 - Để đăng xuất, mở menu tài khoản ở góc trên bên phải và chọn **Đăng xuất**.
-- Đổi mật khẩu sẽ đăng xuất bạn trên mọi thiết bị. Lệnh `nefo reset-password` trên máy chủ cũng vậy.
+- Đổi mật khẩu sẽ đăng xuất bạn trên mọi thiết bị. Lệnh `nefo reset-password` trên máy chủ cũng vậy. Cả hai cũng thu hồi các khóa API của bạn, trừ khi bạn giữ lại (xem [Đổi mật khẩu panel](#change-the-panel-password)).
+- Khi một phiên kết thúc vì đăng xuất hay đổi mật khẩu, các web terminal và terminal container mở bằng phiên đó cũng đóng: ngay lập tức, hoặc trong vòng 30 giây sau `nefo reset-password`.
 - Cookie phiên không đọc được bằng script, chỉ gửi qua HTTPS và chỉ gửi tới đường dẫn của panel.
 
 ### Header bảo mật {#security-headers}
@@ -111,9 +114,10 @@ Khi không còn điện thoại, quyền root trên máy chủ là cách duy nh�
 
 1. Vào **Tài khoản** → **Đổi mật khẩu**.
 2. Nhập **Mật khẩu hiện tại**, rồi nhập **Mật khẩu mới** hai lần (**Nhập lại mật khẩu mới**). Mật khẩu phải dài từ 12 đến 72 ký tự.
-3. Chọn **Đổi mật khẩu**.
+3. Để bật **Xóa luôn các khóa API của tôi**, trừ khi bạn chắc chắn không ai khác biết mật khẩu cũ. Ai biết mật khẩu đó đều có thể đã tự tạo khóa API. Script dùng khóa của bạn sẽ ngừng chạy cho đến khi bạn cấp khóa mới (xem [Khóa API](./api)).
+4. Chọn **Đổi mật khẩu**.
 
-Bạn sẽ bị đăng xuất trên mọi thiết bị. Hãy đăng nhập lại bằng mật khẩu mới.
+Bạn sẽ bị đăng xuất trên mọi thiết bị, và các terminal mở trong những phiên đó sẽ đóng. Hãy đăng nhập lại bằng mật khẩu mới: trang đăng nhập cho biết bao nhiêu khóa API đã bị thu hồi.
 
 ## Nhật ký hoạt động {#activity-log}
 
@@ -199,7 +203,7 @@ Nefo tạo hai jail trong `/etc/fail2ban/jail.d/panel.conf`:
 | Jail | Theo dõi | Chặn khi | Thời gian chặn |
 |---|---|---|---|
 | `sshd` | đăng nhập SSH, kể cả SFTP | sai 5 lần trong 10 phút | 1 giờ |
-| `panel` | lần đăng nhập panel thất bại, hoặc bị từ chối khi địa chỉ đang bị khóa | 10 lần trong 10 phút | 1 giờ |
+| `panel` | lần đăng nhập panel thất bại, hoặc bị giới hạn đăng nhập từ chối | 10 lần trong 10 phút | 1 giờ |
 
 Địa chỉ bị chặn sẽ không vào được cổng mà jail đó bảo vệ. Giới hạn đăng nhập riêng của panel (sai 5 lần trong 15 phút) có tác dụng trước. Địa chỉ nào vẫn cố thử trong lúc bị khóa sẽ bị jail `panel` chặn hẳn ở tường lửa.
 
@@ -331,6 +335,8 @@ Vào **Website** → (website) → **Chặn truy cập**.
 - **Địa chỉ IP bị chặn**: mỗi dòng một địa chỉ hoặc dải IPv4 hay IPv6, ví dụ `203.0.113.7` hoặc `198.51.100.0/24`, tối đa 200 cho mỗi website. Khách bị chặn nhận HTTP 403.
 
 Chọn **Lưu**. Hai cài đặt này hoạt động độc lập, không cần tường lửa ứng dụng web, và dùng được với mọi loại website, kể cả website reverse proxy. Cùng mục này còn có **Bảo vệ bằng mật khẩu**, xem ở trang [Website](./websites#suspend-redirect-or-password-protect-a-website).
+
+Khi đứng sau proxy của Cloudflare, mọi request đều đến từ địa chỉ của Cloudflare, nên địa chỉ của khách bị chặn không bao giờ khớp và giới hạn tốc độ tính chung cho mọi khách. Hãy bật **Khách vào qua proxy của Cloudflare** trong cùng tab này: xem [Khi đứng sau proxy của Cloudflare](./websites#behind-cloudflare-s-proxy).
 
 ### Quét mã độc {#malware-scan}
 

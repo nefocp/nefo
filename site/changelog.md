@@ -8,8 +8,48 @@ description: What changed in each Nefo release, newest first, and what to know b
 Every Nefo release, newest first, with what is new, what changed and what was fixed, and what to know before you update. Each one links to its page on GitHub, which has the programs for amd64 and arm64, the installer, the checksums and their signature. To update, see [Update](./docs/update).
 
 ::: warning Going back after an update
-v0.21.0, v0.22.0, v0.23.0 and v0.24.0 each change the format of the panel's database the first time they start. After that, an older version refuses to start with that data. If you may want to go back, copy `/var/lib/nefo` before you update, as [Update](./docs/update#if-an-update-fails) shows.
+v0.21.0, v0.22.0, v0.23.0, v0.24.0 and v0.25.0 each change the format of the panel's database the first time they start. After that, an older version refuses to start with that data. If you may want to go back, copy `/var/lib/nefo` before you update, as [Update](./docs/update#if-an-update-fails) shows.
 :::
+
+## v0.25.0
+
+5 December 2026 · [Release on GitHub](https://github.com/nefocp/nefo/releases/tag/v0.25.0)
+
+The visitor's own address behind Cloudflare's proxy, and a security release. A review of the panel found ways for a website's user, an imported file, a backup or a read-only API key to reach further than they should. They are all fixed in this release: update soon, and read **Before you update** first.
+
+**New**
+
+- **Visitors come through Cloudflare's proxy:** a switch for each website, under **Block access**. When it is on, the web server takes the visitor's address from the `CF-Connecting-IP` header, but only on requests that come from Cloudflare's addresses. The access log, PHP, the blocked addresses, the rate limit, the traffic statistics and apps then see the visitor instead of Cloudflare. It works on Nginx and Apache. OpenLiteSpeed can only do this for the whole server, so it isn't offered there. While a website uses it, the panel refreshes Cloudflare's list of addresses once a month. See [Behind Cloudflare's proxy](./docs/websites#behind-cloudflare-s-proxy).
+
+**Security**
+
+- **SQL imports** (a database upload, a website import, a backup restore) ran the `mysql` client as root, so a dump could use the client's own commands: `\!` gave a root shell, and `LOAD DATA LOCAL INFILE` could read any file on the server. Both are now turned off, and the import stops with the line's number. The procedures, functions, triggers, events and views of an imported dump now belong to the database's own import account, not to the account the dump names (`root`, for example), so they can only reach their own database. And database users' permissions on names with `_` also reached other databases (in MySQL's permissions, `_` matches any character): the panel corrects them when it starts.
+- **Backups found on a storage** are no longer trusted like the panel's own. Before a restore, you read what the backup will set up, and its own Nginx directives and a reverse proxy to an address on this server are used only if you tick them. A found website backup loads only its own databases, files that the archive gives to root or marks setuid are given to the website's user, and links that point out of the website are left out. A copy named `.enc` that isn't encrypted is refused, and an unencrypted copy on a storage that encrypts is listed only after you confirm. See [Backups found on a storage](./docs/backups#found-backups).
+- **App backups:** a restore takes only the app's data from the archive and refuses links in place of the app's folders. The app's Compose file and secrets are checked before every start.
+- **Links placed by a website's user:** the panel works as root in the websites' folders, and a symbolic link placed by a website's PHP or SFTP user could make the file lock, an app install (WooCommerce, Moodle and others), a WordPress staging push, a website import, an archive extraction or the file manager change files outside the website. They now refuse to go through a link. Nginx serves a file through a link only when the link and the file have the same owner, so a website can't serve another website's files. A named pipe (FIFO) no longer holds up a download, a backup or the malware scan.
+- **OpenLiteSpeed** took a visitor's address from the `X-Forwarded-For`, `X-Real-IP` or `CF-Connecting-IP` header, which any visitor can send, so blocked addresses and country blocking could be got round. It now uses the address of the connection; the panel corrects the server's settings when it starts. And lines of a website's `.htaccess` with control characters, or with a `CacheKeyModify` other than the LiteSpeed Cache plugin's, could add settings of their own to the website's OpenLiteSpeed configuration: they are now left out.
+- **Sign-in:** many attempts sent at the same time could all be checked before the first failure counted, past the limit of 5 failed attempts. Each attempt is now counted before it is checked, and the extra ones get "Too many sign-in attempts at the same time" without counting as failures. The same goes for the 2FA code and the forms that ask for your password again.
+- **API keys:** a read-only key now reads only status and lists. It can no longer read logs, the activity log, tasks, processes, cron jobs, files or anything that holds a password. Creating a key asks for your password, and your 2FA code if it is on. Changing your password revokes your API keys too, unless you untick **Also revoke my API keys**, and so does `nefo reset-password` (`--keep-api-keys` keeps them). An open terminal closes when you sign out or change your password. See [API keys](./docs/api).
+- **phpMyAdmin and Adminer:** a value in a database (an SVG image, for example) shown or downloaded through them could run a script at the panel's address. What they send that isn't one of their own pages or files is now sandboxed or sent as a download, and phpMyAdmin's transformation wrapper is refused except for images.
+- **Updates:** a release now signs its version number too. `nefo update` and **Check for updates** refuse a release that isn't newer than the version you run (`nefo update --downgrade` when you mean it), so someone who can serve old release files can't take your panel back to a version with known bugs. See [How releases are verified](./docs/update#how-releases-are-verified).
+- **SFTP storage:** when you save a storage whose server now shows another host key than the trusted one, the panel stops before it sends the password or key, and shows both fingerprints. Choose **Trust the new key and save** only if you expected the change.
+- An encrypted copy whose header asks for extreme scrypt settings is refused, instead of making a restore take a lot of memory and time.
+
+**Changed**
+
+- When the file lock can't be put back after a change, the website shows **Not locked: the lock could not be put back** with a **Lock again** button, instead of looking locked, and the panel tries again every hour.
+
+**Fixed**
+
+- Installing Laravel or Drupal failed ("//vendor/composer does not exist"), because Composer ran in `/`.
+
+**Before you update**
+
+- v0.25.0 changes the format of the panel's database (see the warning above), and releases up to v0.24.1 don't sign their version, so `nefo update` refuses them. Going back means installing the older version by hand, with the copy of `/var/lib/nefo` you made before updating.
+- When it first starts, v0.25.0 rewrites the websites' Nginx and OpenLiteSpeed configuration and corrects database permissions. Websites keep running.
+- Websites restored from a backup found on a storage before this update were set up with everything the backup asked for, its own Nginx directives and proxy address included, and the panel now counts those backups as its own. If you restored a backup that you didn't make yourself, check those websites.
+- An import of a dump with `mysql` client commands (lines that start with `\`, such as `\!` or `\.`) or with `LOAD DATA LOCAL INFILE` now stops with an error. Dumps made by `mysqldump`, phpMyAdmin and other panels don't have them. A procedure that reads another database stops working, because it now runs as its own database's import account.
+- Scripts that read logs or files with a read-only API key need a full-access key now, and creating a key through the API needs `password` (and `code` with 2FA).
 
 ## v0.24.1
 

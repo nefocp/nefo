@@ -19,14 +19,27 @@ Esta página trata de como encontrar os backups, do que uma restauração cria e
 
 1. Instale o Nefo no novo servidor e depois o servidor web, o PHP e o MariaDB (veja [Primeiros passos](./first-steps)).
 2. Vá até **Backups** → **Armazenamento remoto** e configure o mesmo armazenamento: o mesmo bucket e a mesma pasta, o mesmo servidor e pasta SFTP, ou a mesma pasta do Google Drive. No Google Drive, use o mesmo projeto do Google Cloud (veja [Google Drive](./backups#google-drive)). Marcar **Criptografar os backups antes do envio** com a frase secreta antiga é opcional: você também pode informar a frase secreta no passo 4.
-3. Selecione **Encontrar backups** na linha do armazenamento. O painel lista os arquivos de backup do armazenamento que não estão na sua lista de backups e lê o início de cada um (o `manifest.json` dele): do que ele faz backup, quando foi feito, o tamanho, a versão do PHP e os bancos de dados. Ele não baixa o resto.
+3. Selecione **Encontrar backups** na linha do armazenamento. O painel lista os arquivos de backup do armazenamento que não estão na sua lista de backups e lê o início de cada um (o `manifest.json` dele): do que ele faz backup, quando foi feito, o tamanho, a versão do PHP e os bancos de dados, e para um site o endereço do proxy reverso, o comando de início do app e as diretivas próprias do servidor web. Ele não baixa o resto.
 4. Se alguns backups criptografados não abrirem com a frase secreta do armazenamento, informe a frase secreta com que eles foram enviados e selecione **Ler**.
-5. Selecione **Adicionar à lista** em um backup, ou **Adicionar todos à lista (…)**, com o número de backups que o painel conseguiu ler. Nada muda no servidor: os backups agora estão na lista de **Backups**, guardados só no armazenamento.
+5. Selecione **Adicionar à lista** em um backup, ou **Adicionar todos à lista (…)**, com o número de backups que o painel conseguiu ler. Nada muda no servidor: os backups agora estão na lista de **Backups**, guardados só no armazenamento. Em um armazenamento que criptografa, um backup sem criptografia é marcado como **Sem criptografia**, e adicioná-lo pede sua confirmação (veja [Backups encontrados em um armazenamento](#found-backups)).
 6. Restaure cada um com **Restaurar**, como em [Restaurar um backup](./backups#restore-a-backup). **Restaurar** na lista de encontrados faz os passos 5 e 6 de uma vez.
 
 Um backup que o painel não consegue ler fica na lista com o motivo, como uma frase secreta errada, um arquivo danificado ou um manifesto que cita outro site, diferente do da pasta em que ele está. **Procurar de novo** lê o armazenamento de novo.
 
-Os backups encontrados em um armazenamento não têm checksum registrado na lista. A primeira restauração de cada um lê o arquivo compactado inteiro uma vez antes de alterar qualquer coisa, de modo que um arquivo danificado é recusado, e registra o checksum nesse momento.
+Os backups encontrados em um armazenamento não têm checksum registrado na lista, e nunca terão: cada restauração lê o arquivo compactado inteiro uma vez antes de alterar qualquer coisa, de modo que um arquivo danificado é recusado. O painel não tem como saber quem os fez, então os restaura com menos permissões do que os próprios backups: veja [Backups encontrados em um armazenamento](#found-backups).
+
+## Backups encontrados em um armazenamento {#found-backups}
+
+Qualquer pessoa que pode gravar no armazenamento pode colocar um arquivo ali, ou substituir um: os outros usuários da conta do armazenamento, o provedor ou alguém que conseguiu as chaves dela. Por isso o painel restaura um backup que encontrou em um armazenamento (e que você adicionou à lista) com menos permissões do que os backups que ele mesmo fez, que têm um checksum registrado desde que foram feitos:
+
+- **Bancos de dados.** Só são restaurados os bancos de dados que o manifesto do backup lista. Um backup de site restaura só os bancos de dados do próprio site e os que ainda não existem neste servidor: um dump de um banco de dados que pertence a outro site, ou a nenhum site, interrompe a restauração antes de qualquer alteração, com o nome do banco de dados e o dono dele no log. Se a cópia do backup tiver de substituí-lo, exclua antes esse banco de dados na página **Bancos de dados**. Um backup de banco de dados restaura só o próprio banco de dados.
+- **As diretivas próprias do servidor web do site** (diretivas personalizadas do Nginx, Apache ou OpenLiteSpeed, das configurações do servidor web do site) entram como estão na configuração do servidor web: elas podem executar um programa como root (um `CustomLog` do Apache para um programa) ou ler os arquivos de outro site (um `alias` do Nginx). A caixa de diálogo de restauração as mostra, e elas só são usadas se você marcar **Usar estas diretivas**. Caso contrário, o site é criado sem elas, e o log as mostra para você adicionar as que precisar.
+- **Sites de proxy reverso** que encaminham para um endereço link-local ou para um endereço de metadados da nuvem não são criados: crie esse site à mão e depois restaure. Um que encaminha para este próprio servidor (`localhost` ou um dos endereços dele), como um proxy na frente de um app que roda aqui, só é criado se você marcar **Recriar este proxy para um endereço deste servidor** na janela de restauração, o que aprova esse mesmo endereço. Sem a marcação, a restauração para antes de mudar qualquer coisa e diz por quê.
+- **Pastas.** Os arquivos do root passam a ser do dono da pasta, os bits setuid e setgid são removidos, e os links simbólicos que apontam para fora da pasta ficam de fora; o log os lista.
+- **Apps.** Só os dados do app voltam, como em todo backup de app: veja [Backups de apps](./backups#app-backups).
+- **Criptografia.** Um arquivo cujo nome termina em `.enc` precisa estar criptografado: um arquivo compactado sem criptografia com esse nome é recusado, porque o painel nunca envia um assim. Em um armazenamento que criptografa, um backup sem criptografia é marcado como **Sem criptografia** em **Encontrar backups**: ele foi enviado antes de a criptografia ser ativada, ou por outra pessoa. Adicioná-lo pede sua confirmação.
+
+Para um backup encontrado em um armazenamento, a caixa de diálogo de restauração mostra o que o manifesto dele configura antes de você confirmar: os bancos de dados e, para um site que não existe aqui, os aliases, o endereço do proxy reverso, o comando de início, o ambiente de execução, a porta e as regras de reescrita. Se a cópia estiver criptografada com uma frase secreta diferente da do armazenamento, informe-a e selecione antes **Ler o backup**.
 
 ## Restaurar um site que não existe aqui {#restoring-a-website-that-doesn-t-exist-here}
 
@@ -34,7 +47,7 @@ Quando o site de um backup não existe neste servidor, a janela de restauração
 
 - com o mesmo domínio e os mesmos aliases. Se um alias já for de outro site, o site é criado sem os aliases;
 - com a mesma versão do PHP, ou a mais nova instalada aqui, com um aviso no log;
-- marcado como WordPress (ou a outra aplicação), com as regras de reescrita e as diretivas próprias do servidor web, quando o backup as tem;
+- marcado como WordPress (ou a outra aplicação), com as regras de reescrita e as diretivas próprias do servidor web, quando o backup as tem. Para um backup encontrado em um armazenamento, as diretivas só são usadas se você aprová-las na caixa de diálogo de restauração (veja [Backups encontrados em um armazenamento](#found-backups));
 - com os arquivos, que passam a pertencer ao usuário do novo site;
 - com os bancos de dados e os usuários deles. Os backups feitos pela v0.24.0 e posteriores guardam a senha de cada usuário do banco de dados, por isso a configuração do próprio site (`wp-config.php` e semelhantes) continua funcionando. Com um backup mais antigo, o usuário recebe uma nova senha: o WordPress a recebe no `wp-config.php` automaticamente; para outros softwares, copie-a de **Bancos de dados**.
 

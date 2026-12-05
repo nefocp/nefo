@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -22,6 +21,7 @@ import (
 	"time"
 
 	"github.com/nefocp/nefo/internal/appstore"
+	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/run"
 	"github.com/nefocp/nefo/internal/store"
 	"github.com/nefocp/nefo/internal/usererr"
@@ -80,8 +80,8 @@ func (m *Manager) missingExtensions(ctx context.Context, version string, want []
 }
 
 // fetchApp downloads an app's archive (pinned SHA-256 from the catalog)
-// and unpacks it into dir.
-func (m *Manager) fetchApp(ctx context.Context, id, mariadb, dir string, uid, gid int, lg Logger) error {
+// and unpacks it into dir (a folder of the site, see siteDir).
+func (m *Manager) fetchApp(ctx context.Context, id, mariadb string, dir *os.Root, uid, gid int, lg Logger) error {
 	app, ok := phpApp(id)
 	if !ok {
 		return fmt.Errorf("unknown app %s", id)
@@ -93,7 +93,7 @@ func (m *Manager) fetchApp(ctx context.Context, id, mariadb, dir string, uid, gi
 	return m.fetchArchive(ctx, app.Name+" "+ver, d, dir, uid, gid, lg)
 }
 
-func (m *Manager) fetchArchive(ctx context.Context, what string, d *appstore.Download, dir string, uid, gid int, lg Logger) error {
+func (m *Manager) fetchArchive(ctx context.Context, what string, d *appstore.Download, dir *os.Root, uid, gid int, lg Logger) error {
 	lg.Logf("Downloading %s", what)
 	f, size, err := download(ctx, d.URL, d.SHA256)
 	if err != nil {
@@ -133,12 +133,7 @@ func (m *Manager) fetchArchive(ctx context.Context, what string, d *appstore.Dow
 
 // extractZip is extractTar for zip archives: inside an os.Root, links and
 // special files skipped, sizes limited.
-func extractZip(zr *zip.Reader, dir, prefix string, uid, gid int) (int, error) {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return 0, err
-	}
-	defer root.Close()
+func extractZip(zr *zip.Reader, root *os.Root, prefix string, uid, gid int) (int, error) {
 	count := 0
 	for _, zf := range zr.File {
 		name, ok := strings.CutPrefix(path.Clean(zf.Name), prefix)
@@ -148,10 +143,7 @@ func extractZip(zr *zip.Reader, dir, prefix string, uid, gid int) (int, error) {
 		mode := zf.Mode()
 		switch {
 		case mode.IsDir():
-			if err := root.MkdirAll(name, 0o755); err != nil {
-				return count, err
-			}
-			if err := chmodChown(root, name, 0o755, uid, gid); err != nil {
+			if err := mkdirAllIn(root, name, uid, gid); err != nil {
 				return count, err
 			}
 		case mode.IsRegular():
@@ -159,10 +151,7 @@ func extractZip(zr *zip.Reader, dir, prefix string, uid, gid int) (int, error) {
 				return count, fmt.Errorf("%s is larger than expected", zf.Name)
 			}
 			if d := path.Dir(name); d != "." {
-				if err := root.MkdirAll(d, 0o755); err != nil {
-					return count, err
-				}
-				if err := chmodChown(root, d, 0o755, uid, gid); err != nil {
+				if err := mkdirAllIn(root, d, uid, gid); err != nil {
 					return count, err
 				}
 			}
@@ -170,20 +159,9 @@ func extractZip(zr *zip.Reader, dir, prefix string, uid, gid int) (int, error) {
 			if err != nil {
 				return count, err
 			}
-			dst, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
-			if err != nil {
-				src.Close()
-				return count, err
-			}
-			_, err = io.Copy(dst, io.LimitReader(src, maxEntry))
+			err = writeEntry(root, name, src, maxEntry, uid, gid)
 			src.Close()
-			if cerr := dst.Close(); err == nil {
-				err = cerr
-			}
 			if err != nil {
-				return count, err
-			}
-			if err := chmodChown(root, name, 0o644, uid, gid); err != nil {
 				return count, err
 			}
 			count++
@@ -222,8 +200,12 @@ func (m *Manager) installWooCommerce(ctx context.Context, siteID int64, app *app
 		return err
 	}
 	public := filepath.Join(m.paths.siteRoot(site.Domain), "public")
-	plugins := filepath.Join(public, "wp-content", "plugins")
-	dir := filepath.Join(plugins, "woocommerce")
+	pub, err := m.siteDir(site, "public")
+	if err != nil {
+		return err
+	}
+	defer pub.Close()
+	const dir = "wp-content/plugins/woocommerce"
 	ok := false
 	defer func() {
 		if !ok {
@@ -233,22 +215,25 @@ func (m *Manager) installWooCommerce(ctx context.Context, siteID int64, app *app
 			m.store.UpdateSite(context.WithoutCancel(ctx), site)
 		}
 	}()
-	if err := mkdir(dir, 0o755); err != nil {
+	// A plugin folder that is a link (to /etc, say) is refused, never
+	// given to the site's user.
+	if err := mkdirOwned(pub, dir, 0o755, uid, gid); err != nil {
 		return err
 	}
-	if err := os.Chown(dir, uid, gid); err != nil {
+	woo, err := fsutil.OpenSubRoot(pub, dir)
+	if err != nil {
 		return err
 	}
-	if err := m.fetchArchive(ctx, "WooCommerce "+app.PHP.Plugin.Version, app.PHP.Plugin, dir, uid, gid, lg); err != nil {
+	defer woo.Close()
+	if err := m.fetchArchive(ctx, "WooCommerce "+app.PHP.Plugin.Version, app.PHP.Plugin, woo, uid, gid, lg); err != nil {
 		return err
 	}
-	if !fileExists(filepath.Join(dir, "woocommerce.php")) {
+	if !existsIn(woo, "woocommerce.php") {
 		return errors.New("the WooCommerce archive has no woocommerce.php")
 	}
 	// The store runs WordPress's scheduled tasks from the system's cron
 	// (see the cron job the panel adds) and needs more memory.
-	cfg := filepath.Join(public, "wp-config.php")
-	b, err := os.ReadFile(cfg)
+	b, err := fsutil.ReadRegular(pub, "wp-config.php", 1<<20)
 	if err != nil {
 		return err
 	}
@@ -257,7 +242,7 @@ func (m *Manager) installWooCommerce(ctx context.Context, siteID int64, app *app
 	if !bytes.Contains(b, []byte("DISABLE_WP_CRON")) {
 		return errors.New("could not add the WooCommerce settings to wp-config.php")
 	}
-	if err := writeOwned(public, "wp-config.php", b, 0o600, uid, gid); err != nil {
+	if err := writeOwned(pub, "wp-config.php", b, 0o600, uid, gid); err != nil {
 		return err
 	}
 	lg.Logf("Activating WooCommerce (it creates its tables and pages)")
@@ -285,16 +270,28 @@ var ocStorageRe = regexp.MustCompile(`define\('DIR_STORAGE',\s*DIR_SYSTEM \. 'st
 func (m *Manager) installOpenCart(ctx context.Context, site *store.Site, app *appstore.App, req AppRequest, uid, gid int, lg Logger) error {
 	root := m.paths.siteRoot(site.Domain)
 	public := filepath.Join(root, "public")
-	removeIfExists(filepath.Join(public, "index.html"))
-	if err := m.fetchApp(ctx, app.ID, "", public, uid, gid, lg); err != nil {
+	sr, err := m.siteDir(site, ".")
+	if err != nil {
 		return err
 	}
-	for _, dir := range []string{public, filepath.Join(public, "admin")} {
-		dist, err := os.ReadFile(filepath.Join(dir, "config-dist.php"))
+	defer sr.Close()
+	pub, err := m.siteDir(site, "public")
+	if err != nil {
+		return err
+	}
+	defer pub.Close()
+	removeIn(pub, "index.html")
+	if err := m.fetchApp(ctx, app.ID, "", pub, uid, gid, lg); err != nil {
+		return err
+	}
+	// config-dist.php is read as a regular file, not through a link the
+	// site's user put there (it would copy the target into config.php).
+	for _, dir := range []string{".", "admin"} {
+		dist, err := fsutil.ReadRegular(pub, path.Join(dir, "config-dist.php"), 1<<20)
 		if err != nil {
 			return err
 		}
-		if err := writeOwned(dir, "config.php", dist, 0o640, uid, gid); err != nil {
+		if err := writeOwned(pub, path.Join(dir, "config.php"), dist, 0o640, uid, gid); err != nil {
 			return err
 		}
 	}
@@ -316,26 +313,24 @@ func (m *Manager) installOpenCart(ctx context.Context, site *store.Site, app *ap
 	}
 	// OpenCart's own security notices: no installer, storage outside the
 	// web folder.
-	if pr, err := os.OpenRoot(public); err == nil {
-		pr.RemoveAll("install")
-		pr.Remove("php.ini")
-		pr.Close()
-	}
+	pub.RemoveAll("install")
+	pub.Remove("php.ini")
 	storage := filepath.Join(root, "storage")
 	lg.Logf("Moving OpenCart's storage folder out of the web folder")
-	if err := os.Rename(filepath.Join(public, "system", "storage"), storage); err != nil {
+	if err := sr.Rename("public/system/storage", "storage"); err != nil {
 		return err
 	}
-	for _, dir := range []string{public, filepath.Join(public, "admin")} {
-		b, err := os.ReadFile(filepath.Join(dir, "config.php"))
+	for _, dir := range []string{".", "admin"} {
+		cfg := path.Join(dir, "config.php")
+		b, err := fsutil.ReadRegular(pub, cfg, 1<<20)
 		if err != nil {
 			return err
 		}
 		if !ocStorageRe.Match(b) {
-			return fmt.Errorf("%s: DIR_STORAGE not found", filepath.Join(dir, "config.php"))
+			return fmt.Errorf("%s: DIR_STORAGE not found", filepath.Join(public, cfg))
 		}
 		b = ocStorageRe.ReplaceAllLiteral(b, []byte("define('DIR_STORAGE', '"+storage+"/');"))
-		if err := writeOwned(dir, "config.php", b, 0o640, uid, gid); err != nil {
+		if err := writeOwned(pub, cfg, b, 0o640, uid, gid); err != nil {
 			return err
 		}
 	}
@@ -356,18 +351,22 @@ func (m *Manager) installMoodle(ctx context.Context, site *store.Site, app *apps
 	}
 	// Moodle 5.1 and later have their own public/ folder: the whole release
 	// goes into the site folder and its public/ is the site's web folder.
-	removeIfExists(filepath.Join(root, "public", "index.html"))
-	if err := m.fetchApp(ctx, app.ID, req.MariaDB, root, uid, gid, lg); err != nil {
+	sr, err := m.siteDir(site, ".")
+	if err != nil {
 		return err
 	}
-	if !fileExists(filepath.Join(root, "public", "index.php")) || !fileExists(filepath.Join(root, "admin", "cli", "install.php")) {
+	defer sr.Close()
+	removeIn(sr, "public/index.html")
+	if err := m.fetchApp(ctx, app.ID, req.MariaDB, sr, uid, gid, lg); err != nil {
+		return err
+	}
+	if !existsIn(sr, "public/index.php") || !existsIn(sr, "admin/cli/install.php") {
 		return errors.New("the Moodle archive does not have the expected layout (public/ folder)")
 	}
+	// A moodledata that is a link (to /etc, say) is refused, never given
+	// to the site's user.
 	data := filepath.Join(root, "moodledata")
-	if err := mkdir(data, 0o750); err != nil {
-		return err
-	}
-	if err := os.Chown(data, uid, gid); err != nil {
+	if err := mkdirOwned(sr, "moodledata", 0o750, uid, gid); err != nil {
 		return err
 	}
 	scheme := "http"
@@ -402,44 +401,50 @@ func (m *Manager) installMoodle(ctx context.Context, site *store.Site, app *apps
 	ctx2, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
 	out, err := m.run.Input(ctx2, in, "runuser", full...)
-	if err != nil || !strings.Contains(out, "Installation completed successfully") || !fileExists(filepath.Join(root, "config.php")) {
+	if err != nil || !strings.Contains(out, "Installation completed successfully") || !existsIn(sr, "config.php") {
 		return fmt.Errorf("the Moodle installer failed: %v\n%s", err, run.Tail(out, 15))
 	}
 	// The installer works with umask 0 and leaves files such as
 	// moodledata/.htaccess world-writable; --chmod=2770 only covers the
 	// folders it makes.
-	if err := clearOtherBits(data); err != nil {
+	if err := clearOtherBits(sr, "moodledata"); err != nil {
 		return err
 	}
 	lg.Logf("Moodle is installed. Sign in at /login/index.php")
 	return nil
 }
 
-// clearOtherBits takes every permission for other users away below dir,
-// without following links out of it.
-func clearOtherBits(dir string) error {
-	root, err := os.OpenRoot(dir)
+// clearOtherBits takes every permission for other users away in the
+// folder dir of r and below it. dir must be a real folder (not a link),
+// and nothing below it is reached through a link (see fsutil.Walk); each
+// change goes through an open handle of the file looked at.
+func clearOtherBits(r *os.Root, dir string) error {
+	root, err := fsutil.OpenSubRoot(r, dir)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	return fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.Type()&fs.ModeSymlink != 0 {
+	return fsutil.Walk(root, ".", func(p string, fi fs.FileInfo) error {
+		if !fi.IsDir() && !fi.Mode().IsRegular() {
 			return nil
-		}
-		fi, err := d.Info()
-		if err != nil {
-			return err
 		}
 		mode := fi.Mode() & (fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky)
 		if mode&0o007 == 0 {
 			return nil
 		}
-		return root.Chmod(p, mode&^0o007)
-	})
+		f, st, err := fsutil.OpenNoFollow(root, p, os.O_RDONLY)
+		if err != nil {
+			if fsutil.Gone(err) {
+				return nil
+			}
+			return err
+		}
+		defer f.Close()
+		if !fsutil.SameFile(fi, st) {
+			return nil
+		}
+		return f.Chmod(mode &^ 0o007)
+	}, nil)
 }
 
 // moodleINI returns the app's php.ini settings as -d values.

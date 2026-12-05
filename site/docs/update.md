@@ -36,6 +36,8 @@ Installed. The panel restarts now; reload the page in a few seconds.
 
 If you already have the latest release, the command prints the two versions and changes nothing. To only check, run `nefo update --check`.
 
+If the latest release is older than the version you run, for example because a release was withdrawn, the command says so and installs nothing. To install it anyway, run `nefo update --downgrade`. **Check for updates** in the panel offers only newer releases.
+
 ## What happens during an update
 
 1. The panel reads the latest version number from the project's GitHub releases.
@@ -49,12 +51,16 @@ When the new version starts, it updates the panel's database to its new format. 
 
 ## How releases are verified
 
-Each release on GitHub contains the programs for amd64 and arm64, `install.sh`, a `VERSION` file, `checksums.txt` with the SHA-256 checksums of the two programs and the installer, and `checksums.txt.sig`, an Ed25519 signature of `checksums.txt`.
+Each release on GitHub contains the programs for amd64 and arm64, `install.sh`, a `VERSION` file, `checksums.txt` with the SHA-256 checksums of the two programs, the installer and `VERSION`, and `checksums.txt.sig`, an Ed25519 signature of `checksums.txt`.
 
 Both the installer and the updater refuse a `checksums.txt` that isn't signed with the project's key, and a download whose checksum doesn't match. During an update, the errors read:
 
 - "checksums.txt has no valid signature from the project: the update was not installed";
-- "the download does not match checksums.txt: not installed".
+- "the download does not match checksums.txt: not installed";
+- "the release does not sign its version (checksums.txt has no entry for VERSION): not installed";
+- "the release v0.1.0 is not newer than this version (0.2.0): not installed".
+
+Because the version is signed with the rest, the updater knows which release it is installing. It refuses one that isn't newer than the version you run, unless you ask for it with `nefo update --downgrade`, so someone who can serve old release files can't take your panel back to an older version with known bugs. It also refuses a release whose `checksums.txt` leaves out `VERSION`, as releases up to 0.24.1 did. To go back to such a release, install it by hand (see [If an update fails](#if-an-update-fails)).
 
 So someone who could change the release files on GitHub, or along the way to your server, can't get their own program installed by an update: the update is checked with the key built into the Nefo you already run. A first install is different: the installer you download carries its own copy of the key. And the signing key is kept as a secret of the GitHub repository, where GitHub Actions signs each release, so someone who took over the repository could sign a release. See [What the signature does and doesn't prove](../security-policy#what-the-signature-does-and-doesn-t-prove).
 
@@ -72,7 +78,7 @@ Only the panel restarts. Websites, databases and other services keep running.
 
 ## If an update fails
 
-**The update stops before the new program is installed.** This happens when the download fails, the signature or checksum doesn't match, or the new program doesn't run on this server. Nothing has changed: the old version keeps running. The error shows in the panel's task log, or in the terminal. Try again later, and report the error if it continues.
+**The update stops before the new program is installed.** This happens when the download fails, the signature or checksum doesn't match, the release isn't newer than yours, or the new program doesn't run on this server. Nothing has changed: the old version keeps running. The error shows in the panel's task log, or in the terminal. Try again later, and report the error if it continues.
 
 **The new version doesn't start.** Check the service and its log:
 

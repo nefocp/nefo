@@ -133,7 +133,7 @@ While you used it, Nefo also created files outside its own folders. Remove only 
 | `/etc/cron.d/panel` and `/var/log/panel-cron` | Cron jobs created in the panel, and their logs. The jobs keep running until you delete the file. |
 | `/var/lib/panel-trash` | Files deleted in the file manager, kept for 30 days |
 | `/var/lib/panel-quarantine` | Files moved aside by the malware scanner |
-| `/var/lib/panel-geoip` | The country database for country blocking |
+| `/var/lib/panel-geoip` | The country database for country blocking, and Cloudflare's address list |
 | `/var/backups/nefo-postgresql` | The dumps made before a PostgreSQL upgrade |
 | `/var/lib/panel-acme` | The folder that answers Let's Encrypt's checks. Remove it only once no web server uses it. |
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | SSH rules for the websites' accounts and SFTP |

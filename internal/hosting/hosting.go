@@ -139,6 +139,9 @@ type Manager struct {
 	reserved []int // ports app sites may not use
 
 	geoMu sync.Mutex // the country database's download and refresh
+	// cfTried is the last attempt to refresh Cloudflare's list of addresses
+	// for the sites that trust it (see realip.go); geoMu guards it.
+	cfTried time.Time
 
 	// lockMu guards lockBusy: the sites whose files an operation unlocked
 	// for its duration (see filelock.go).

@@ -15,7 +15,7 @@ Keys are on **Settings** → **API keys**.
 
 Each key has one of two kinds of access:
 
-- **Read only**: `GET` and `HEAD` requests only. It can list websites, databases and backups, read job logs, statistics and the state of the server, but not change anything. It also can't read what would give it more power: database and app passwords, database exports, files (the file manager), backup downloads, Redis values and Git webhook secrets. Those requests, and any request other than `GET` or `HEAD`, get `403` with `api_key_read_only`.
+- **Read only**: `GET` and `HEAD` requests to the routes that show the state of the server and its lists, such as websites, databases and backups, and nothing else (see [What a read-only key can read](#what-a-read-only-key-can-read)). It can't change anything. It also can't read what may hold secrets or give it more power: logs of any kind (job logs and the activity log included), files, commands, passwords, exports and downloads. Those requests, and any request other than `GET` or `HEAD`, get `403` with `api_key_read_only`.
 - **Full access**: every request the panel's own pages make, in your name.
 
 Even a full key can't:
@@ -31,6 +31,26 @@ These answer `403` with `api_key_forbidden`: sign in to the panel for them. A ke
 A full key is as powerful as you are: it can write files, add cron jobs that run as root and install software. Keep it as secret as the root password. A read-only key is a secret too: it can read your websites' and the server's settings, logs and lists.
 :::
 
+### What a read-only key can read
+
+A read-only key can read these routes, and only these. Every other route answers `403` with `api_key_read_only`, routes added by later versions too until they join this list.
+
+| Area | Routes |
+|---|---|
+| Server | `/api/system/info`, `/api/system/stats`, `/api/system/history`, `/api/system/addresses`, `/api/system/ports`, `/api/system/updates`, `/api/system/swap`, `/api/system/time`, `/api/system/timezones`, `/api/system/network`, `/api/system/cleanup`, `/api/services`, `/api/features`, `/api/software`, `/api/setup` |
+| Panel | `/api/panel`, `/api/panel/update`, `/api/alerts`, `/api/mail-relay`, `/api/settings/cloudflare` |
+| Firewall and SSH | `/api/security`, `/api/security/ssh/keys`, `/api/security/check` |
+| Websites | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
+| WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
+| DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
+| Apps and Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
+| Databases | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis` |
+| Backups | `/api/backups`, `/api/backups/remote-scan` |
+
+These answers hide secrets, as the panel's own pages do: the alert tokens and passwords, the mail relay's password, the Cloudflare token and the remote storage's credentials.
+
+Refused to a read-only key, among others: the job logs (`/api/jobs`), the activity log (`/api/audit`), the logs of services, websites, apps, containers, daemons and cron jobs, the slow query log, SSH sign-ins, running processes, cron jobs and daemons (their commands), Compose files, the file manager, the Nginx configuration, malware scan results, Redis keys and values, WordPress administrators, Git deploy settings, imports, database and app passwords, database exports and backup downloads.
+
 ## Create a key
 
 1. Go to **Settings** → **API keys** and select **New key**.
@@ -38,7 +58,8 @@ A full key is as powerful as you are: it can write files, add cron jobs that run
 3. Choose **Read only** or **Full access**.
 4. Optional: under **Allowed addresses (optional)**, enter the IP addresses or networks the key may be used from, such as `203.0.113.7` or `198.51.100.0/24`, IPv4 or IPv6, separated by spaces or new lines. Leave it empty to allow any address.
 5. Choose when it **Expires**: after 30, 90 or 365 days, or **Never**.
-6. Select **New key**.
+6. Enter **Your password**, and the **Two-factor code** if two-factor authentication is on. A key acts in your name, so making one asks for the same proof as changing your password.
+7. Select **New key**.
 
 The panel shows the key once, with a **Copy** button: copy it now, you won't see it again. A key looks like `nefo_` followed by 43 random characters. The panel keeps only a SHA-256 hash of it.
 
@@ -143,7 +164,7 @@ Errors are JSON, such as `{"error": "invalid_api_key"}`, some with a `detail`.
 | Status | `error` | Meaning |
 |---|---|---|
 | 401 | `invalid_api_key` | The key is unknown, revoked or expired, or used from an address it doesn't allow. The answer doesn't say which; the activity log does. |
-| 403 | `api_key_read_only` | A read-only key sent a request other than `GET` or `HEAD`, or asked for a password, a file, an export or a backup download. |
+| 403 | `api_key_read_only` | A read-only key sent a request other than `GET` or `HEAD`, or to a route that isn't in [the read-only list](#what-a-read-only-key-can-read). |
 | 403 | `api_key_forbidden` | Only a signed-in session can do this (see [What a key can do](#what-a-key-can-do)). |
 | 429 | `too_many_attempts` | Too many failed attempts from this address. Wait `retry_after` seconds, also in the `Retry-After` header. |
 | 400 | such as `bad_request` | The request is wrong; `detail` may say what. |
@@ -173,4 +194,5 @@ The key itself is never written to any log.
 - **Let keys expire, and rotate them**: create a new key, put it in the script, then revoke the old one.
 - **Keep keys out of repositories and addresses.** Use your CI's secret store or a file readable only by its owner, and a variable in commands, so the key doesn't end up in the shell history.
 - **Revoke a key at once if it may have leaked**, then check **Recent activity** for what it did.
+- **Changing your password revokes your keys** too, unless you clear **Also revoke my API keys** in the form. So does `nefo reset-password`, unless you add `--keep-api-keys` (see [Change the panel password](./security#change-the-panel-password)). Whoever knew the old password could have made keys of their own.
 - If the [firewall](./security#firewall-ufw) limits the panel's port to some addresses, allow the script's address there too.

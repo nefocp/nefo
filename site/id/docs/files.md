@@ -27,7 +27,7 @@ Di dalam folder situs web, `/var/www/example.com`, setiap operasi dibatasi pada 
 - Path tidak bisa naik keluar dengan `..`, dan tautan simbolik tidak bisa mengarah ke luar folder. Situs yang diretas dan menanam tautan ke `/etc` tidak bisa menipu panel agar menyentuh file sistem.
 - File dan folder baru dimiliki pengguna situs web, jadi PHP situs itu bisa memakainya.
 - Memindahkan, mengompres, atau mengekstrak antara folder situs web dan folder lain mana pun ditolak. Sebagai gantinya, unduh file tersebut dan unggah ke tempat yang Anda butuhkan.
-- Selama [file situs web dikunci](./website-protection#lock-a-website-s-files), Anda hanya bisa mengubah folder yang bisa ditulis serta folder `tmp` dan `logs`-nya. Di bagian lain folder situs web, pengelola file menolak dengan pesan bahwa file sedang dikunci.
+- Selama [file situs web dikunci](./website-protection#lock-a-website-s-files), Anda hanya bisa mengubah folder yang bisa ditulis serta folder `tmp` dan `logs`-nya. Di bagian lain folder situs web, pengelola file menolak dengan pesan bahwa file sedang dikunci. Di sana pengelola file juga tidak mengubah apa pun melalui tautan simbolik, karena pengguna situs web bisa menaruh tautan di folder yang bisa ditulis yang mengarah ke folder yang dikunci.
 
 Folder-folder berikut tidak bisa dihapus, diganti namanya, atau diubah izinnya:
 
@@ -42,7 +42,7 @@ Folder-folder berikut tidak bisa dihapus, diganti namanya, atau diubah izinnya:
 2. Lakukan perubahan. Ctrl+S menyimpan, dan tombol Tab menyisipkan tab.
 3. Pilih **Simpan**, lalu **Tutup**.
 
-Editor membuka file teks hingga 2 MB. File biner dan file yang lebih besar ditolak: unduh saja file-file itu. File yang disimpan mempertahankan izin dan pemiliknya. Jika Anda menutup editor dengan perubahan yang belum disimpan, panel bertanya terlebih dahulu.
+Editor membuka file teks hingga 2 MB. File biner dan file yang lebih besar ditolak: unduh saja file-file itu. FIFO dan file khusus lainnya juga ditolak, termasuk saat sebuah file ditukar dengan salah satunya ketika sedang dibuka. File yang disimpan mempertahankan izin dan pemiliknya. Jika Anda menutup editor dengan perubahan yang belum disimpan, panel bertanya terlebih dahulu.
 
 Untuk membuat file, pilih **File baru**, masukkan nama di **Nama file baru**, lalu pilih **OK**. Untuk membuat folder, pilih **Folder baru**. File baru mendapat izin `0644` dan folder baru `0755`.
 
@@ -56,7 +56,7 @@ Bilah progres menampilkan unggahan. Satu unggahan bisa berukuran total hingga 4 
 
 ## Mengunduh file {#download-a-file}
 
-Buka menu sebuah file dan pilih **Unduh**. Hanya file yang bisa diunduh. Untuk mengunduh folder, kompres dulu.
+Buka menu sebuah file dan pilih **Unduh**. Hanya file yang bisa diunduh, bukan FIFO atau file khusus lainnya. Untuk mengunduh folder, kompres dulu.
 
 ## Mengunduh dari URL {#download-from-a-url}
 
@@ -114,6 +114,8 @@ Panel mengekstrak arsip `.zip`, `.tar.gz`, `.tgz`, dan `.tar`:
 
 - File yang sudah ada dengan nama yang sama akan ditimpa.
 - Tautan simbolik dan file khusus di arsip dilewati.
+- Tidak ada yang ditulis melalui tautan simbolik: jika sebuah folder di path arsip ternyata tautan simbolik di server, ekstraksi berhenti dengan pesan, dan file yang dibawa arsip menggantikan tautan simbolik bernama sama alih-alih menulis ke tempat yang ditunjuknya. Di dalam folder situs web, folder tujuan juga tidak boleh berupa tautan simbolik.
+- Di situs web yang [file-nya dikunci](./website-protection#lock-a-website-s-files), setiap file dan folder yang dibuat arsip harus berada di folder yang bisa ditulis.
 - File mendapat izin `0644`, atau `0755` jika sebelumnya bisa dieksekusi. File dimiliki pengguna situs web di dalam folder situs web, dan dimiliki root di tempat lain.
 - Arsip dengan isi lebih dari 20 GB atau lebih dari 500.000 file ditolak.
 

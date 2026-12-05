@@ -69,6 +69,8 @@ type Server struct {
 	totpMu   sync.Mutex
 	totpUsed map[int64]uint64 // last accepted TOTP time step per user, to stop replays
 
+	sessionsEnded sessionSignal // wakes the open terminals when sessions end (terminal.go)
+
 	imports importState // websites being imported from other panels (siteimport.go)
 }
 
@@ -115,6 +117,16 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger) *Server {
 
 // Handler returns the complete HTTP handler.
 func (s *Server) Handler() http.Handler {
+	var h http.Handler = s.routes()
+	h = requireCustomHeader(h)
+	h = http.NewCrossOriginProtection().Handler(h)
+	h = securityHeaders(h)
+	return s.entrance(h)
+}
+
+// routes registers every route of the panel on a new mux (the tests walk
+// them: apikeys_test.go, apikeys_scope_test.go).
+func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
@@ -182,6 +194,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/sites/{id}/filelock", s.requireAuth(s.handleGetFileLock))
 	mux.Handle("PUT /api/sites/{id}/filelock", s.requireAuth(s.handleSetFileLock))
 	mux.Handle("POST /api/sites/{id}/filelock/snapshot", s.requireAuth(s.handleFileLockSnapshot))
+	mux.Handle("PUT /api/sites/{id}/cloudflare-ip", s.requireAuth(s.handleSetCloudflareIP))
 	mux.Handle("POST /api/sites/{id}/certificate", s.requireAuth(s.handleInstallCertificate))
 	mux.Handle("GET /api/settings/cloudflare", s.requireAuth(s.handleGetCloudflare))
 	mux.Handle("GET /api/mail-relay", s.requireAuth(s.handleMailRelayStatus))
@@ -299,6 +312,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/backups", s.requireAuth(s.handleListBackups))
 	mux.Handle("POST /api/backups", s.requireAuth(s.handleCreateBackup))
 	mux.Handle("POST /api/backups/{id}/restore", s.requireAuth(s.handleRestoreBackup))
+	mux.Handle("POST /api/backups/{id}/preview", s.requireAuth(s.handleBackupPreview))
 	mux.Handle("POST /api/backups/{id}/upload", s.requireAuth(s.handleUploadBackup))
 	mux.Handle("GET /api/backups/{id}/download", s.requireAuth(s.handleDownloadBackup))
 	mux.Handle("DELETE /api/backups/{id}", s.requireAuth(s.handleDeleteBackup))
@@ -430,12 +444,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/adminer/", s.sessionOnly(s.handleAdminer))
 	mux.Handle("/phpmyadmin/", s.sessionOnly(s.handlePhpMyAdmin))
 	mux.Handle("/", s.staticHandler())
-
-	var h http.Handler = mux
-	h = requireCustomHeader(h)
-	h = http.NewCrossOriginProtection().Handler(h)
-	h = securityHeaders(h)
-	return s.entrance(h)
+	return mux
 }
 
 // WaitJobs waits for running background jobs, such as a package
@@ -508,6 +517,11 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 		// The slow query log, past 50 MB or a week old (database/slowrotate.go).
 		if _, err := s.db.RotateSlowLog(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			s.log.Warn("rotate the slow query log", "err", err)
+		}
+		// Database privileges granted by older versions, until done once
+		// per start (database/grants.go).
+		if err := s.db.RepairGrants(ctx); err != nil && ctx.Err() == nil {
+			s.log.Warn("repair database privileges", "err", err)
 		}
 		select {
 		case <-ctx.Done():

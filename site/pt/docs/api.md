@@ -15,7 +15,7 @@ As chaves ficam em **Configurações** → **Chaves de API**.
 
 Cada chave tem um destes dois tipos de acesso:
 
-- **Somente leitura**: só requisições `GET` e `HEAD`. Ela pode listar sites, bancos de dados e backups, ler logs de tarefas, estatísticas e o estado do servidor, mas não alterar nada. Ela também não pode ler o que lhe daria mais poder: senhas de bancos de dados e de apps, exportações de bancos de dados, arquivos (o gerenciador de arquivos), downloads de backups, valores do Redis e segredos de webhooks do Git. Essas requisições, e qualquer requisição que não seja `GET` ou `HEAD`, recebem `403` com `api_key_read_only`.
+- **Somente leitura**: requisições `GET` e `HEAD` às rotas que mostram o estado do servidor e as listas dele, como sites, bancos de dados e backups, e nada mais (veja [O que uma chave somente leitura pode ler](#what-a-read-only-key-can-read)). Ela não pode alterar nada. Também não pode ler o que pode conter segredos ou lhe dar mais poder: logs de qualquer tipo (inclusive os logs de tarefas e o log de atividades), arquivos, comandos, senhas, exportações e downloads. Essas requisições, e qualquer requisição que não seja `GET` ou `HEAD`, recebem `403` com `api_key_read_only`.
 - **Acesso total**: todas as requisições que as próprias páginas do painel fazem, em seu nome.
 
 Nem mesmo uma chave com acesso total pode:
@@ -31,6 +31,26 @@ Essas respondem `403` com `api_key_forbidden`: faça login no painel para usá-l
 Uma chave com acesso total é tão poderosa quanto você: ela pode gravar arquivos, acrescentar tarefas cron que rodam como root e instalar software. Guarde-a com o mesmo segredo que a senha do root. Uma chave somente leitura também é um segredo: ela pode ler as configurações, os logs e as listas dos seus sites e do servidor.
 :::
 
+### O que uma chave somente leitura pode ler {#what-a-read-only-key-can-read}
+
+Uma chave somente leitura pode ler estas rotas, e só elas. Qualquer outra rota responde `403` com `api_key_read_only`, inclusive as que versões futuras acrescentarem, até entrarem nesta lista.
+
+| Área | Rotas |
+|---|---|
+| Servidor | `/api/system/info`, `/api/system/stats`, `/api/system/history`, `/api/system/addresses`, `/api/system/ports`, `/api/system/updates`, `/api/system/swap`, `/api/system/time`, `/api/system/timezones`, `/api/system/network`, `/api/system/cleanup`, `/api/services`, `/api/features`, `/api/software`, `/api/setup` |
+| Painel | `/api/panel`, `/api/panel/update`, `/api/alerts`, `/api/mail-relay`, `/api/settings/cloudflare` |
+| Firewall e SSH | `/api/security`, `/api/security/ssh/keys`, `/api/security/check` |
+| Sites | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
+| WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
+| DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
+| Apps e Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
+| Bancos de dados | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis` |
+| Backups | `/api/backups`, `/api/backups/remote-scan` |
+
+Essas respostas escondem os segredos, como as próprias páginas do painel: os tokens e senhas dos alertas, a senha do relay de e-mail, o token da Cloudflare e as credenciais do armazenamento remoto.
+
+São recusados a uma chave somente leitura, entre outros: os logs de tarefas (`/api/jobs`), o log de atividades (`/api/audit`), os logs de serviços, sites, apps, contêineres, daemons e tarefas cron, o log de consultas lentas, os logins SSH, os processos em execução, as tarefas cron e os daemons (os comandos deles), os arquivos do Compose, o gerenciador de arquivos, a configuração do Nginx, os resultados da verificação de malware, as chaves e valores do Redis, os administradores do WordPress, as configurações de deploy pelo Git, as importações, as senhas de bancos de dados e de apps, as exportações de bancos de dados e os downloads de backups.
+
 ## Criar uma chave {#create-a-key}
 
 1. Vá até **Configurações** → **Chaves de API** e selecione **Nova chave**.
@@ -38,7 +58,8 @@ Uma chave com acesso total é tão poderosa quanto você: ela pode gravar arquiv
 3. Escolha **Somente leitura** ou **Acesso total**.
 4. Opcional: em **Endereços permitidos (opcional)**, informe os endereços IP ou as redes de onde a chave pode ser usada, como `203.0.113.7` ou `198.51.100.0/24`, IPv4 ou IPv6, separados por espaços ou quebras de linha. Deixe vazio para permitir qualquer endereço.
 5. Escolha quando ela **Expira**: depois de 30, 90 ou 365 dias, ou **Nunca**.
-6. Selecione **Nova chave**.
+6. Informe **Sua senha**, e o **Código de dois fatores** se a autenticação de dois fatores estiver ativada. Uma chave age em seu nome, então criar uma pede a mesma prova que trocar a sua senha.
+7. Selecione **Nova chave**.
 
 O painel mostra a chave uma única vez, com um botão **Copiar**: copie-a agora, você não vai vê-la de novo. Uma chave tem a forma `nefo_` seguido de 43 caracteres aleatórios. O painel guarda só um hash SHA-256 dela.
 
@@ -143,7 +164,7 @@ Os erros vêm em JSON, como `{"error": "invalid_api_key"}`, alguns com um `detai
 | Status | `error` | Significado |
 |---|---|---|
 | 401 | `invalid_api_key` | A chave é desconhecida, foi revogada ou expirou, ou foi usada de um endereço que ela não permite. A resposta não diz qual; o log de atividades diz. |
-| 403 | `api_key_read_only` | Uma chave somente leitura enviou uma requisição que não é `GET` nem `HEAD`, ou pediu uma senha, um arquivo, uma exportação ou um download de backup. |
+| 403 | `api_key_read_only` | Uma chave somente leitura enviou uma requisição que não é `GET` nem `HEAD`, ou para uma rota que não está [na lista somente leitura](#what-a-read-only-key-can-read). |
 | 403 | `api_key_forbidden` | Só uma sessão com login pode fazer isso (veja [O que uma chave pode fazer](#what-a-key-can-do)). |
 | 429 | `too_many_attempts` | Tentativas malsucedidas demais a partir deste endereço. Espere `retry_after` segundos, também no cabeçalho `Retry-After`. |
 | 400 | como `bad_request` | A requisição está errada; `detail` pode dizer o quê. |
@@ -173,4 +194,5 @@ A própria chave nunca é gravada em nenhum log.
 - **Deixe as chaves expirarem, e faça a rotação delas**: crie uma nova chave, coloque-a no script e depois revogue a antiga.
 - **Mantenha as chaves fora dos repositórios e dos endereços.** Use o cofre de segredos da sua CI ou um arquivo que só o dono pode ler, e uma variável nos comandos, para que a chave não acabe no histórico do shell.
 - **Revogue uma chave na hora se ela pode ter vazado**, e depois confira em **Atividade recente** o que ela fez.
+- **Trocar a sua senha também revoga as suas chaves**, a não ser que você desmarque **Revogar também minhas chaves de API** no formulário. O `nefo reset-password` também, a não ser que você acrescente `--keep-api-keys` (veja [Trocar a senha do painel](./security#change-the-panel-password)). Quem conhecia a senha antiga pode ter criado chaves próprias.
 - Se o [firewall](./security#firewall-ufw) limita a porta do painel a alguns endereços, permita lá também o endereço do script.

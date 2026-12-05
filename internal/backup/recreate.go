@@ -5,8 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nefocp/nefo/internal/hosting"
 	"github.com/nefocp/nefo/internal/siteclone"
@@ -55,10 +59,17 @@ func dockerSiteError(man manifest) error {
 // back its files and creates its databases; an app's program is set up
 // after that (start). What a backup does not hold (the certificate, cron
 // jobs, SFTP accounts…) is not created. A Docker app's website is not
-// created (dockerSiteError).
-func (m *Manager) recreateSite(ctx context.Context, man manifest, lg Logger) (site *store.Site, start *appStart, err error) {
+// created (dockerSiteError). A backup found on a storage (fr) gets its own
+// web server directives only when they were approved, a reverse proxy to
+// this server itself only when it was approved, and never one to a
+// link-local or metadata address.
+func (m *Manager) recreateSite(ctx context.Context, man manifest, fr foundRestore, lg Logger) (site *store.Site, start *appStart, err error) {
 	if strings.HasPrefix(man.App, "docker:") {
 		return nil, nil, dockerSiteError(man)
+	}
+	custom, err := m.foundSiteConfig(ctx, man, fr, lg)
+	if err != nil {
+		return nil, nil, err
 	}
 	if m.hosting == nil {
 		return nil, nil, errors.New("this panel cannot create websites")
@@ -117,8 +128,8 @@ func (m *Manager) recreateSite(ctx context.Context, man manifest, lg Logger) (si
 			return nil, nil, err
 		}
 	}
-	if rewrite != "" || man.NginxCustom != "" {
-		if _, err := m.hosting.SetNginxConfig(ctx, site.ID, rewrite, man.NginxCustom); err != nil {
+	if rewrite != "" || custom != "" {
+		if _, err := m.hosting.SetNginxConfig(ctx, site.ID, rewrite, custom); err != nil {
 			lg.Logf("Warning: the rewrite rules or own web server settings of the backup were not accepted: %v", err)
 		}
 	}
@@ -127,6 +138,138 @@ func (m *Manager) recreateSite(ctx context.Context, man manifest, lg Logger) (si
 		"cron jobs, SFTP accounts, background programs, redirects, password protection and the website's other settings")
 	site, err = m.store.SiteByID(ctx, site.ID)
 	return site, start, err
+}
+
+// foundSiteConfig checks the settings of a website created again from a
+// backup found on a storage, and returns the website's own web server
+// directives to apply: a found backup's only when the admin saw them in
+// the restore dialog and approved this very text (fr.opt.NginxCustomSHA256).
+// Its reverse proxy address is checked (checkFoundProxy): one on this
+// server itself needs the same approval of this very address
+// (fr.opt.ProxyURLSHA256). The panel's own backups keep theirs.
+func (m *Manager) foundSiteConfig(ctx context.Context, man manifest, fr foundRestore, lg Logger) (string, error) {
+	custom := man.NginxCustom
+	if !fr.found {
+		return custom, nil
+	}
+	if man.App != "" && !siteAppRe.MatchString(man.App) {
+		return "", fmt.Errorf("the backup names an unknown kind of website %q", man.App)
+	}
+	if man.ProxyURL != "" {
+		approved := fr.opt.ProxyURLSHA256 == textSHA256(man.ProxyURL)
+		local, err := m.checkFoundProxy(ctx, man.ProxyURL, approved)
+		if err != nil {
+			return "", err
+		}
+		if local {
+			lg.Logf("Creating the reverse proxy to %s, an address on this server, as approved in the restore dialog", man.ProxyURL)
+		}
+	}
+	switch {
+	case custom == "":
+	case fr.opt.NginxCustomSHA256 != textSHA256(custom):
+		lg.Logf("The backup's own web server directives are left out: the backup was found on a storage, and they were "+
+			"not approved in the restore dialog. Add them under the website's web server settings if you need them:\n%s",
+			clip(custom, 4000))
+		custom = ""
+	default:
+		lg.Logf("Using the backup's own web server directives, as approved in the restore dialog")
+	}
+	return custom, nil
+}
+
+// siteAppRe is the form of the application a website is marked as
+// (wordpress, nextcloud…), for backups found on a storage.
+var siteAppRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
+
+// clip shortens a text for a job log.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
+}
+
+// Variables so that tests can answer for DNS and this server's addresses.
+var (
+	lookupIP = func(ctx context.Context, host string) ([]net.IP, error) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		out := make([]net.IP, 0, len(addrs))
+		for _, a := range addrs {
+			out = append(out, a.IP)
+		}
+		return out, err
+	}
+	localAddrs = func() []net.IP {
+		addrs, _ := net.InterfaceAddrs()
+		var out []net.IP
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok {
+				out = append(out, n.IP)
+			}
+		}
+		return out
+	}
+)
+
+// metadataIPs are cloud metadata services outside the link-local range.
+var metadataIPs = []net.IP{net.ParseIP("100.100.100.200"), net.ParseIP("fd00:ec2::254")}
+
+// proxyTarget sorts the reverse proxy address of a backup found on a
+// storage. why says why it is never created from such a backup: not a
+// valid address, a name that does not resolve, or a link-local, multicast,
+// unspecified or cloud metadata address. local is an address on this
+// server itself (localhost, a loopback address or one of its own), which
+// a new public website would expose: its own services, or other websites'
+// apps.
+func proxyTarget(ctx context.Context, raw string) (local bool, why string) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return false, "which is not a valid address"
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true, ""
+	}
+	ips := []net.IP{net.ParseIP(host)}
+	if ips[0] == nil {
+		if ips, err = lookupIP(ctx, host); err != nil || len(ips) == 0 {
+			return false, "a name that does not resolve"
+		}
+	}
+	mine := localAddrs()
+	for _, ip := range ips {
+		switch {
+		case ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() ||
+			ip.IsMulticast() || ip.IsUnspecified() || slices.ContainsFunc(metadataIPs, ip.Equal):
+			return false, "a link-local or cloud metadata address"
+		case ip.IsLoopback() || slices.ContainsFunc(mine, ip.Equal):
+			local = true
+		}
+	}
+	return local, ""
+}
+
+// checkFoundProxy checks the reverse proxy address of a website created
+// again from a backup found on a storage (see proxyTarget): a link-local
+// or metadata address is refused always, an address on this server itself
+// unless the admin approved this very address in the restore dialog. The
+// checks of every reverse proxy (the panel's own ports, the address's
+// form) follow when the website is created.
+func (m *Manager) checkFoundProxy(ctx context.Context, raw string, approved bool) (local bool, err error) {
+	local, why := proxyTarget(ctx, raw)
+	switch {
+	case why != "":
+		return false, fmt.Errorf("the backup's website forwards to %s, %s: a backup found on a storage never creates such a "+
+			"reverse proxy. If it is right, create the website by hand (Websites, reverse proxy), then restore the backup again", raw, why)
+	case local && !approved:
+		return true, fmt.Errorf("the backup's website forwards to %s, which is this server itself: a backup found on a storage "+
+			"creates such a reverse proxy only when you approve this address in the restore dialog (\"Recreate this proxy to an "+
+			"address on this server\"). Nothing was restored", raw)
+	}
+	return local, nil
 }
 
 // recreatePHP is the PHP version a website created again gets: its own if

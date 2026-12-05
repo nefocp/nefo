@@ -14,7 +14,7 @@ description: 每个 nefo 命令及其选项（info、reset-password、update、s
 | 命令 | 作用 |
 |---|---|
 | `nefo info` | 显示面板的 URL |
-| `nefo reset-password` | 设置新的随机密码，并让所有会话退出登录 |
+| `nefo reset-password` | 设置新的随机密码，让所有会话退出登录，并吊销 API 密钥 |
 | `nefo update` | 安装最新的发布版本并重启面板 |
 | `nefo setup` | 安装 Web 服务器、PHP 版本、数据库服务器和附加组件 |
 | `nefo unlock-files` | 把被锁定网站的文件交还给它们（在移除面板之前） |
@@ -57,7 +57,7 @@ nefo info --host 203.0.113.10
 
 ## nefo reset-password {#nefo-reset-password}
 
-为账户设置新的随机密码，让它在所有设备上退出登录，并打印密码。忘记密码时使用。
+为账户设置新的随机密码，让它在所有设备上退出登录，吊销它的 API 密钥，并打印密码。忘记密码时使用。
 
 ```sh
 nefo reset-password
@@ -65,7 +65,10 @@ nefo reset-password
 
 ```
 New password for admin: ••••••••••••••••••••
+2 API keys were revoked: make new ones in Settings → API keys.
 ```
+
+知道旧密码的人可能已经创建了 API 密钥，所以这些密钥会被吊销。如果你确定没有别人知道这个密码，加上 `--keep-api-keys` 可以保留它们。
 
 如果装有身份验证器应用的手机也丢了，加上 `--disable-2fa`。它会为该账户关闭双因素认证：
 
@@ -81,10 +84,11 @@ Two-factor authentication is off. Turn it on again after signing in.
 | 选项 | 作用 |
 |---|---|
 | `--disable-2fa` | 同时关闭双因素认证 |
+| `--keep-api-keys` | 保留账户的 API 密钥 |
 | `--user` | 账户名（默认 `admin`，即面板唯一的账户） |
 | `--config` | 要读取的配置文件 |
 
-面板会继续运行：你不需要重启它。重置会写入活动日志。
+面板会继续运行：你不需要重启它。重置会写入活动日志。打开着的网页终端会在 30 秒内关闭。
 
 ## nefo update {#nefo-update}
 
@@ -105,9 +109,12 @@ Installed: v0.1.0
 Latest:    v0.2.0
 ```
 
+如果最新的发布版本比已安装的版本旧，命令会说明这一点，不安装任何东西。加上 `--downgrade` 仍可安装。
+
 | 选项 | 作用 |
 |---|---|
 | `--check` | 只显示已安装的版本和最新版本 |
+| `--downgrade` | 即使最新的发布版本不比已安装的版本新，也安装它 |
 | `--config` | 要读取的配置文件 |
 
 更新会检查什么、失败时怎么办，见 [更新](./update)。

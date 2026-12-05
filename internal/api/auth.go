@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nefocp/nefo/internal/auth"
 	"github.com/nefocp/nefo/internal/store"
@@ -137,9 +138,16 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 		Code     string `json:"code"`
 	}
-	if !decodeJSON(w, r, &req) || s.rateLimited(w, r) {
+	if !decodeJSON(w, r, &req) {
 		return
 	}
+	// The password and the 2FA code are one attempt, reserved before the
+	// slow check: attempts sent in parallel count before any has failed.
+	at := s.beginAttempt(w, r)
+	if at == nil {
+		return
+	}
+	defer at.end(false)
 	ctx, ip := r.Context(), clientIP(r)
 
 	u, err := s.store.UserByName(ctx, req.Username)
@@ -147,14 +155,16 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	ok := false
+	hash := ""
 	if u != nil {
-		ok = auth.CheckPassword(u.PasswordHash, req.Password)
-	} else {
-		auth.BurnPasswordCheck(req.Password)
+		hash = u.PasswordHash
+	}
+	ok, checked := s.passwordMatches(w, r, hash, req.Password)
+	if !checked {
+		return
 	}
 	if !ok {
-		s.recordFailure(r)
+		at.end(true)
 		s.audit(ctx, req.Username, "login_failed", ip, "wrong username or password")
 		writeError(w, http.StatusUnauthorized, "invalid_credentials")
 		return
@@ -166,13 +176,14 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !s.checkTOTP(u, req.Code) {
-			s.recordFailure(r)
+			at.end(true)
 			s.audit(ctx, u.Username, "login_failed", ip, "wrong 2FA code")
 			writeError(w, http.StatusUnauthorized, "invalid_totp")
 			return
 		}
 	}
 
+	at.end(false)
 	s.limiter.Reset(limiterKey(ip))
 	if err := s.startSession(w, r, u); err != nil {
 		s.internalError(w, r, err)
@@ -189,6 +200,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, a *authed)
 		s.internalError(w, r, err)
 		return
 	}
+	s.sessionsEnded.notify() // the session's terminals close (terminal.go)
 	http.SetCookie(w, s.cookie("", -1))
 	s.audit(r.Context(), a.user.Username, "logout", clientIP(r), "")
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -201,19 +213,34 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request, a *authed) {
 // Errors on authenticated forms use 403, not 401: the UI treats 401 as
 // "signed out" and goes back to the login page.
 
+// handleChangePassword sets a new password and signs out every session,
+// this one included. The account's API keys are revoked too unless
+// revoke_api_keys is false: whoever learned the old password may have made
+// one.
 func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, a *authed) {
 	var req struct {
-		Current string `json:"current_password"`
-		New     string `json:"new_password"`
+		Current    string `json:"current_password"`
+		New        string `json:"new_password"`
+		RevokeKeys *bool  `json:"revoke_api_keys"`
 	}
-	if !decodeJSON(w, r, &req) || s.rateLimited(w, r) {
+	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if !auth.CheckPassword(a.user.PasswordHash, req.Current) {
-		s.recordFailure(r)
+	at := s.beginAttempt(w, r)
+	if at == nil {
+		return
+	}
+	defer at.end(false)
+	ok, checked := s.passwordMatches(w, r, a.user.PasswordHash, req.Current)
+	if !checked {
+		return
+	}
+	if !ok {
+		at.end(true)
 		writeError(w, http.StatusForbidden, "invalid_password")
 		return
 	}
+	at.end(false)
 	if validate.Password(req.New) != nil {
 		writeError(w, http.StatusBadRequest, "weak_password")
 		return
@@ -223,14 +250,28 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, a 
 		s.internalError(w, r, err)
 		return
 	}
-	// Signs out every session, including this one.
-	if err := s.store.SetPassword(r.Context(), a.user.ID, hash); err != nil {
+	revoke := req.RevokeKeys == nil || *req.RevokeKeys
+	var revoked int64
+	if revoke {
+		revoked, err = s.store.SetPasswordAndRevokeKeys(r.Context(), a.user.ID, hash)
+	} else {
+		err = s.store.SetPassword(r.Context(), a.user.ID, hash)
+	}
+	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
+	s.sessionsEnded.notify() // every session ended: their terminals close
 	http.SetCookie(w, s.cookie("", -1))
-	s.audit(r.Context(), a.user.Username, "password_changed", clientIP(r), "")
-	writeJSON(w, http.StatusOK, map[string]bool{"relogin": true})
+	detail := ""
+	switch {
+	case revoked == 1:
+		detail = "1 API key revoked"
+	case revoked > 1:
+		detail = strconv.FormatInt(revoked, 10) + " API keys revoked"
+	}
+	s.audit(r.Context(), a.user.Username, "password_changed", clientIP(r), detail)
+	writeJSON(w, http.StatusOK, map[string]any{"relogin": true, "keys_revoked": revoked})
 }
 
 func (s *Server) handleTOTPSetup(w http.ResponseWriter, r *http.Request, a *authed) {
@@ -253,9 +294,14 @@ func (s *Server) handleTOTPEnable(w http.ResponseWriter, r *http.Request, a *aut
 	var req struct {
 		Code string `json:"code"`
 	}
-	if !decodeJSON(w, r, &req) || s.rateLimited(w, r) {
+	if !decodeJSON(w, r, &req) {
 		return
 	}
+	at := s.beginAttempt(w, r)
+	if at == nil {
+		return
+	}
+	defer at.end(false)
 	if a.user.TOTPEnabled {
 		writeError(w, http.StatusConflict, "totp_already_enabled")
 		return
@@ -265,7 +311,7 @@ func (s *Server) handleTOTPEnable(w http.ResponseWriter, r *http.Request, a *aut
 		return
 	}
 	if !s.checkTOTP(a.user, req.Code) {
-		s.recordFailure(r)
+		at.end(true)
 		writeError(w, http.StatusForbidden, "invalid_totp")
 		return
 	}
@@ -283,21 +329,14 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request, a *au
 		Password string `json:"password"`
 		Code     string `json:"code"`
 	}
-	if !decodeJSON(w, r, &req) || s.rateLimited(w, r) {
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 	if !a.user.TOTPEnabled {
 		writeJSON(w, http.StatusOK, toUserResponse(a.user))
 		return
 	}
-	if !auth.CheckPassword(a.user.PasswordHash, req.Password) {
-		s.recordFailure(r)
-		writeError(w, http.StatusForbidden, "invalid_password")
-		return
-	}
-	if !s.checkTOTP(a.user, req.Code) {
-		s.recordFailure(r)
-		writeError(w, http.StatusForbidden, "invalid_totp")
+	if !s.confirmIdentity(w, r, a, req.Password, req.Code) {
 		return
 	}
 	if err := s.store.SetTOTP(r.Context(), a.user.ID, "", false); err != nil {
@@ -307,4 +346,96 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request, a *au
 	s.audit(r.Context(), a.user.Username, "totp_disabled", clientIP(r), "")
 	a.user.TOTPEnabled = false
 	writeJSON(w, http.StatusOK, toUserResponse(a.user))
+}
+
+// attempt is a sign-in attempt that beginAttempt reserved: a password or a
+// two-factor code about to be checked.
+type attempt struct {
+	s     *Server
+	key   string
+	ended bool
+}
+
+// beginAttempt reserves an attempt for the client's address (an IPv6
+// client by its /64) before the slow check, so attempts sent in parallel
+// count before any of them has failed. It answers 429 and returns nil when
+// the address is locked out (too_many_attempts), or when it already has
+// as many attempts running as it has left before the lockout
+// (sign_in_busy). The caller ends the attempt with end: end(true) records
+// a failure; the first call counts, so a deferred end(false) is a no-op
+// after it.
+func (s *Server) beginAttempt(w http.ResponseWriter, r *http.Request) *attempt {
+	key := limiterKey(clientIP(r))
+	ok, locked, wait := s.limiter.Begin(key, s.now())
+	if ok {
+		return &attempt{s: s, key: key}
+	}
+	// Only in the journal, not the audit log, which a flood would fill:
+	// fail2ban's panel jail counts these, and bans an address that keeps
+	// trying while it is locked out.
+	s.log.Info("audit", "user", "", "action", "login_blocked", "ip", clientIP(r))
+	code := "too_many_attempts"
+	if !locked {
+		code = "sign_in_busy"
+	}
+	secs := int((wait + time.Second - 1) / time.Second)
+	w.Header().Set("Retry-After", itoa(secs))
+	writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": code, "retry_after": secs})
+	return nil
+}
+
+func (at *attempt) end(failed bool) {
+	if at.ended {
+		return
+	}
+	at.ended = true
+	at.s.limiter.Done(at.key, failed, at.s.now())
+}
+
+// passwordMatches checks pw against hash ("" for an unknown account) in
+// one of the few password-check slots (auth.VerifyPassword). checked is
+// false when it answered the request instead: 429 sign_in_busy when the
+// slots stayed busy, nothing when the client went away.
+func (s *Server) passwordMatches(w http.ResponseWriter, r *http.Request, hash, pw string) (ok, checked bool) {
+	ok, err := auth.VerifyPassword(r.Context(), hash, pw)
+	if errors.Is(err, auth.ErrBusy) {
+		// Not login_blocked: this address did nothing wrong; others keep
+		// the server busy.
+		s.log.Info("audit", "user", "", "action", "login_busy", "ip", clientIP(r))
+		w.Header().Set("Retry-After", "2")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "sign_in_busy", "retry_after": 2})
+		return false, false
+	}
+	if err != nil {
+		return false, false // the request's context ended
+	}
+	return ok, true
+}
+
+// confirmIdentity checks the signed-in user's password, and a current
+// two-factor code when 2FA is on, before a sensitive change (a new API
+// key, turning 2FA off), as one rate-limited attempt. It answers the
+// request (403 invalid_password or invalid_totp, or 429) and returns false
+// when they do not match.
+func (s *Server) confirmIdentity(w http.ResponseWriter, r *http.Request, a *authed, password, code string) bool {
+	at := s.beginAttempt(w, r)
+	if at == nil {
+		return false
+	}
+	defer at.end(false)
+	ok, checked := s.passwordMatches(w, r, a.user.PasswordHash, password)
+	if !checked {
+		return false
+	}
+	if !ok {
+		at.end(true)
+		writeError(w, http.StatusForbidden, "invalid_password")
+		return false
+	}
+	if a.user.TOTPEnabled && !s.checkTOTP(a.user, code) {
+		at.end(true)
+		writeError(w, http.StatusForbidden, "invalid_totp")
+		return false
+	}
+	return true
 }

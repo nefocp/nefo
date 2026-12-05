@@ -41,6 +41,8 @@ Cuando el registro DNS de un sitio web pasa por el proxy de Cloudflare, todas la
 
 Nefo tiene una lista integrada de las direcciones de Cloudflare y la actualiza desde Cloudflare cada mes, junto con la base de datos de países.
 
+En Nginx, el bloqueo por país por sí solo no cambia lo que ven el registro de accesos y PHP. Para que el registro de accesos, PHP, las direcciones IP bloqueadas y el límite de solicitudes vean la dirección de cada visitante en Nginx o Apache, activa **Los visitantes llegan a través del proxy de Cloudflare** en la pestaña **Bloquear acceso** del sitio web: consulta [Detrás del proxy de Cloudflare](./websites#behind-cloudflare-s-proxy).
+
 ### Límites según el servidor web {#limits-per-web-server}
 
 | Servidor web | Cómo funciona | Límite |
@@ -89,7 +91,7 @@ Las carpetas predefinidas:
 | Symfony | `var` |
 | CodeIgniter | `writable` |
 
-Una carpeta con permiso de escritura que todavía no existe se crea, para el usuario del sitio web, al bloquear los archivos, si existe la carpeta que la contiene. La pestaña enumera las que no encontró.
+Una carpeta con permiso de escritura que todavía no existe se crea, para el usuario del sitio web, al bloquear los archivos, si existe la carpeta que la contiene. La pestaña enumera las que no encontró. Un nombre que es un enlace simbólico nunca se sigue ni se usa para crear nada: aparece como no encontrado.
 
 ### Qué cambia mientras los archivos están bloqueados {#what-changes-while-the-files-are-locked}
 
@@ -97,7 +99,7 @@ Una carpeta con permiso de escritura que todavía no existe se crea, para el usu
 - WordPress no puede actualizarse a sí mismo, instalar ni actualizar plugins y temas desde su escritorio, ni reescribir `wp-config.php` o `.htaccess`. Actualízalo en su lugar desde la pestaña **WordPress** (consulta más abajo).
 - El sitio sigue funcionando: el servidor web y PHP siguen leyendo todos los archivos que podían leer antes. Los archivos que solo podía leer el usuario del sitio web, como `wp-config.php` (modo `0600`), siguen sin poder leerse para el servidor web.
 
-Cómo funciona: los archivos y las carpetas que pertenecían al usuario del sitio web pasan a pertenecer a root, sin permiso de escritura para nadie más. Los archivos que podía leer el grupo del sitio web conservan ese grupo. Los archivos que solo podía leer su propietario reciben el grupo de bloqueo propio del sitio web (`panel-lock-<uid>`, cuyo único miembro es el usuario del sitio web). Sin módulo del kernel ni `chattr`. Lo que cambió el bloqueo se anota en `/var/lib/nefo/filelock/`, así que desbloquear lo restaura exactamente, incluso después de un fallo del sistema.
+Cómo funciona: los archivos y las carpetas que pertenecían al usuario del sitio web pasan a pertenecer a root, sin permiso de escritura para nadie más. Los archivos que podía leer el grupo del sitio web conservan ese grupo. Los archivos que solo podía leer su propietario reciben el grupo de bloqueo propio del sitio web (`panel-lock-<uid>`, cuyo único miembro es el usuario del sitio web). Sin módulo del kernel ni `chattr`. Lo que cambió el bloqueo se anota en `/var/lib/nefo/filelock/`, así que desbloquear lo restaura exactamente, incluso después de un fallo del sistema. Bloquear y desbloquear cambian cada archivo a través del propio archivo, nunca a través de su ruta, así que un sitio web que cambia una carpeta por un enlace simbólico mientras se ejecutan no puede hacer que cambien nada fuera de su carpeta. Los archivos que desaparecen mientras tanto se omiten.
 
 ### Operaciones del panel en un sitio web bloqueado {#panel-operations-on-a-locked-website}
 
@@ -114,7 +116,7 @@ Cómo funciona: los archivos y las carpetas que pertenecían al usuario del siti
 | Importar un sitio web en este sitio web (vacío) | Se rechaza: primero desbloquea los archivos |
 | Clonar el sitio web, hacer una copia de staging de él, copias de seguridad | Funcionan: solo leen los archivos, también los que solo podía leer el sitio web (como `wp-config.php`). La copia pertenece a su propio sitio web y no está bloqueada |
 
-Después de pasar una copia, de un despliegue o de una restauración, los archivos nuevos quedan bajo el bloqueo como los demás; los archivos que llegan a una carpeta con permiso de escritura siguen siendo del sitio web. Cada operación que desbloquea los archivos escribe "Unlocking the files of example.com for this change" y "Locking the files of example.com again" en el registro de su tarea. Si falla el nuevo bloqueo, la tarea lo indica y el panel lo vuelve a intentar cada hora. Mientras se ejecuta una operación, la pestaña muestra que los archivos están desbloqueados para ella.
+Después de pasar una copia, de un despliegue o de una restauración, los archivos nuevos quedan bajo el bloqueo como los demás; los archivos que llegan a una carpeta con permiso de escritura siguen siendo del sitio web. Cada operación que desbloquea los archivos escribe "Unlocking the files of example.com for this change" y "Locking the files of example.com again" en el registro de su tarea. Si falla el nuevo bloqueo, la tarea lo indica y el panel lo vuelve a intentar cada hora. Hasta entonces, la pestaña **Bloqueo de archivos** muestra **Sin bloquear: no se pudo volver a bloquear**, con el motivo y un botón **Volver a bloquear**, y el sitio web ya no aparece como bloqueado en la lista de sitios web. Mientras se ejecuta una operación, la pestaña muestra que los archivos están desbloqueados para ella.
 
 ::: warning
 El bloqueo detiene al propio usuario del sitio web, no a root. Todo lo que se ejecuta como root, como una sesión SSH como root o la terminal del panel, puede seguir cambiando los archivos. Antes de quitar el panel, ejecuta `nefo unlock-files` (consulta [Desinstalar](./uninstall#unlock-the-websites-files)); si no, los archivos de los sitios web bloqueados siguen siendo propiedad de root.

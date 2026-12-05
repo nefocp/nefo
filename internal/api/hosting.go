@@ -58,8 +58,9 @@ type siteResponse struct {
 	WAF          string     `json:"waf"`
 	RateLimit    int        `json:"rate_limit"`
 	BlockedIPs   int        `json:"blocked_ips"`
-	GeoMode      string     `json:"geo_mode"`  // country blocking: "", block or allow
-	FileLock     bool       `json:"file_lock"` // the site's files are locked
+	GeoMode      string     `json:"geo_mode"`   // country blocking: "", block or allow
+	FileLock     bool       `json:"file_lock"`  // the site's files are locked
+	CFRealIP     bool       `json:"cf_real_ip"` // the visitor's address from Cloudflare's proxy
 	Note         string     `json:"note"`
 	CreatedAt    time.Time  `json:"created_at"`
 }
@@ -121,7 +122,8 @@ func (s *Server) siteJSON(site *store.Site) siteResponse {
 		if p.GeoOn() {
 			r.GeoMode = p.GeoMode
 		}
-		r.FileLock = p.LockOn
+		r.FileLock = s.hosting.LockInPlace(p) // not when a lock could not be put back
+		r.CFRealIP = p.CFRealIP
 	}
 	if site.ProxyURL != "" {
 		r.ProxyURL = site.ProxyURL

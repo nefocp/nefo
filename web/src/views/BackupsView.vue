@@ -96,6 +96,39 @@ function askRestore(b) {
   restoring.value = b
   confirmText.value = ''
   restorePassphrase.value = ''
+  preview.value = null
+  previewError.value = ''
+  useCustom.value = false
+  useProxy.value = false
+  if (b.found) loadPreview()
+}
+
+// A backup found on a storage: the panel cannot tell who made it. The
+// dialog shows what its manifest sets up, and its own web server
+// directives are used only when the admin ticks them (the restore sends
+// their checksum, so only the text shown here is approved).
+const preview = ref(null)
+const previewError = ref('')
+const previewing = ref(false)
+const useCustom = ref(false)
+// A reverse proxy to an address on this server itself (a local app) is
+// created again only when the admin ticks it, for this very address.
+const useProxy = ref(false)
+const foundSettings = computed(() => (restoring.value?.exists === false ? preview.value?.settings : null) || null)
+const proxyNeedsApproval = computed(() => !!foundSettings.value?.proxy_local && !useProxy.value)
+
+async function loadPreview() {
+  const b = restoring.value
+  previewing.value = true
+  previewError.value = ''
+  try {
+    const p = await api('POST', `api/backups/${b.id}/preview`, restorePassphrase.value ? { passphrase: restorePassphrase.value } : {})
+    if (restoring.value === b) preview.value = p
+  } catch (e) {
+    if (restoring.value === b) previewError.value = errorMessage(e)
+  } finally {
+    previewing.value = false
+  }
 }
 
 const restoreBody = (b) =>
@@ -135,6 +168,8 @@ async function restore() {
   const b = restoring.value
   const body = { confirm: confirmText.value.trim() }
   if (needsPassphrase(b) && restorePassphrase.value) body.passphrase = restorePassphrase.value
+  if (b.found && useCustom.value && foundSettings.value?.nginx_custom_sha256) body.nginx_custom_sha256 = foundSettings.value.nginx_custom_sha256
+  if (b.found && useProxy.value && foundSettings.value?.proxy_local) body.proxy_url_sha256 = foundSettings.value.proxy_url_sha256
   if (await startJob(`api/backups/${b.id}/restore`, body)) {
     restoring.value = null
     restorePassphrase.value = ''
@@ -517,19 +552,49 @@ function nameApps() {
         <p>{{ restoreBody(restoring) }}</p>
         <p v-if="restoring.kind === 'app' && restoring.exists === false" class="alert alert-warn">{{ t('backups.restore_app_missing') }}</p>
         <p v-else-if="restoring.kind === 'app'" class="alert alert-info">{{ t('backups.restore_app_passwords') }}</p>
+        <p v-if="restoring.found" class="alert alert-warn">{{ t('backups.restore_found_warn') }}</p>
         <form class="stack" @submit.prevent="restore">
-          <label v-if="needsPassphrase(restoring)" class="field">
-            <span>{{ t('backups.restore_passphrase') }}</span>
-            <input v-model="restorePassphrase" class="input mono" type="password" autocomplete="off" spellcheck="false" />
+          <div v-if="needsPassphrase(restoring)" class="field">
+            <label for="restore-passphrase">{{ t('backups.restore_passphrase') }}</label>
+            <div class="row">
+              <input id="restore-passphrase" v-model="restorePassphrase" class="input mono grow" type="password" autocomplete="off" spellcheck="false" />
+              <button v-if="restoring.found && !preview" type="button" class="btn btn-sm" :disabled="previewing" @click="loadPreview">{{ t('backups.restore_found_read') }}</button>
+            </div>
             <small class="muted">{{ t('backups.restore_passphrase_hint') }}</small>
-          </label>
+          </div>
+          <template v-if="restoring.found">
+            <p v-if="previewing" class="muted small" role="status">{{ t('backups.restore_found_reading') }}</p>
+            <p v-if="previewError" class="alert alert-crit pre-wrap" role="alert">{{ previewError }}</p>
+            <div v-if="preview" class="stack-tight">
+              <dl class="kv found-kv">
+                <div v-if="preview.databases.length"><dt>{{ t('backups.restore_found_databases') }}</dt><dd class="mono">{{ preview.databases.join(', ') }}</dd></div>
+                <template v-if="foundSettings">
+                  <div v-if="foundSettings.aliases?.length"><dt>{{ t('backups.restore_found_aliases') }}</dt><dd class="mono">{{ foundSettings.aliases.join(', ') }}</dd></div>
+                  <div v-if="foundSettings.proxy_url" class="kv-wide"><dt>{{ t('backups.restore_found_proxy') }}</dt><dd class="mono">{{ foundSettings.proxy_url }}</dd></div>
+                  <div v-if="foundSettings.app_command" class="kv-wide"><dt>{{ t('backups.restore_found_command') }}</dt><dd class="mono">{{ foundSettings.app_command }}</dd></div>
+                  <div v-if="foundSettings.app_runtime"><dt>{{ t('backups.restore_found_runtime') }}</dt><dd class="mono">{{ foundSettings.app_runtime }}</dd></div>
+                  <div v-if="foundSettings.app_port"><dt>{{ t('backups.restore_found_port') }}</dt><dd class="mono">{{ foundSettings.app_port }}</dd></div>
+                  <div v-if="foundSettings.rewrite"><dt>{{ t('backups.restore_found_rewrite') }}</dt><dd class="mono">{{ foundSettings.rewrite }}</dd></div>
+                </template>
+              </dl>
+              <template v-if="foundSettings?.proxy_local">
+                <p class="alert alert-warn small">{{ t('backups.restore_found_proxy_local', { url: foundSettings.proxy_url }) }}</p>
+                <label class="check"><input v-model="useProxy" type="checkbox" /><span>{{ t('backups.restore_found_proxy_local_use') }}</span></label>
+              </template>
+              <template v-if="foundSettings?.nginx_custom">
+                <p class="small">{{ t('backups.restore_found_custom') }}</p>
+                <pre class="code-block small found-custom">{{ foundSettings.nginx_custom }}</pre>
+                <label class="check"><input v-model="useCustom" type="checkbox" /><span>{{ t('backups.restore_found_custom_use') }}</span></label>
+              </template>
+            </div>
+          </template>
           <label class="field">
             <span>{{ t('websites.delete_confirm', { domain: restoring.target }) }}</span>
             <input v-model="confirmText" class="input" autocomplete="off" spellcheck="false" required />
           </label>
           <div class="modal-actions">
             <button type="button" class="btn btn-ghost" @click="restoring = null">{{ t('common.cancel') }}</button>
-            <button class="btn btn-danger btn-solid" :disabled="jobRunning || confirmText.trim() !== restoring.target"><Icon name="refresh" />{{ t('backups.restore') }}</button>
+            <button class="btn btn-danger btn-solid" :disabled="jobRunning || confirmText.trim() !== restoring.target || (restoring.found && (!preview || proxyNeedsApproval))"><Icon name="refresh" />{{ t('backups.restore') }}</button>
           </div>
         </form>
       </Modal>
@@ -548,6 +613,9 @@ function nameApps() {
 .bk-kinds { display: flex; width: 100%; }
 .bk-kinds button { flex: 1; justify-content: center; }
 .panel-foot.muted { border-top: 1px solid var(--border); }
+.found-kv { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px 18px; }
+.found-kv .kv-wide { grid-column: 1 / -1; } /* URLs and commands: the whole row, not cut mid-word */
+.found-custom { max-height: 220px; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .bk-top-sec { display: none; }
 }

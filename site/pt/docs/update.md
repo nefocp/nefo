@@ -36,6 +36,8 @@ Installed. The panel restarts now; reload the page in a few seconds.
 
 Se você já tiver a versão mais recente, o comando mostra as duas versões e não muda nada. Para só verificar, rode `nefo update --check`.
 
+Se a versão mais recente for mais antiga que a que você roda, por exemplo porque uma versão foi retirada, o comando avisa e não instala nada. Para instalá-la mesmo assim, rode `nefo update --downgrade`. **Procurar atualizações** no painel só oferece versões mais novas.
+
 ## O que acontece durante uma atualização {#what-happens-during-an-update}
 
 1. O painel lê o número da versão mais recente nas versões do projeto no GitHub.
@@ -49,12 +51,16 @@ Quando a nova versão inicia, ela atualiza o banco de dados do painel para o nov
 
 ## Como as versões são verificadas {#how-releases-are-verified}
 
-Cada versão no GitHub contém os programas para amd64 e arm64, o `install.sh`, um arquivo `VERSION`, o `checksums.txt` com os checksums SHA-256 dos dois programas e do instalador, e o `checksums.txt.sig`, uma assinatura Ed25519 do `checksums.txt`.
+Cada versão no GitHub contém os programas para amd64 e arm64, o `install.sh`, um arquivo `VERSION`, o `checksums.txt` com os checksums SHA-256 dos dois programas, do instalador e do `VERSION`, e o `checksums.txt.sig`, uma assinatura Ed25519 do `checksums.txt`.
 
 Tanto o instalador quanto o atualizador recusam um `checksums.txt` que não esteja assinado com a chave do projeto, e um download cujo checksum não confere. Durante uma atualização, os erros são:
 
 - "checksums.txt has no valid signature from the project: the update was not installed" (o checksums.txt não tem uma assinatura válida do projeto: a atualização não foi instalada);
-- "the download does not match checksums.txt: not installed" (o download não confere com o checksums.txt: não instalado).
+- "the download does not match checksums.txt: not installed" (o download não confere com o checksums.txt: não instalado);
+- "the release does not sign its version (checksums.txt has no entry for VERSION): not installed" (a versão não assina o próprio número de versão: não instalada);
+- "the release v0.1.0 is not newer than this version (0.2.0): not installed" (a versão v0.1.0 não é mais nova que esta: não instalada).
+
+Como o número da versão é assinado junto com o resto, o atualizador sabe qual versão está instalando. Ele recusa uma que não seja mais nova que a que você roda, a não ser que você peça com `nefo update --downgrade`, então quem consegue servir arquivos de versões antigas não consegue levar o seu painel de volta a uma versão antiga com falhas conhecidas. Ele também recusa uma versão cujo `checksums.txt` não inclui o `VERSION`, como as versões até a 0.24.1. Para voltar a uma versão assim, instale-a à mão (veja [Se uma atualização falhar](#if-an-update-fails)).
 
 Assim, alguém que conseguisse alterar os arquivos da versão no GitHub, ou no caminho até o seu servidor, não consegue fazer o seu próprio programa ser instalado por uma atualização: a atualização é conferida com a chave embutida no Nefo que você já roda. Uma primeira instalação é diferente: o instalador que você baixa traz a sua própria cópia da chave. E a chave de assinatura é guardada como um segredo do repositório no GitHub, onde o GitHub Actions assina cada versão, então alguém que tomasse o repositório poderia assinar uma versão. Veja [O que a assinatura prova e o que não prova](../security-policy#what-the-signature-does-and-doesn-t-prove).
 
@@ -72,7 +78,7 @@ Só o painel reinicia. Os sites, os bancos de dados e os outros serviços contin
 
 ## Se uma atualização falhar {#if-an-update-fails}
 
-**A atualização para antes de o novo programa ser instalado.** Isso acontece quando o download falha, quando a assinatura ou o checksum não conferem, ou quando o novo programa não roda neste servidor. Nada mudou: a versão antiga continua rodando. O erro aparece no log da tarefa no painel, ou no terminal. Tente de novo mais tarde, e relate o erro se ele continuar.
+**A atualização para antes de o novo programa ser instalado.** Isso acontece quando o download falha, quando a assinatura ou o checksum não conferem, quando a versão não é mais nova que a sua, ou quando o novo programa não roda neste servidor. Nada mudou: a versão antiga continua rodando. O erro aparece no log da tarefa no painel, ou no terminal. Tente de novo mais tarde, e relate o erro se ele continuar.
 
 **A nova versão não inicia.** Confira o serviço e o log dele:
 

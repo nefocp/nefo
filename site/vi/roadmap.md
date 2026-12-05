@@ -26,7 +26,6 @@ Cho tới bản 1.0, chỉ bản phát hành mới nhất được vá lỗi b�
 Đây là ý tưởng, không phải lời hứa. Có cái sẽ thay đổi, có cái có thể không bao giờ ra mắt.
 
 - **Sao lưu lên Google Drive mà không cần OAuth client của riêng bạn.** Hiện mỗi máy chủ cần một OAuth client mà bạn tạo một lần trong một dự án Google Cloud (xem [Google Drive](./docs/backups#google-drive)).
-- **Địa chỉ thật của khách truy cập khi đứng sau proxy của Cloudflare,** trong log của website và trong PHP trên Nginx, dưới dạng một cài đặt cho từng website. Hiện một website Nginx đứng sau proxy thấy địa chỉ của Cloudflare ở những chỗ đó; tính năng chặn quốc gia thì đã tra đúng địa chỉ của khách truy cập.
 - **Giao diện panel nhẹ nhàng, ít rối mắt hơn.**
 
 Panel hiện có bảy ngôn ngữ. Bản dịch sang các ngôn ngữ khác luôn được hoan nghênh: xem [CONTRIBUTING.md](https://github.com/nefocp/nefo/blob/main/CONTRIBUTING.md).

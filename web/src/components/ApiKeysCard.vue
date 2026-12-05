@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../api.js'
+import { auth } from '../auth.js'
 import { errorMessage } from '../errors.js'
 import { formatDateTime, relativeTime } from '../format.js'
 import Icon from './Icon.vue'
@@ -27,7 +28,9 @@ async function load() {
 }
 onMounted(load)
 
-const blank = () => ({ name: '', access: 'read', addresses: '', expires_days: 90 })
+// A key acts as the account: making one takes the password (and the 2FA
+// code when 2FA is on), like changing the password.
+const blank = () => ({ name: '', access: 'read', addresses: '', expires_days: 90, password: '', code: '' })
 const showNew = ref(false)
 const form = ref(blank())
 const formError = ref('')
@@ -56,6 +59,8 @@ async function create() {
       access: form.value.access,
       addresses: form.value.addresses.split(/[\s,]+/).filter(Boolean),
       expires_days: Number(form.value.expires_days),
+      password: form.value.password,
+      code: auth.user?.totp_enabled ? form.value.code.trim() : '',
     })
     await load()
   } catch (e) {
@@ -178,6 +183,16 @@ const full = computed(() => (keys.value || []).length >= max.value)
             <option v-for="n in [30, 90, 365]" :key="n" :value="n">{{ t('apikeys.days', { n }) }}</option>
             <option :value="0">{{ t('apikeys.no_expiry') }}</option>
           </select>
+        </label>
+        <input class="sr-only" :value="auth.user?.username" autocomplete="username" tabindex="-1" aria-hidden="true" readonly />
+        <label class="field">
+          <span>{{ t('apikeys.password') }}</span>
+          <input v-model="form.password" class="input" type="password" autocomplete="current-password" required />
+          <small class="muted">{{ t('apikeys.confirm_hint') }}</small>
+        </label>
+        <label v-if="auth.user?.totp_enabled" class="field">
+          <span>{{ t('apikeys.code') }}</span>
+          <input v-model="form.code" class="input input-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required />
         </label>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" @click="closeNew">{{ t('common.cancel') }}</button>

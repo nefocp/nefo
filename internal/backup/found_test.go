@@ -76,7 +76,7 @@ func TestFoundOnStorages(t *testing.T) {
 	}
 	drive.connect(t, m, DriveConfig{Folder: "Backups", Encryption: Encryption{Encrypt: true, EncryptPassphrase: drivePass}})
 
-	if _, err := m.ImportFound(ctx, RemoteS3, []string{"x"}); userCode(err) != "backup_scan_first" {
+	if _, err := m.ImportFound(ctx, RemoteS3, []string{"x"}, false); userCode(err) != "backup_scan_first" {
 		t.Fatalf("import before a scan: %v", err)
 	}
 
@@ -135,7 +135,7 @@ func TestFoundOnStorages(t *testing.T) {
 			t.Fatalf("without the passphrase: %+v", f)
 		}
 	}
-	if _, err := m.ImportFound(ctx, RemoteS3, []string{res.Found[0].Key}); userCode(err) != "backup_unreadable" {
+	if _, err := m.ImportFound(ctx, RemoteS3, []string{res.Found[0].Key}, false); userCode(err) != "backup_unreadable" {
 		t.Fatalf("import of an unreadable copy: %v", err)
 	}
 	res, err = m.ScanRemote(ctx, RemoteS3, s3Pass, lg)
@@ -147,10 +147,10 @@ func TestFoundOnStorages(t *testing.T) {
 		f.Name != filepath.Base(b1.File) || f.Size != b1.Size || f.Key != remoteKey(b1)+encSuffix {
 		t.Fatalf("found: %+v (want %s, %v)", f, filepath.Base(b1.File), b1.CreatedAt)
 	}
-	if _, err := m.ImportFound(ctx, RemoteS3, []string{"folder/x/y.tar.gz"}); userCode(err) != "backup_not_found_on_storage" {
+	if _, err := m.ImportFound(ctx, RemoteS3, []string{"folder/x/y.tar.gz"}, false); userCode(err) != "backup_not_found_on_storage" {
 		t.Fatalf("unknown key: %v", err)
 	}
-	ids, err := m.ImportFound(ctx, RemoteS3, []string{f.Key})
+	ids, err := m.ImportFound(ctx, RemoteS3, []string{f.Key}, false)
 	if err != nil || len(ids) != 1 {
 		t.Fatal(ids, err)
 	}
@@ -187,7 +187,7 @@ func TestFoundOnStorages(t *testing.T) {
 	if len(res.Found) != 4 || len(keys) != 2 {
 		t.Fatalf("SFTP scan: %+v", res.Found)
 	}
-	ids2, err := m.ImportFound(ctx, RemoteSFTP, keys)
+	ids2, err := m.ImportFound(ctx, RemoteSFTP, keys, false)
 	if err != nil || len(ids2) != 2 || !slices.Contains(ids2, ids[0]) {
 		t.Fatalf("SFTP import: %v %v", ids2, err)
 	}
@@ -196,17 +196,19 @@ func TestFoundOnStorages(t *testing.T) {
 		t.Fatalf("locations: %q", ib.RemoteKey)
 	}
 
-	// Restore: the copy is checked through, restored, its checksum kept.
+	// Restore: the copy is checked through and restored, as a found
+	// backup: its checksum is not recorded (it stays a found backup), and
+	// its link out of the folder is left out.
 	os.RemoveAll(dir)
 	if err := m.Restore(ctx, ids[0], lg); err != nil {
 		t.Fatal(err)
 	}
-	checkTree(t, dir)
+	checkTreeFound(t, dir)
 	if got, _ := os.ReadFile(filepath.Join(dir, "big.bin")); !bytes.Equal(got, big) {
 		t.Fatal("big.bin")
 	}
-	if ib, _ = st.BackupByID(ctx, ids[0]); ib.SHA256 != b1.SHA256 {
-		t.Fatalf("checksum %q, want %q", ib.SHA256, b1.SHA256)
+	if ib, _ = st.BackupByID(ctx, ids[0]); ib.SHA256 != "" {
+		t.Fatalf("checksum %q recorded for a found backup", ib.SHA256)
 	}
 
 	// A damaged plain copy without a recorded checksum is refused before

@@ -133,7 +133,7 @@ Enquanto você o usava, o Nefo também criou arquivos fora das suas próprias pa
 | `/etc/cron.d/panel` e `/var/log/panel-cron` | As tarefas cron criadas no painel, e os logs delas. As tarefas continuam rodando até você excluir o arquivo. |
 | `/var/lib/panel-trash` | Os arquivos excluídos no gerenciador de arquivos, guardados por 30 dias |
 | `/var/lib/panel-quarantine` | Os arquivos postos de lado pelo verificador de malware |
-| `/var/lib/panel-geoip` | O banco de dados de países do bloqueio por país |
+| `/var/lib/panel-geoip` | O banco de dados de países do bloqueio por país, e a lista de endereços do Cloudflare |
 | `/var/backups/nefo-postgresql` | Os dumps feitos antes de uma atualização de versão do PostgreSQL |
 | `/var/lib/panel-acme` | A pasta que responde às verificações do Let's Encrypt. Remova-a só quando nenhum servidor web a usar mais. |
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | As regras de SSH para as contas dos sites e o SFTP |

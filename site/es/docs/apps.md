@@ -99,7 +99,7 @@ Avisa, pero te deja instalar, cuando el servidor tiene menos memoria de la recom
 
 Cuando termina, Nefo muestra una sola vez la **Dirección de inicio de sesión**, el **Administrador** y la **Contraseña del administrador**. Guárdalos ahora.
 
-La carpeta `public` del sitio web debe estar vacía; la página de bienvenida del panel no importa. Los archivos del sitio web no deben estar [bloqueados](./website-protection#lock-a-website-s-files). Drupal y Laravel se compilan con Composer, y Moodle también necesita toda la carpeta del sitio: su sitio web debe ser nuevo y estar vacío, y la carpeta del sitio se convierte en el proyecto, con `public` como carpeta web.
+La carpeta `public` del sitio web debe estar vacía; la página de bienvenida del panel no importa. Los archivos del sitio web no deben estar [bloqueados](./website-protection#lock-a-website-s-files). La carpeta `public` y las carpetas que una aplicación crea en el sitio web, como `data` en Nextcloud o `moodledata` en Moodle, deben ser carpetas reales: Nefo no instala nada a través de un enlace simbólico. Drupal y Laravel se compilan con Composer, y Moodle también necesita toda la carpeta del sitio: su sitio web debe ser nuevo y estar vacío, y la carpeta del sitio se convierte en el proyecto, con `public` como carpeta web.
 
 Una aplicación PHP recibe:
 
@@ -181,6 +181,8 @@ La receta de una aplicación Docker en el catálogo son datos, nunca un script. 
 
 Consulta [Docker](./docker) para estas reglas. Las contraseñas se generan para cada instalación, y las contraseñas iniciales se quitan de los ajustes del contenedor después del primer arranque. Un catálogo descargado solo se usa si su firma es válida.
 
+El archivo Compose se vuelve a comprobar antes de cada arranque: **Iniciar**, **Reiniciar**, una actualización y el arranque después de una restauración. Un archivo que no pasa las comprobaciones nunca se usa: la aplicación no arranca y, si el panel acaba de escribirlo, se elimina. Una restauración de una copia de seguridad de aplicación toma de la copia solo los datos de la aplicación: el archivo Compose y los archivos de secretos siempre se vuelven a escribir a partir de la receta (consulta [Copias de seguridad de aplicaciones](./backups#app-backups)). La carpeta de la aplicación, sus carpetas `data` y `secrets` y cada carpeta de volumen deben ser carpetas reales, no enlaces simbólicos, o el panel se niega a usarlas.
+
 ## Administrar las aplicaciones instaladas {#manage-installed-apps}
 
 La pestaña **Instaladas** enumera todas las aplicaciones instaladas. Filtra con **Todas**, **Con sitio web** o **Servicios**, o busca. Las columnas son **Aplicación**, **Versión**, **Estado** y **Memoria** (lo que usan los contenedores ahora).
@@ -213,7 +215,7 @@ Algunas aplicaciones rechazan la actualización con un clic cuando cambia la ver
 
 Las aplicaciones PHP no se actualizan desde aquí: "Actualízala desde la propia página de administración de la aplicación." Para WordPress, usa las [herramientas de WordPress](./wordpress).
 
-Una aplicación instalada antes de que existiera el catálogo muestra **Instalación antigua**. **Convertir y actualizar** mueve sus datos a la carpeta de la tienda de aplicaciones, la ejecuta con Docker Compose y la actualiza, después de una copia de seguridad.
+Una aplicación instalada antes de que existiera el catálogo muestra **Instalación antigua**. **Convertir y actualizar** mueve sus datos a la carpeta de la tienda de aplicaciones, la ejecuta con Docker Compose y la actualiza, después de una copia de seguridad. Si la carpeta de datos antigua (`data` en la carpeta del sitio web) es un enlace simbólico, no se convierte.
 
 ## Desinstalar una aplicación {#uninstall-an-app}
 

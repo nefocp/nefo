@@ -41,6 +41,8 @@ When a website's DNS record is proxied by Cloudflare, every request comes from C
 
 Nefo keeps a built-in list of Cloudflare's addresses and refreshes it from Cloudflare each month, together with the country database.
 
+On Nginx, country blocking alone doesn't change what the access log and PHP see. To have the access log, PHP, the blocked IP addresses and the rate limit see each visitor's own address on Nginx or Apache, turn on **Visitors come through Cloudflare's proxy** on the website's **Block access** tab: see [Behind Cloudflare's proxy](./websites#behind-cloudflare-s-proxy).
+
 ### Limits per web server
 
 | Web server | How it works | Limit |
@@ -89,7 +91,7 @@ The preset folders:
 | Symfony | `var` |
 | CodeIgniter | `writable` |
 
-A writable folder that doesn't exist yet is created, for the website's user, when you lock the files, if the folder above it exists. The tab lists the ones it couldn't find.
+A writable folder that doesn't exist yet is created, for the website's user, when you lock the files, if the folder above it exists. The tab lists the ones it couldn't find. A name that is a symbolic link is never followed or created through: it is listed as not found.
 
 ### What changes while the files are locked
 
@@ -97,7 +99,7 @@ A writable folder that doesn't exist yet is created, for the website's user, whe
 - WordPress can't update itself, install or update plugins and themes from its dashboard, or rewrite `wp-config.php` or `.htaccess`. Update it from the **WordPress** tab instead (see below).
 - The site keeps working: the web server and PHP still read every file they could read before. Files only the website's user could read, such as `wp-config.php` (mode `0600`), stay unreadable for the web server.
 
-How it works: the files and folders the website's user owned now belong to root, without write permission for anyone else. Files the website's group could read keep that group. Files only their owner could read get the website's own lock group (`panel-lock-<uid>`, whose only member is the website's user). No kernel module, no `chattr`. What the lock changed is recorded in `/var/lib/nefo/filelock/`, so unlocking restores it exactly, even after a crash.
+How it works: the files and folders the website's user owned now belong to root, without write permission for anyone else. Files the website's group could read keep that group. Files only their owner could read get the website's own lock group (`panel-lock-<uid>`, whose only member is the website's user). No kernel module, no `chattr`. What the lock changed is recorded in `/var/lib/nefo/filelock/`, so unlocking restores it exactly, even after a crash. Locking and unlocking change each file through the file itself, never through its path, so a website that swaps a folder for a symbolic link while they run can't make them change anything outside its folder. Files that disappear meanwhile are skipped.
 
 ### Panel operations on a locked website
 
@@ -114,7 +116,7 @@ How it works: the files and folders the website's user owned now belong to root,
 | Importing a website into this (empty) website | Refused: unlock the files first |
 | Cloning the website, a staging copy of it, backups | They work: they only read the files, also those only the website could read (such as `wp-config.php`). The copy belongs to its own website and is not locked |
 
-After a push, a deploy or a restore, the new files are under the lock like the others; files that arrive in a writable folder stay the website's. Each operation that unlocks the files writes "Unlocking the files of example.com for this change" and "Locking the files of example.com again" in its task log. If locking again fails, the task says so and the panel tries again every hour. While an operation runs, the tab shows that the files are unlocked for it.
+After a push, a deploy or a restore, the new files are under the lock like the others; files that arrive in a writable folder stay the website's. Each operation that unlocks the files writes "Unlocking the files of example.com for this change" and "Locking the files of example.com again" in its task log. If locking again fails, the task says so and the panel tries again every hour. Until then the **File lock** tab shows **Not locked: the lock could not be put back**, with the reason and a **Lock again** button, and the website no longer shows as locked in the list of websites. While an operation runs, the tab shows that the files are unlocked for it.
 
 ::: warning
 The lock stops the website's own user, not root. Anything that runs as root, such as an SSH session as root or the panel's terminal, can still change the files. Before you remove the panel, run `nefo unlock-files` (see [Uninstall](./uninstall#unlock-the-websites-files)), or the locked websites' files stay owned by root.

@@ -93,7 +93,7 @@ Rencana impor menyebutkan alasan sebuah domain tidak bisa diimpor, misalnya jika
 ## Arsip situs web {#website-archives}
 
 - Satu folder di tingkat teratas arsip (seperti di cadangan aaPanel) tidak dipertahankan: isinya yang menjadi situs web. Folder home yang berisi `public_html` juga bisa.
-- Situs webnya bisa situs baru (domain, `www.`, dan versi PHP-nya akan ditanyakan) atau situs yang sudah ada dan kosong: situs web PHP atau statis yang folder `public`-nya hanya berisi halaman sambutan, dan yang file-nya tidak [dikunci](./website-protection#lock-a-website-s-files).
+- Situs webnya bisa situs baru (domain, `www.`, dan versi PHP-nya akan ditanyakan) atau situs yang sudah ada dan kosong: situs web PHP atau statis yang folder `public`-nya berupa folder sungguhan (bukan tautan simbolik) dan hanya berisi halaman sambutan, dan yang file-nya tidak [dikunci](./website-protection#lock-a-website-s-files).
 - Setiap dump SQL menjadi basis data baru dengan pengguna bernama sama dan kata sandi baru. `wp-config.php` WordPress diarahkan ke dump yang disebutkannya (atau ke satu-satunya dump). Untuk aplikasi lain, ubah konfigurasinya ke basis data, pengguna, dan kata sandi baru (**Tampilkan login** di halaman **Basis data**).
 
 ## Dump dari MySQL 8 {#dumps-from-mysql-8}

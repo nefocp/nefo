@@ -115,10 +115,17 @@ func (n nginxServer) baseFiles(ctx context.Context) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Cloudflare's addresses for the sites behind its proxy (realip.go):
+	// always written, so a vhost never includes a missing file.
+	realip, err := m.nginxRealIPBytes()
+	if err != nil {
+		return nil, err
+	}
 	files := map[string][]byte{
 		filepath.Join(n.snippetDir(), "acme.conf"): acme,
 		filepath.Join(n.snippetDir(), "ssl.conf"):  ssl,
-		n.hookFile(): hook,
+		m.nginxRealIPConf():                        realip,
+		n.hookFile():                               hook,
 	}
 	if waf {
 		sites, err := m.store.ListSites(ctx)

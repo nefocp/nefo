@@ -24,6 +24,8 @@ const busy = ref(false)
 const error = ref('')
 const codeInput = ref(null)
 const showPw = ref(false)
+// After a password change: how many API keys it revoked.
+const keysRevoked = Number(route.query.keys) || 0
 
 onMounted(() => setDocumentTitle(t('login.title')))
 
@@ -85,7 +87,10 @@ async function submit() {
           <p class="muted" style="margin: 0">{{ t('login.subtitle') }}</p>
         </div>
 
-        <p v-if="route.query.changed && !error" class="alert alert-ok">{{ t('login.password_changed') }}</p>
+        <p v-if="route.query.changed && !error" class="alert alert-ok">
+          {{ t('login.password_changed') }}
+          <template v-if="keysRevoked">{{ t('login.keys_revoked', { n: keysRevoked }, keysRevoked) }}</template>
+        </p>
         <p v-if="error" class="alert alert-crit" role="alert">{{ error }}</p>
 
         <label class="field">

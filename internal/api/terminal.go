@@ -7,10 +7,12 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/nefocp/nefo/internal/docker"
+	"github.com/nefocp/nefo/internal/store"
 	"github.com/nefocp/nefo/internal/terminal"
 	"github.com/nefocp/nefo/internal/usererr"
 	"github.com/nefocp/nefo/internal/ws"
@@ -20,6 +22,76 @@ const (
 	maxTerminals    = 4
 	terminalIdleFor = 30 * time.Minute
 )
+
+// An open terminal checks this often that its session still exists, so
+// one closes when "nefo reset-password" signs out every session, or when
+// the session expires. Signing out in the panel or changing the password
+// closes them at once (sessionSignal). A variable for the tests.
+var terminalSessionCheck = 30 * time.Second
+
+// shellSession is a running shell: *terminal.Session, or a fake in tests.
+type shellSession interface {
+	Read(p []byte) (int, error)
+	Write(p []byte) (int, error)
+	Resize(rows, cols int) error
+	Close()
+}
+
+// startShell starts a shell on a new pseudo-terminal (replaced in tests).
+var startShell = func(rows, cols int, argv ...string) (shellSession, error) {
+	sess, err := terminal.Start(rows, cols, argv...)
+	if err != nil {
+		return nil, err
+	}
+	return sess, nil
+}
+
+// sessionSignal wakes every open terminal when sessions end (a sign-out, a
+// password change), so each checks at once whether its own session still
+// exists and closes if not. The zero value is ready to use.
+type sessionSignal struct {
+	mu sync.Mutex
+	ch chan struct{}
+}
+
+// wait returns a channel that is closed at the next notify.
+func (s *sessionSignal) wait() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ch == nil {
+		s.ch = make(chan struct{})
+	}
+	return s.ch
+}
+
+func (s *sessionSignal) notify() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ch != nil {
+		close(s.ch)
+		s.ch = nil
+	}
+}
+
+// watchSession closes conn with code 4004 (session_ended) once the session
+// that opened the terminal no longer exists, until stop is closed.
+func (s *Server) watchSession(conn *ws.Conn, tokenHash string, stop <-chan struct{}) {
+	t := time.NewTicker(terminalSessionCheck)
+	defer t.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-t.C:
+		case <-s.sessionsEnded.wait():
+		}
+		_, err := s.store.ValidSession(context.Background(), tokenHash, s.now())
+		if errors.Is(err, store.ErrNotFound) {
+			conn.CloseWith(4004, "session_ended")
+			return
+		}
+	}
+}
 
 // openTerminals counts root and container terminals together.
 var openTerminals atomic.Int32
@@ -56,8 +128,8 @@ func sameOrigin(r *http.Request) bool {
 // browser are JSON: {"t":"i","d":"keys"} or {"t":"r","r":rows,"c":cols};
 // the shell's output is sent as binary messages.
 func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request, a *authed) {
-	s.serveTerminal(w, r, a, "terminal", func(context.Context) (*terminal.Session, string, error) {
-		sess, err := terminal.Start(24, 80)
+	s.serveTerminal(w, r, a, "terminal", func(context.Context) (shellSession, string, error) {
+		sess, err := startShell(24, 80)
 		return sess, "", err
 	})
 }
@@ -70,7 +142,7 @@ func (s *Server) handleContainerTerminal(w http.ResponseWriter, r *http.Request,
 		s.opError(w, r, err)
 		return
 	}
-	s.serveTerminal(w, r, a, "container_terminal", func(ctx context.Context) (*terminal.Session, string, error) {
+	s.serveTerminal(w, r, a, "container_terminal", func(ctx context.Context) (shellSession, string, error) {
 		if !s.docker.Installed() {
 			return nil, "", usererr.New("docker_needed")
 		}
@@ -80,7 +152,7 @@ func (s *Server) handleContainerTerminal(w http.ResponseWriter, r *http.Request,
 		if err != nil {
 			return nil, "", err
 		}
-		sess, err := terminal.Start(24, 80, argv...)
+		sess, err := startShell(24, 80, argv...)
 		return sess, name, err
 	})
 }
@@ -89,7 +161,7 @@ func (s *Server) handleContainerTerminal(w http.ResponseWriter, r *http.Request,
 // audit log records kind+"_opened" and kind+"_closed", with the detail
 // that start returns (such as a container's name).
 func (s *Server) serveTerminal(w http.ResponseWriter, r *http.Request, a *authed, kind string,
-	start func(context.Context) (*terminal.Session, string, error)) {
+	start func(context.Context) (shellSession, string, error)) {
 	if !sameOrigin(r) {
 		writeError(w, http.StatusForbidden, "csrf")
 		return
@@ -122,6 +194,10 @@ func (s *Server) serveTerminal(w http.ResponseWriter, r *http.Request, a *authed
 	defer sess.Close()
 	s.audit(r.Context(), a.user.Username, kind+"_opened", clientIP(r), detail)
 	started := time.Now()
+	// The terminal lives no longer than the session that opened it.
+	stop := make(chan struct{})
+	defer close(stop)
+	go s.watchSession(conn, a.tokenHash, stop)
 
 	// Shell output → browser.
 	go func() {

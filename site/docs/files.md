@@ -27,7 +27,7 @@ Inside a website's folder, `/var/www/example.com`, every operation is confined t
 - Paths can't climb out with `..`, and symbolic links can't point outside the folder. A hacked site that plants a link to `/etc` can't trick the panel into touching system files.
 - New files and folders belong to the website's user, so its PHP can use them.
 - Moving, compressing or extracting between a website's folder and any other folder is refused. Download the file and upload it where you need it instead.
-- While the website's [files are locked](./website-protection#lock-a-website-s-files), you can change only its writable folders and its `tmp` and `logs` folders. Elsewhere in the website's folder, the file manager refuses with a message that the files are locked.
+- While the website's [files are locked](./website-protection#lock-a-website-s-files), you can change only its writable folders and its `tmp` and `logs` folders. Elsewhere in the website's folder, the file manager refuses with a message that the files are locked. In such a website, it also changes nothing through a symbolic link: the website's user could put a link in a writable folder that points into a locked one.
 
 These folders can't be deleted, renamed or have their permissions changed:
 
@@ -42,7 +42,7 @@ These folders can't be deleted, renamed or have their permissions changed:
 2. Make your changes. Ctrl+S saves, and the Tab key inserts a tab.
 3. Select **Save**, then **Close**.
 
-The editor opens text files of up to 2 MB. Binary files and larger files are refused: download them instead. A saved file keeps its permissions and owner. If you close the editor with unsaved changes, the panel asks first.
+The editor opens text files of up to 2 MB. Binary files and larger files are refused: download them instead. FIFOs and other special files are refused too, also when a file is swapped for one while it opens. A saved file keeps its permissions and owner. If you close the editor with unsaved changes, the panel asks first.
 
 To create a file, select **New file**, enter a name in **Name of the new file** and select **OK**. To create a folder, select **New folder**. New files get permissions `0644` and new folders `0755`.
 
@@ -56,7 +56,7 @@ A progress bar shows the upload. One upload can be up to 4 GB in total. Uploaded
 
 ## Download a file
 
-Open the menu of a file and select **Download**. Only files can be downloaded. To download a folder, compress it first.
+Open the menu of a file and select **Download**. Only files can be downloaded, not FIFOs or other special files. To download a folder, compress it first.
 
 ## Download from a URL
 
@@ -114,6 +114,8 @@ The panel extracts `.zip`, `.tar.gz`, `.tgz` and `.tar` archives:
 
 - Existing files with the same name are overwritten.
 - Symbolic links and special files in the archive are skipped.
+- Nothing is written through a symbolic link: a folder of the archive's paths that is a symbolic link on the server stops the extraction with a message, and a file the archive brings replaces a symbolic link of the same name instead of writing where it points. Inside a website's folder, the destination folder can't be a symbolic link either.
+- In a website whose [files are locked](./website-protection#lock-a-website-s-files), every file and folder the archive creates must be in a writable folder.
 - Files get permissions `0644`, or `0755` when they were executable. They belong to the website's user inside a website folder, and to root elsewhere.
 - Archives with more than 20 GB of content or more than 500,000 files are refused.
 

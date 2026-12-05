@@ -99,7 +99,7 @@ Nefo cảnh báo nhưng vẫn cho cài khi máy chủ ít RAM hơn mức nên c�
 
 Khi cài xong, Nefo hiện **Địa chỉ đăng nhập**, **Quản trị viên** và **Mật khẩu quản trị** một lần. Hãy lưu lại ngay.
 
-Thư mục `public` của website phải trống; trang chào của panel thì không sao. File của website không được [khóa](./website-protection#lock-a-website-s-files). Drupal và Laravel được dựng bằng Composer, còn Moodle cũng cần cả thư mục website: website của chúng phải mới và trống, thư mục website trở thành project và `public` là thư mục web.
+Thư mục `public` của website phải trống; trang chào của panel thì không sao. File của website không được [khóa](./website-protection#lock-a-website-s-files). Thư mục `public`, và các thư mục mà ứng dụng tạo trong website như `data` của Nextcloud hay `moodledata` của Moodle, phải là thư mục thật: Nefo không cài gì qua liên kết tượng trưng. Drupal và Laravel được dựng bằng Composer, còn Moodle cũng cần cả thư mục website: website của chúng phải mới và trống, thư mục website trở thành project và `public` là thư mục web.
 
 Ứng dụng PHP có:
 
@@ -181,6 +181,8 @@ Công thức (recipe) của ứng dụng Docker trong danh mục là dữ liệu
 
 Xem [Docker](./docker) về các quy tắc này. Mỗi lần cài đều có mật khẩu mới được tạo, và mật khẩu ban đầu bị xóa khỏi cấu hình container sau lần khởi động đầu. Danh mục tải về chỉ được dùng khi chữ ký hợp lệ.
 
+File Compose được kiểm tra lại trước mỗi lần khởi động: **Bật**, **Khởi động lại**, khi cập nhật, và khi khởi động sau khôi phục. File không qua được các bước kiểm tra không bao giờ được dùng: ứng dụng không khởi động, và file panel vừa ghi sẽ bị xóa. Khôi phục bản sao lưu ứng dụng chỉ lấy dữ liệu của ứng dụng từ bản sao lưu: file Compose và các file bí mật luôn được ghi lại từ công thức (xem [Sao lưu ứng dụng](./backups#app-backups)). Thư mục của ứng dụng, các thư mục `data` và `secrets` của nó và từng thư mục volume phải là thư mục thật, không phải liên kết tượng trưng, nếu không panel sẽ từ chối dùng chúng.
+
 ## Quản lý ứng dụng đã cài {#manage-installed-apps}
 
 Tab **Đã cài** liệt kê mọi ứng dụng đã cài. Lọc bằng **Tất cả**, **Có website** hoặc **Dịch vụ**, hoặc tìm kiếm. Các cột là **Ứng dụng**, **Phiên bản**, **Trạng thái** và **Bộ nhớ** (lượng RAM container đang dùng).
@@ -213,7 +215,7 @@ Một số ứng dụng không cho cập nhật một lần bấm khi đổi phi
 
 Ứng dụng PHP không cập nhật ở đây: "Hãy cập nhật trong trang quản trị của ứng dụng." Với WordPress, hãy dùng [Công cụ WordPress](./wordpress).
 
-Ứng dụng được cài trước khi có kho ứng dụng hiện nhãn **Bản cài cũ**. **Chuyển đổi và cập nhật** chuyển dữ liệu của nó sang thư mục của kho ứng dụng, chạy bằng Docker Compose rồi cập nhật, sau khi đã sao lưu.
+Ứng dụng được cài trước khi có kho ứng dụng hiện nhãn **Bản cài cũ**. **Chuyển đổi và cập nhật** chuyển dữ liệu của nó sang thư mục của kho ứng dụng, chạy bằng Docker Compose rồi cập nhật, sau khi đã sao lưu. Nếu thư mục dữ liệu cũ (`data` trong thư mục của website) là một liên kết tượng trưng, ứng dụng sẽ không được chuyển đổi.
 
 ## Gỡ ứng dụng {#uninstall-an-app}
 

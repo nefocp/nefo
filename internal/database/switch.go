@@ -622,6 +622,13 @@ func (m *Manager) switchSteps(ctx context.Context, plan *SwitchPlan, accounts []
 
 // importSwitchDump creates a database on engine to and imports its dump
 // into it as root, with the old default character set and collation.
+//
+// The panel made the dump itself from the old server, so its DEFINER
+// clauses stay: the accounts exist again by now, and objects keep running
+// as who made them (a website's own database user can only have named
+// itself). The data in it comes from the websites, though, so the client
+// runs no client commands and reads no local files here either (see
+// clientSafety).
 func (m *Manager) importSwitchDump(ctx context.Context, to Engine, d dumpedDB, path string, fix DumpFixer) error {
 	if _, err := m.sqlWith(ctx, to, "CREATE DATABASE "+sqlIdent(d.Name)+";"); err != nil {
 		return err
@@ -631,8 +638,9 @@ func (m *Manager) importSwitchDump(ctx context.Context, to Engine, d dumpedDB, p
 		return err
 	}
 	defer closeDump()
+	r = skipSandboxLine(r)
 	if to == MySQL {
-		r = newNoAutoCreateUser(skipSandboxLine(r))
+		r = newNoAutoCreateUser(r)
 	}
 	head := ""
 	if collationNameRe.MatchString(d.Charset) && collationNameRe.MatchString(d.Collation) {
@@ -644,7 +652,8 @@ func (m *Manager) importSwitchDump(ctx context.Context, to Engine, d dumpedDB, p
 	if fix != nil {
 		src = fix(src, to)
 	}
-	return m.run.Pipe(ctx, src, io.Discard, to.client(), "--default-character-set=utf8mb4", "--batch", d.Name)
+	args := append(m.clientSafety(ctx, to), "--default-character-set=utf8mb4", "--batch", d.Name)
+	return m.run.Pipe(ctx, src, io.Discard, to.client(), args...)
 }
 
 // finishSwitch removes what only the old server needed: its repository

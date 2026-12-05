@@ -14,7 +14,7 @@ Esta página lista os comandos e depois mostra como gerenciar o serviço `nefo` 
 | Comando | O que faz |
 |---|---|
 | `nefo info` | Mostra a URL do painel |
-| `nefo reset-password` | Define uma nova senha aleatória e encerra todas as sessões |
+| `nefo reset-password` | Define uma nova senha aleatória, encerra todas as sessões e revoga as chaves de API |
 | `nefo update` | Instala a versão mais recente e reinicia o painel |
 | `nefo setup` | Instala um servidor web, versões do PHP, um servidor de banco de dados e extras |
 | `nefo unlock-files` | Devolve os arquivos aos sites bloqueados (antes de você remover o painel) |
@@ -57,7 +57,7 @@ nefo info --host 203.0.113.10
 
 ## nefo reset-password {#nefo-reset-password}
 
-Define uma nova senha aleatória para a conta, encerra a sessão dela em todos os dispositivos e mostra a senha. Use quando você esqueceu a senha.
+Define uma nova senha aleatória para a conta, encerra a sessão dela em todos os dispositivos, revoga as chaves de API dela e mostra a senha. Use quando você esqueceu a senha.
 
 ```sh
 nefo reset-password
@@ -65,7 +65,10 @@ nefo reset-password
 
 ```
 New password for admin: ••••••••••••••••••••
+2 API keys were revoked: make new ones in Settings → API keys.
 ```
+
+Quem conhecia a senha antiga pode ter criado chaves de API, então elas são revogadas. Se você tiver certeza de que ninguém mais tinha a senha, acrescente `--keep-api-keys` para mantê-las.
 
 Se você também perdeu o celular com o seu app autenticador, acrescente `--disable-2fa`. Isso desativa a autenticação de dois fatores da conta:
 
@@ -81,10 +84,11 @@ Two-factor authentication is off. Turn it on again after signing in.
 | Opção | O que faz |
 |---|---|
 | `--disable-2fa` | Desativa também a autenticação de dois fatores |
+| `--keep-api-keys` | Mantém as chaves de API da conta |
 | `--user` | O nome da conta (padrão `admin`, a única conta do painel) |
 | `--config` | O arquivo de configuração a ler |
 
-O painel continua rodando: você não precisa reiniciá-lo. A redefinição é gravada no log de atividades.
+O painel continua rodando: você não precisa reiniciá-lo. A redefinição é gravada no log de atividades. Os terminais web abertos fecham em até 30 segundos.
 
 ## nefo update {#nefo-update}
 
@@ -105,9 +109,12 @@ Installed: v0.1.0
 Latest:    v0.2.0
 ```
 
+Se a versão mais recente for mais antiga que a instalada, o comando avisa e não instala nada. Acrescente `--downgrade` para instalá-la mesmo assim.
+
 | Opção | O que faz |
 |---|---|
 | `--check` | Só mostra a versão instalada e a mais recente |
+| `--downgrade` | Instala a versão mais recente mesmo que ela não seja mais nova que a instalada |
 | `--config` | O arquivo de configuração a ler |
 
 Veja [Atualização](./update) para o que a atualização confere e o que fazer se ela falhar.

@@ -68,7 +68,7 @@ func TestDockerSiteNotRecreated(t *testing.T) {
 	// A Docker app's website: the App store installs it, its app backup
 	// brings the data back. Old and new manifests alike.
 	m := &Manager{}
-	_, _, err := m.recreateSite(context.Background(), manifest{Kind: KindSite, Domain: "kuma.test", App: "docker:uptime-kuma", ProxyPort: 40123}, nopLog{})
+	_, _, err := m.recreateSite(context.Background(), manifest{Kind: KindSite, Domain: "kuma.test", App: "docker:uptime-kuma", ProxyPort: 40123}, foundRestore{}, nopLog{})
 	if err == nil || !strings.Contains(err.Error(), "install uptime-kuma from the App store for kuma.test first") ||
 		!strings.Contains(err.Error(), "restore the app's backup") {
 		t.Fatalf("err %v", err)

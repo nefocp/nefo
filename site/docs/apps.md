@@ -99,7 +99,7 @@ It warns, but lets you install, when the server has less memory than recommended
 
 When it is done, Nefo shows the **Sign-in address**, the **Administrator** and the **Administrator password** once. Save them now.
 
-The website's `public` folder must be empty; the panel's welcome page is fine. The website's files must not be [locked](./website-protection#lock-a-website-s-files). Drupal and Laravel are built with Composer, and Moodle needs the whole site folder too: their website must be new and empty, and the site folder becomes the project, with `public` as its web folder.
+The website's `public` folder must be empty; the panel's welcome page is fine. The website's files must not be [locked](./website-protection#lock-a-website-s-files). The `public` folder, and the folders an app makes in the website, such as `data` for Nextcloud or `moodledata` for Moodle, must be real folders: Nefo doesn't install anything through a symbolic link. Drupal and Laravel are built with Composer, and Moodle needs the whole site folder too: their website must be new and empty, and the site folder becomes the project, with `public` as its web folder.
 
 A PHP app gets:
 
@@ -181,6 +181,8 @@ A Docker app's recipe in the catalog is data, never a script. Nefo turns it into
 
 See [Docker](./docker) for these rules. Passwords are generated for each install, and initial passwords are removed from the container settings after the first start. A downloaded catalog is used only if its signature is valid.
 
+The Compose file is checked again before every start: **Start**, **Restart**, an update, and the start after a restore. A file that fails the checks is never used: the app doesn't start, and a file the panel just wrote is removed. A restore of an app backup takes only the app's data from the backup: the Compose file and the secret files are always written again from the recipe (see [App backups](./backups#app-backups)). The app's folder, its `data` and `secrets` folders and each volume folder must be real folders, not symbolic links, or the panel refuses to use them.
+
 ## Manage installed apps
 
 The **Installed** tab lists every installed app. Filter with **All**, **With a website** or **Services**, or search. The columns are **App**, **Version**, **Status** and **Memory** (what the containers use now).
@@ -213,7 +215,7 @@ Some apps refuse a one-click update when the major version changes: "This update
 
 PHP apps are not updated from here: "Update it from the app's own admin page." For WordPress, use the [WordPress toolkit](./wordpress).
 
-An app installed before the catalog existed shows **Old install**. **Convert and update** moves its data into the app store's folder, runs it with Docker Compose and updates it, after a backup.
+An app installed before the catalog existed shows **Old install**. **Convert and update** moves its data into the app store's folder, runs it with Docker Compose and updates it, after a backup. If the old data folder (`data` in the website's folder) is a symbolic link, it isn't converted.
 
 ## Uninstall an app
 

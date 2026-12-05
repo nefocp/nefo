@@ -15,7 +15,7 @@ Kunci ada di **Pengaturan** → **Kunci API**.
 
 Setiap kunci punya salah satu dari dua jenis akses:
 
-- **Hanya baca**: hanya permintaan `GET` dan `HEAD`. Kunci ini bisa menampilkan daftar situs web, basis data, dan cadangan, membaca log tugas, statistik, dan keadaan server, tetapi tidak bisa mengubah apa pun. Kunci ini juga tidak bisa membaca hal yang akan memberinya kuasa lebih: kata sandi basis data dan aplikasi, ekspor basis data, file (pengelola file), unduhan cadangan, nilai Redis, dan rahasia webhook Git. Permintaan itu, dan permintaan apa pun selain `GET` atau `HEAD`, mendapat `403` dengan `api_key_read_only`.
+- **Hanya baca**: permintaan `GET` dan `HEAD` ke rute yang menampilkan keadaan server dan daftarnya, seperti situs web, basis data, dan cadangan, dan tidak lebih (lihat [Apa yang bisa dibaca kunci hanya baca](#what-a-read-only-key-can-read)). Kunci ini tidak bisa mengubah apa pun. Kunci ini juga tidak bisa membaca hal yang mungkin berisi rahasia atau memberinya kuasa lebih: log apa pun (termasuk log tugas dan log aktivitas), file, perintah, kata sandi, ekspor, dan unduhan. Permintaan itu, dan permintaan apa pun selain `GET` atau `HEAD`, mendapat `403` dengan `api_key_read_only`.
 - **Akses penuh**: setiap permintaan yang dibuat oleh halaman-halaman panel sendiri, atas nama Anda.
 
 Bahkan kunci dengan akses penuh tidak bisa:
@@ -31,6 +31,26 @@ Permintaan ini dijawab `403` dengan `api_key_forbidden`: masuklah ke panel untuk
 Kunci dengan akses penuh sama kuatnya dengan Anda: kunci itu bisa menulis file, menambahkan tugas cron yang berjalan sebagai root, dan menginstal perangkat lunak. Jaga kerahasiaannya seperti kata sandi root. Kunci hanya baca juga rahasia: kunci itu bisa membaca pengaturan, log, dan daftar situs web Anda dan server.
 :::
 
+### Apa yang bisa dibaca kunci hanya baca {#what-a-read-only-key-can-read}
+
+Kunci hanya baca bisa membaca rute-rute ini, dan hanya ini. Rute lain menjawab `403` dengan `api_key_read_only`, termasuk rute yang ditambahkan versi berikutnya, sampai rute itu masuk ke daftar ini.
+
+| Bagian | Rute |
+|---|---|
+| Server | `/api/system/info`, `/api/system/stats`, `/api/system/history`, `/api/system/addresses`, `/api/system/ports`, `/api/system/updates`, `/api/system/swap`, `/api/system/time`, `/api/system/timezones`, `/api/system/network`, `/api/system/cleanup`, `/api/services`, `/api/features`, `/api/software`, `/api/setup` |
+| Panel | `/api/panel`, `/api/panel/update`, `/api/alerts`, `/api/mail-relay`, `/api/settings/cloudflare` |
+| Firewall dan SSH | `/api/security`, `/api/security/ssh/keys`, `/api/security/check` |
+| Situs web | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
+| WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
+| DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
+| Aplikasi dan Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
+| Basis data | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis` |
+| Cadangan | `/api/backups`, `/api/backups/remote-scan` |
+
+Jawaban-jawaban ini menyembunyikan rahasia, seperti halaman panel sendiri: token dan kata sandi peringatan, kata sandi relay email, token Cloudflare, dan kredensial penyimpanan jarak jauh.
+
+Yang ditolak untuk kunci hanya baca, antara lain: log tugas (`/api/jobs`), log aktivitas (`/api/audit`), log layanan, situs web, aplikasi, kontainer, daemon, dan tugas cron, log kueri lambat, riwayat masuk SSH, proses yang berjalan, tugas cron dan daemon (perintahnya), file Compose, pengelola file, konfigurasi Nginx, hasil pemindaian malware, kunci dan nilai Redis, administrator WordPress, pengaturan deploy Git, impor, kata sandi basis data dan aplikasi, ekspor basis data, dan unduhan cadangan.
+
 ## Membuat kunci {#create-a-key}
 
 1. Buka **Pengaturan** → **Kunci API** dan pilih **Kunci baru**.
@@ -38,7 +58,8 @@ Kunci dengan akses penuh sama kuatnya dengan Anda: kunci itu bisa menulis file, 
 3. Pilih **Hanya baca** atau **Akses penuh**.
 4. Opsional: di bawah **Alamat yang diizinkan (opsional)**, masukkan alamat IP atau jaringan tempat kunci boleh dipakai, seperti `203.0.113.7` atau `198.51.100.0/24`, IPv4 atau IPv6, dipisahkan spasi atau baris baru. Kosongkan untuk mengizinkan alamat mana pun.
 5. Pilih kapan kunci **Kedaluwarsa**: setelah 30, 90, atau 365 hari, atau **Tidak pernah**.
-6. Pilih **Kunci baru**.
+6. Masukkan **Kata sandi Anda**, dan **Kode dua faktor** jika autentikasi dua faktor aktif. Kunci bertindak atas nama Anda, jadi membuatnya meminta bukti yang sama dengan mengganti kata sandi.
+7. Pilih **Kunci baru**.
 
 Panel menampilkan kunci sekali saja, dengan tombol **Salin**: salin sekarang, karena Anda tidak akan melihatnya lagi. Kunci berbentuk `nefo_` diikuti 43 karakter acak. Panel hanya menyimpan hash SHA-256-nya.
 
@@ -143,7 +164,7 @@ Kesalahan berbentuk JSON, seperti `{"error": "invalid_api_key"}`, sebagian denga
 | Status | `error` | Arti |
 |---|---|---|
 | 401 | `invalid_api_key` | Kunci tidak dikenal, sudah dicabut atau kedaluwarsa, atau dipakai dari alamat yang tidak diizinkannya. Jawabannya tidak menyebut yang mana; log aktivitas menyebutkannya. |
-| 403 | `api_key_read_only` | Kunci hanya baca mengirim permintaan selain `GET` atau `HEAD`, atau meminta kata sandi, file, ekspor, atau unduhan cadangan. |
+| 403 | `api_key_read_only` | Kunci hanya baca mengirim permintaan selain `GET` atau `HEAD`, atau ke rute yang tidak ada di [daftar hanya baca](#what-a-read-only-key-can-read). |
 | 403 | `api_key_forbidden` | Hanya sesi yang sudah masuk yang bisa melakukan ini (lihat [Apa yang bisa dilakukan sebuah kunci](#what-a-key-can-do)). |
 | 429 | `too_many_attempts` | Terlalu banyak upaya gagal dari alamat ini. Tunggu `retry_after` detik, yang juga ada di header `Retry-After`. |
 | 400 | misalnya `bad_request` | Permintaannya salah; `detail` mungkin menyebutkan apa yang salah. |
@@ -173,4 +194,5 @@ Kunci itu sendiri tidak pernah ditulis ke log mana pun.
 - **Biarkan kunci kedaluwarsa, dan ganti secara berkala**: buat kunci baru, pasang di skrip, lalu cabut yang lama.
 - **Jauhkan kunci dari repositori dan alamat.** Gunakan penyimpanan rahasia CI Anda atau file yang hanya bisa dibaca pemiliknya, dan variabel di perintah, agar kunci tidak tersimpan di riwayat shell.
 - **Segera cabut kunci jika mungkin sudah bocor**, lalu periksa **Aktivitas terbaru** untuk melihat apa yang dilakukannya.
+- **Mengganti kata sandi juga mencabut kunci Anda**, kecuali Anda menghapus centang **Cabut juga kunci API saya** di formulir. Begitu pula `nefo reset-password`, kecuali Anda menambahkan `--keep-api-keys` (lihat [Mengganti kata sandi panel](./security#change-the-panel-password)). Siapa pun yang tahu kata sandi lama mungkin sudah membuat kunci sendiri.
 - Jika [firewall](./security#firewall-ufw) membatasi port panel ke alamat tertentu, izinkan juga alamat skrip di sana.
