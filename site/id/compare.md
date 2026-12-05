@@ -27,7 +27,7 @@ Perbandingan ini diperiksa terhadap situs web resmi panel-panel tersebut pada No
 | Beberapa server dari satu panel | Tidak. Satu panel per server | Sedikit yang mengelola beberapa server dari satu panel, meskipun banyak yang bisa berbagi zona DNS antarserver |
 | Akun reseller dan pelanggan | Tidak. Satu akun administrator | Sebagian besar punya akun reseller, dan hampir semua punya login untuk pelanggan atau pengguna |
 | Sistem operasi | Ubuntu dan Debian, di x86-64 dan ARM64 | Sebagian besar hanya untuk Linux, dan sebagian besar berjalan di lebih banyak distribusi Linux daripada dua ini. Sedikit yang berjalan di Windows |
-| Usia | Rilis publik pertama pada November 2026. Beta | Banyak yang sudah ada selama 20 tahun atau lebih |
+| Usia | Rilis publik pertama pada November 2026 | Banyak yang sudah ada selama 20 tahun atau lebih |
 
 ## Apa yang dilakukan Nefo secara berbeda {#what-nefo-does-differently}
 
@@ -84,7 +84,7 @@ Nefo sengaja tidak menyertakan beberapa hal (lihat [peta jalan](./roadmap#not-pl
 - **FTP.** Nefo tidak punya server FTP. Setiap situs web bisa punya akun SFTP, yang terkunci di folder situs web.
 - **Banyak server dari satu tempat.** Setiap server menjalankan Nefo-nya sendiri, dan Anda masuk ke masing-masing secara terpisah.
 - **Menjual hosting.** Nefo punya satu akun administrator per server. Nefo tidak punya reseller, login pelanggan, paket hosting, atau kuota.
-- **Rekam jejak yang panjang, atau audit keamanan dari pihak luar.** Rilis publik pertama Nefo adalah pada November 2026. Nefo masih beta, dan belum ada audit keamanan dari pihak luar.
+- **Rekam jejak yang panjang.** Rilis publik pertama Nefo adalah pada November 2026.
 - **Windows, atau Linux selain Ubuntu dan Debian.** Nefo hanya berjalan di Ubuntu 22.04, 24.04, dan 26.04 serta Debian 12 dan 13.
 
-Jika tidak satu pun dari hal ini penting bagi Anda, [instal Nefo](./docs/install) di server yang bisa Anda bangun ulang, dan simpan salinan cadangan Anda di luar server.
+Jika tidak satu pun dari hal ini penting bagi Anda, [instal Nefo](./docs/install).

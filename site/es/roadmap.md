@@ -11,13 +11,13 @@ Esta página enumera en qué se está trabajando, qué se está considerando y q
 
 ## Ahora: hacia la 1.0 {#now-toward-1-0}
 
-Nefo está en beta. Antes de la versión 1.0, el trabajo se centra más en hacer fiable lo que ya existe que en funciones nuevas:
+Antes de la versión 1.0, el trabajo se centra más en hacer fiable lo que ya existe que en funciones nuevas:
 
 - **Probar el instalador en ARM64.** El instalador, con y sin la configuración inicial del software, se ha probado en servidores Ubuntu 22.04, 24.04 y 26.04 y Debian 12 y 13 recién instalados, en x86-64. Las compilaciones ARM64 se publican, pero todavía no se han probado en hardware ARM real.
 - **Probar con los servicios reales.** Las copias de seguridad en almacenamiento compatible con S3 (como AWS S3 y Cloudflare R2) y en Google Drive, las alertas por Telegram, Discord, Slack y webhook, el correo a través de proveedores SMTP y la API de Cloudflare. Algunos de ellos, hasta ahora, solo se han probado con sustitutos: Google Drive, por ejemplo, solo con un servicio de Google simulado.
 - **Mantener un servidor de pruebas durante mucho tiempo,** con sitios web reales, para que los problemas que tardan semanas en aparecer (registros que crecen, uso del disco, memoria) se encuentren antes de que los encuentres tú.
 - **Usuarios externos y sus informes de errores.** Cada informe con los pasos para reproducir el error ayuda. Consulta [Informar de un error](./about#get-help-and-report-bugs).
-- **Una revisión de seguridad externa.** Todavía no se ha hecho ninguna auditoría externa. Hasta entonces, trata Nefo como un software en beta que se ejecuta como root, y consulta la [política de seguridad](./security-policy).
+- **Una revisión de seguridad externa.** Consulta la [política de seguridad](./security-policy).
 
 Hasta la versión 1.0, solo la última versión recibe correcciones de seguridad.
 

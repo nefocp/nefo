@@ -11,13 +11,13 @@ Trang này ghi những việc đang làm, những gì đang được cân nhắc
 
 ## Hiện tại: hướng tới bản 1.0 {#now-toward-1-0}
 
-Nefo đang ở giai đoạn beta. Trước bản 1.0, công sức chủ yếu dồn vào việc làm cho những gì đã có chạy thật chắc chắn, hơn là thêm tính năng mới:
+Trước bản 1.0, công sức chủ yếu dồn vào việc làm cho những gì đã có chạy thật chắc chắn, hơn là thêm tính năng mới:
 
 - **Thử trình cài đặt trên ARM64.** Trình cài đặt, có và không có bước cài phần mềm, đã được thử trên máy chủ Ubuntu 22.04, 24.04, 26.04 và Debian 12, 13 mới cài, chip x86-64. Bản ARM64 đã được phát hành nhưng chưa được thử trên máy ARM thật.
 - **Thử với dịch vụ thật.** Sao lưu lên kho tương thích S3 (như AWS S3 và Cloudflare R2) và Google Drive, cảnh báo qua Telegram, Discord, Slack và webhook, gửi mail qua nhà cung cấp SMTP, và API của Cloudflare. Một số trong đó đến nay mới chỉ được thử với dịch vụ giả lập: Google Drive chẳng hạn, mới chỉ được thử với một dịch vụ Google giả lập.
 - **Chạy một máy chủ thử nghiệm thật lâu,** với website thật, để những lỗi phải vài tuần mới lộ ra (log phình to, ổ đĩa đầy dần, bộ nhớ tăng) được phát hiện trước khi bạn gặp phải.
 - **Người dùng bên ngoài và các báo lỗi của họ.** Mỗi báo lỗi có kèm các bước tái hiện đều có ích. Xem [Báo lỗi](./about#get-help-and-report-bugs).
-- **Một đợt rà soát bảo mật độc lập.** Nefo chưa được bên ngoài kiểm toán bảo mật. Cho tới khi có, hãy coi Nefo là phần mềm beta chạy với quyền root, và đọc [chính sách bảo mật](./security-policy).
+- **Một đợt rà soát bảo mật độc lập.** Xem [chính sách bảo mật](./security-policy).
 
 Cho tới bản 1.0, chỉ bản phát hành mới nhất được vá lỗi bảo mật.
 

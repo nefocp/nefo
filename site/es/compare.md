@@ -27,7 +27,7 @@ La comparación se comprobó con los sitios web de los propios paneles en noviem
 | Varios servidores desde un solo panel | No. Un panel por servidor | Pocos administran varios servidores desde un solo panel, aunque muchos pueden compartir zonas DNS entre servidores |
 | Cuentas de revendedores y de clientes | No. Una sola cuenta de administrador | La mayoría tienen cuentas de revendedores, y casi todos tienen accesos para clientes o usuarios |
 | Sistemas operativos | Ubuntu y Debian, en x86-64 y ARM64 | La mayoría son solo para Linux, y la mayoría funcionan en más distribuciones de Linux que estas dos. Pocos funcionan en Windows |
-| Antigüedad | Primera versión pública en noviembre de 2026. Beta | Muchos existen desde hace 20 años o más |
+| Antigüedad | Primera versión pública en noviembre de 2026 | Muchos existen desde hace 20 años o más |
 
 ## Lo que Nefo hace de otra forma {#what-nefo-does-differently}
 
@@ -84,7 +84,7 @@ Nefo deja fuera algunas cosas a propósito (consulta en la [hoja de ruta](./road
 - **FTP.** Nefo no tiene servidor FTP. Cada sitio web puede tener una cuenta SFTP, limitada a la carpeta del sitio web.
 - **Muchos servidores desde un solo lugar.** Cada servidor ejecuta su propio Nefo, y en cada uno inicias sesión por separado.
 - **Vender hosting.** Nefo tiene una sola cuenta de administrador por servidor. No tiene revendedores, ni accesos para clientes, ni planes de hosting, ni cuotas.
-- **Una larga trayectoria, o una auditoría de seguridad externa.** La primera versión pública de Nefo salió en noviembre de 2026. Está en beta, y todavía no se ha hecho ninguna auditoría de seguridad externa.
+- **Una larga trayectoria.** La primera versión pública de Nefo salió en noviembre de 2026.
 - **Windows, o un Linux distinto de Ubuntu y Debian.** Nefo solo funciona en Ubuntu 22.04, 24.04 y 26.04 y Debian 12 y 13.
 
-Si nada de esto te importa, [instala Nefo](./docs/install) en un servidor que puedas reconstruir, y guarda una copia de tus copias de seguridad fuera del servidor.
+Si nada de esto te importa, [instala Nefo](./docs/install).

@@ -63,8 +63,7 @@
     "features": "Fitur",
     "screens": "Tampilan",
     "apps": "Toko aplikasi",
-    "issues": "Laporkan masalah",
-    "beta": "Nefo masih beta: simpan cadangan."
+    "issues": "Laporkan masalah"
   },
   "outline": "Di halaman ini",
   "docFooter": {
@@ -108,7 +107,7 @@
   "llms": {
     "summary": "Nefo adalah panel kontrol gratis dan sumber terbuka (AGPLv3) untuk satu server Linux: situs web, SSL, basis data, aplikasi sekali klik, pencadangan, dan pemeriksaan keamanan dari antarmuka web. Nefo adalah satu program yang memakai sekitar {ram} RAM, dan tidak ada data yang dikirim ke luar.",
     "facts": [
-      "Versi saat ini: {version} ({status}), dirilis {date}.",
+      "Versi saat ini: {version}, dirilis {date}.",
       "Berjalan di Ubuntu 22.04, 24.04, dan 26.04 serta Debian 12 dan 13, diuji di x86-64; dibuat untuk VPS dengan RAM 1 GB.",
       "Instal sebagai root di server baru: `curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`",
       "Panelnya sendiri memakai sekitar {ram} RAM, diukur di server yang sedang beroperasi.",
@@ -122,13 +121,13 @@
     "metaDesc": "Situs web, SSL, basis data, {apps} aplikasi sekali klik, pencadangan, dan pemeriksaan keamanan untuk satu server Linux. Sumber terbuka (AGPLv3), sekitar {ram} RAM, tidak ada data yang dikirim ke luar.",
     "ogAlt": "Nefo, panel kontrol gratis dan sumber terbuka untuk server Linux, dengan dasbornya",
     "releaseBar": {
-      "text": "Nefo {version} sudah rilis: antarmuka dalam {languages} bahasa, pencadangan ke Google Drive, pemulihan di server baru, pemeriksaan keamanan.",
+      "text": "Nefo {version} sudah rilis: alamat asli pengunjung di balik Cloudflare, dan perbaikan keamanan.",
       "short": "Nefo {version} sudah rilis.",
       "link": "Catatan rilis"
     },
     "badges": {
       "license": "Sumber terbuka · AGPLv3",
-      "version": "v{version} · beta"
+      "version": "v{version}"
     },
     "h1": "Panel kontrol gratis untuk <em>server Linux</em> Anda",
     "lead": "Situs web, SSL, basis data, {apps} aplikasi sekali klik, pencadangan, dan pemeriksaan keamanan dalam satu antarmuka web. Nefo adalah satu program yang memakai sekitar {ram} RAM. Semua fitur gratis, dan tidak ada data yang dikirim ke luar.",
@@ -441,7 +440,7 @@
         },
         {
           "q": "Apakah Nefo siap untuk produksi?",
-          "a": "Nefo masih beta. Nefo dipakai setiap hari di server uji, tetapi belum pernah diaudit keamanannya oleh pihak luar. Simpan cadangan, dan coba dulu di server yang bisa Anda bangun ulang."
+          "a": "Situs web ini, nefo.io, berjalan di server yang dikelola Nefo. Setiap rilis ditandatangani, panel memasangnya dengan sekali klik, dan cadangan bisa dipulihkan ke server baru."
         },
         {
           "q": "Bahasa apa saja yang tersedia di antarmuka?",
@@ -468,7 +467,7 @@
       }
     },
     "band": {
-      "h2": "Coba di server yang bisa Anda bangun ulang",
+      "h2": "Coba di server Anda sendiri",
       "p": "Satu perintah menginstal panel lalu mencetak alamatnya dan kata sandi sekali pakai.",
       "install": "Instal Nefo",
       "github": "Kode sumber di GitHub"

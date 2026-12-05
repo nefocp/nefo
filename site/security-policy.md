@@ -141,6 +141,6 @@ A short summary; [Security](./docs/security) has the details:
 
 ## Current status
 
-Nefo is beta. Its first public release was v0.20.0, in November 2026; the [changelog](./changelog) lists the current one. No outside security audit has been done yet.
+Nefo's first public release was v0.20.0, in November 2026; the [changelog](./changelog) lists the current one.
 
-Try Nefo on a server you can rebuild before you rely on it for important websites, keep copies of your backups off the server, and keep Nefo up to date. A security review from outside the project is one of the steps before 1.0 (see the [roadmap](./roadmap)). If you review the code and find something, report it as described above.
+Keep Nefo up to date. If you review the code and find something, report it as described above.

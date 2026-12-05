@@ -2,8 +2,6 @@
 
 **A free, open-source control panel for your Linux server. Every feature is free, and the panel doesn't phone home.**
 
-> ⚠️ **Status: beta.** Nefo is feature-complete for a single server and in daily use on test servers, but it has not had an outside security audit yet. Keep backups, and try it on a server you can rebuild before you trust it with important sites.
-
 Nefo is a single, lightweight binary that you install on your own VPS. It gives you a modern web UI to manage websites, databases, files and security, without per-account licence fees and without sending your data anywhere.
 
 - **100% free and open source** (AGPLv3). No paid tier, no locked features.

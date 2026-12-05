@@ -63,8 +63,7 @@
     "features": "Features",
     "screens": "Screens",
     "apps": "App store",
-    "issues": "Report a problem",
-    "beta": "Nefo is beta: keep backups."
+    "issues": "Report a problem"
   },
   "outline": "On this page",
   "docFooter": {
@@ -108,7 +107,7 @@
   "llms": {
     "summary": "Nefo is a free, open-source (AGPLv3) control panel for one Linux server: websites, SSL, databases, one-click apps, backups and a security check from a web interface. It is a single program that uses about {ram} of RAM, and nothing is sent home.",
     "facts": [
-      "Current version: {version} ({status}), released {date}.",
+      "Current version: {version}, released {date}.",
       "Runs on Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13, tested on x86-64; built for a VPS with 1 GB of RAM.",
       "Install as root on a fresh server: `curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`",
       "The panel itself uses about {ram} of RAM, measured on a live server.",
@@ -122,13 +121,13 @@
     "metaDesc": "Websites, SSL, databases, {apps} one-click apps, backups and a security check for one Linux server. Open source (AGPLv3), about {ram} of RAM, nothing sent home.",
     "ogAlt": "Nefo, a free and open-source control panel for Linux servers, with its dashboard",
     "releaseBar": {
-      "text": "Nefo {version} is out: the interface in {languages} languages, backups to Google Drive, restore on a new server, a security check.",
+      "text": "Nefo {version} is out: the visitor's real address behind Cloudflare, and security fixes.",
       "short": "Nefo {version} is out.",
       "link": "Release notes"
     },
     "badges": {
       "license": "Open source · AGPLv3",
-      "version": "v{version} · beta"
+      "version": "v{version}"
     },
     "h1": "A free control panel for your <em>Linux server</em>",
     "lead": "Websites, SSL, databases, {apps} one-click apps, backups and a security check in one web interface. Nefo is a single program that uses about {ram} of RAM. Every feature is free, and nothing is sent home.",
@@ -441,7 +440,7 @@
         },
         {
           "q": "Is it ready for production?",
-          "a": "Nefo is beta. It is in daily use on test servers but has not had an outside security audit yet. Keep backups, and try it first on a server you can rebuild."
+          "a": "This website, nefo.io, runs on a server managed by Nefo. Releases are signed, the panel installs them in one click, and backups can be restored onto a new server."
         },
         {
           "q": "Which languages does the interface speak?",
@@ -468,7 +467,7 @@
       }
     },
     "band": {
-      "h2": "Try it on a server you can rebuild",
+      "h2": "Try it on your own server",
       "p": "One command installs the panel and prints its address and a one-time password.",
       "install": "Install Nefo",
       "github": "Source on GitHub"

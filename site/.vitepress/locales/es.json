@@ -63,8 +63,7 @@
     "features": "Funciones",
     "screens": "Pantallas",
     "apps": "Tienda de apps",
-    "issues": "Informar de un problema",
-    "beta": "Nefo está en beta: guarda copias de seguridad."
+    "issues": "Informar de un problema"
   },
   "outline": "En esta página",
   "docFooter": {
@@ -108,7 +107,7 @@
   "llms": {
     "summary": "Nefo es un panel de control gratuito y de código abierto (AGPLv3) para un servidor Linux: sitios web, SSL, bases de datos, aplicaciones en un clic, copias de seguridad y una revisión de seguridad desde una interfaz web. Es un único programa que usa unos {ram} de RAM, y nada se comunica a tus espaldas.",
     "facts": [
-      "Versión actual: {version} ({status}), publicada el {date}.",
+      "Versión actual: {version}, publicada el {date}.",
       "Funciona en Ubuntu 22.04, 24.04 y 26.04 y en Debian 12 y 13, probado en x86-64; hecho para un VPS con 1 GB de RAM.",
       "Instalación como root en un servidor recién instalado: `curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`",
       "El propio panel usa unos {ram} de RAM, medidos en un servidor en funcionamiento.",
@@ -122,13 +121,13 @@
     "metaDesc": "Sitios web, SSL, bases de datos, {apps} aplicaciones en un clic, copias de seguridad y una revisión de seguridad para un servidor Linux. De código abierto (AGPLv3), unos {ram} de RAM, nada se comunica a tus espaldas.",
     "ogAlt": "Nefo, un panel de control gratuito y de código abierto para servidores Linux, con su panel principal",
     "releaseBar": {
-      "text": "Ya salió Nefo {version}: la interfaz en {languages} idiomas, copias de seguridad en Google Drive, restauración en un servidor nuevo y una revisión de seguridad.",
+      "text": "Ya salió Nefo {version}: la dirección real del visitante detrás de Cloudflare y correcciones de seguridad.",
       "short": "Ya salió Nefo {version}.",
       "link": "Notas de la versión"
     },
     "badges": {
       "license": "Código abierto · AGPLv3",
-      "version": "v{version} · beta"
+      "version": "v{version}"
     },
     "h1": "Un panel de control gratuito para tu <em>servidor Linux</em>",
     "lead": "Sitios web, SSL, bases de datos, {apps} aplicaciones en un clic, copias de seguridad y una revisión de seguridad en una sola interfaz web. Nefo es un único programa que usa unos {ram} de RAM. Todas las funciones son gratuitas, y nada se comunica a tus espaldas.",
@@ -441,7 +440,7 @@
         },
         {
           "q": "¿Está listo para producción?",
-          "a": "Nefo está en beta. Se usa a diario en servidores de pruebas, pero todavía no ha tenido una auditoría de seguridad externa. Guarda copias de seguridad y pruébalo primero en un servidor que puedas reconstruir."
+          "a": "Este sitio web, nefo.io, funciona en un servidor gestionado por Nefo. Las versiones están firmadas, el panel las instala con un clic y las copias de seguridad se pueden restaurar en un servidor nuevo."
         },
         {
           "q": "¿En qué idiomas está la interfaz?",
@@ -468,7 +467,7 @@
       }
     },
     "band": {
-      "h2": "Pruébalo en un servidor que puedas reconstruir",
+      "h2": "Pruébalo en tu propio servidor",
       "p": "Un comando instala el panel y muestra su dirección y una contraseña de un solo uso.",
       "install": "Instalar Nefo",
       "github": "Código fuente en GitHub"

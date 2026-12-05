@@ -5,7 +5,7 @@ description: O que é o Nefo, para quem ele é, os princípios em que se baseia,
 
 # Sobre o Nefo
 
-O Nefo é um painel de controle gratuito e de código aberto para um servidor Linux. Você o instala na sua própria VPS com um único comando e depois gerencia sites, certificados, bancos de dados, apps, arquivos, backups e segurança pelo navegador, em um de sete idiomas. Ele está em beta, é licenciado sob a GNU AGPLv3 e foi feito para uma VPS com 1 GB de RAM.
+O Nefo é um painel de controle gratuito e de código aberto para um servidor Linux. Você o instala na sua própria VPS com um único comando e depois gerencia sites, certificados, bancos de dados, apps, arquivos, backups e segurança pelo navegador, em um de sete idiomas. Ele é licenciado sob a GNU AGPLv3 e foi feito para uma VPS com 1 GB de RAM.
 
 É um único programa, `/usr/local/bin/nefo`, com a interface web embutida, que roda como o serviço systemd `nefo`. Ele roda no Ubuntu 22.04, 24.04 e 26.04 e no Debian 12 e 13, em x86-64 e ARM64. A loja de aplicativos tem 42 apps, e a interface está em inglês, vietnamita, chinês, espanhol, português, russo e indonésio. Veja [O que é o Nefo?](./docs/) para tudo o que ele faz.
 
@@ -24,13 +24,10 @@ Cada servidor tem uma única conta do painel, `admin`. O Nefo não foi feito par
 
 ## Estado {#status}
 
-O Nefo está em beta. A primeira versão pública, a v0.20.0, saiu em 26 de novembro de 2026, e a versão atual é a v{{ $release.version }} ({{ $release.date }}). Veja o [registro de alterações](./changelog).
+A primeira versão pública, a v0.20.0, saiu em 26 de novembro de 2026, e a versão atual é a v{{ $release.version }} ({{ $release.date }}). Veja o [registro de alterações](./changelog).
 
 - Os números de versão começam com `0.`. Até a versão 1.0, só a versão mais recente recebe correções de segurança.
-- Ainda não foi feita nenhuma auditoria de segurança externa. Veja a [política de segurança](./security-policy).
 - O instalador foi testado em servidores recém-instalados com Ubuntu 22.04, 24.04 e 26.04 e Debian 12 e 13, em x86-64. O ARM64 ainda não foi testado em hardware ARM real.
-
-Experimente o Nefo em um servidor que você possa reconstruir antes de confiar nele para sites importantes, e guarde cópias dos seus backups fora do servidor.
 
 ## Licença {#licence}
 

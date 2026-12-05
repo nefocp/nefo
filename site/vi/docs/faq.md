@@ -17,7 +17,7 @@ Có. Nefo là phần mềm tự do theo giấy phép GNU AGPLv3, và mọi tính
 
 ## Nefo chạy trên hệ điều hành nào? {#what-does-nefo-run-on}
 
-Nefo chạy trên Ubuntu 22.04, 24.04 và 26.04 và Debian 12 và 13, trên x86 64-bit (amd64) và ARM 64-bit (arm64), cần quyền root và systemd. Trình cài đặt đã được thử trên máy chủ mới cài của từng hệ điều hành này, trên x86-64. Bản arm64 chưa được thử trên phần cứng ARM thật, nên hãy thử trước trên một máy chủ có thể cài lại từ đầu. Trên hệ điều hành khác, trình cài đặt dừng lại trừ khi bạn ép nó chạy. Xem [Yêu cầu hệ thống](./requirements).
+Nefo chạy trên Ubuntu 22.04, 24.04 và 26.04 và Debian 12 và 13, trên x86 64-bit (amd64) và ARM 64-bit (arm64), cần quyền root và systemd. Trình cài đặt đã được thử trên máy chủ mới cài của từng hệ điều hành này, trên x86-64. Bản arm64 chưa được thử trên phần cứng ARM thật. Trên hệ điều hành khác, trình cài đặt dừng lại trừ khi bạn ép nó chạy. Xem [Yêu cầu hệ thống](./requirements).
 
 ## Nefo cần bao nhiêu RAM? {#how-much-ram-does-nefo-need}
 
@@ -47,7 +47,7 @@ Có. Nefo nhập được bản sao lưu đầy đủ của cPanel (website, dat
 
 ## Nefo có an toàn không? {#is-nefo-safe}
 
-Nefo được làm để an toàn ngay từ mặc định, nhưng đây là phần mềm beta chạy bằng root và chưa được kiểm định bảo mật độc lập. Panel chỉ trả lời dưới một đường dẫn bí mật trên một cổng ngẫu nhiên, dùng HTTPS ngay từ lần chạy đầu, hỗ trợ đăng nhập hai lớp, khóa một địa chỉ sau 5 lần đăng nhập sai trong 15 phút, và ghi lại mọi thay đổi. Các bản phát hành được ký bằng Ed25519, và [kiểm tra bảo mật](./security-check) có sẵn liệt kê những cài đặt đang để máy chủ hở. Hãy thử trước trên một máy chủ có thể cài lại từ đầu, và giữ bản sao lưu ở ngoài máy chủ. Xem [Bảo mật](./security) và [chính sách bảo mật](../security-policy).
+Nefo được làm để an toàn ngay từ mặc định. Panel chỉ trả lời dưới một đường dẫn bí mật trên một cổng ngẫu nhiên, dùng HTTPS ngay từ lần chạy đầu, hỗ trợ đăng nhập hai lớp, khóa một địa chỉ sau 5 lần đăng nhập sai trong 15 phút, và ghi lại mọi thay đổi. Các bản phát hành được ký bằng Ed25519, và [kiểm tra bảo mật](./security-check) có sẵn liệt kê những cài đặt đang để máy chủ hở. Xem [Bảo mật](./security) và [chính sách bảo mật](../security-policy).
 
 ## Nefo có gửi dữ liệu đi đâu không? {#does-nefo-send-data-anywhere}
 

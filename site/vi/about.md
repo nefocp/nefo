@@ -5,7 +5,7 @@ description: Nefo là gì, dành cho ai, được làm theo những nguyên tắ
 
 # Giới thiệu Nefo
 
-Nefo là panel quản trị miễn phí, mã nguồn mở, dành cho một máy chủ Linux. Bạn cài Nefo lên VPS của mình bằng một lệnh, rồi quản lý website, chứng chỉ, cơ sở dữ liệu, ứng dụng, tệp tin, sao lưu và bảo mật ngay trên trình duyệt, bằng một trong bảy ngôn ngữ. Nefo đang ở giai đoạn beta, theo giấy phép GNU AGPLv3, và được làm cho VPS 1 GB RAM.
+Nefo là panel quản trị miễn phí, mã nguồn mở, dành cho một máy chủ Linux. Bạn cài Nefo lên VPS của mình bằng một lệnh, rồi quản lý website, chứng chỉ, cơ sở dữ liệu, ứng dụng, tệp tin, sao lưu và bảo mật ngay trên trình duyệt, bằng một trong bảy ngôn ngữ. Nefo dùng giấy phép GNU AGPLv3 và được làm cho VPS 1 GB RAM.
 
 Nefo là một chương trình duy nhất, `/usr/local/bin/nefo`, có sẵn giao diện web bên trong, và chạy dưới dạng dịch vụ systemd tên `nefo`. Nefo chạy trên Ubuntu 22.04, 24.04, 26.04 và Debian 12, 13, cả x86-64 lẫn ARM64. Kho ứng dụng của Nefo có 42 ứng dụng, và giao diện có tiếng Anh, tiếng Việt, tiếng Trung, tiếng Tây Ban Nha, tiếng Bồ Đào Nha, tiếng Nga và tiếng Indonesia. Những gì Nefo làm được có ở trang [Nefo là gì?](./docs/).
 
@@ -24,13 +24,10 @@ Mỗi máy chủ có một tài khoản panel duy nhất là `admin`. Nefo khôn
 
 ## Tình trạng {#status}
 
-Nefo đang ở giai đoạn beta. Bản phát hành công khai đầu tiên, v0.20.0, ra ngày 26/11/2026, và bản hiện tại là v{{ $release.version }} ({{ $release.date }}). Xem [nhật ký thay đổi](./changelog).
+Bản phát hành công khai đầu tiên, v0.20.0, ra ngày 26/11/2026, và bản hiện tại là v{{ $release.version }} ({{ $release.date }}). Xem [nhật ký thay đổi](./changelog).
 
 - Số phiên bản bắt đầu bằng `0.`. Cho tới bản 1.0, chỉ bản phát hành mới nhất được vá lỗi bảo mật.
-- Nefo chưa được bên ngoài kiểm toán bảo mật. Xem [chính sách bảo mật](./security-policy).
 - Trình cài đặt đã được thử trên máy chủ Ubuntu 22.04, 24.04, 26.04 và Debian 12, 13 mới cài, chip x86-64. Bản ARM64 chưa được thử trên máy ARM thật.
-
-Hãy thử Nefo trên một máy chủ có thể cài lại từ đầu trước khi dùng cho website quan trọng, và luôn giữ bản sao lưu ở ngoài máy chủ.
 
 ## Giấy phép {#licence}
 

@@ -76,11 +76,11 @@ Nefo berjalan sebagai root, jadi ia melindungi halaman masuknya sendiri:
 
 ## Status {#status}
 
-Nefo masih perangkat lunak muda. Nomor rilisnya diawali `0.`, dan sampai versi 1.0 hanya rilis terbaru yang menerima perbaikan keamanan. Anda bisa melihat versi Anda di **Pengaturan** → **Panel**, atau dengan `nefo version` di server.
+Nomor rilisnya diawali `0.`, dan sampai versi 1.0 hanya rilis terbaru yang menerima perbaikan keamanan. Anda bisa melihat versi Anda di **Pengaturan** → **Panel**, atau dengan `nefo version` di server.
 
-Penginstal sudah diuji di server Ubuntu 22.04, 24.04, dan 26.04 serta Debian 12 dan 13 yang baru diinstal, di x86-64. Versi ARM64 belum diuji di perangkat keras ARM sungguhan. Belum ada audit keamanan dari pihak luar.
+Penginstal sudah diuji di server Ubuntu 22.04, 24.04, dan 26.04 serta Debian 12 dan 13 yang baru diinstal, di x86-64. Versi ARM64 belum diuji di perangkat keras ARM sungguhan.
 
-Coba Nefo di server yang bisa Anda bangun ulang sebelum mengandalkannya untuk situs web penting, dan simpan salinan cadangan Anda di luar server. Laporkan masalah di [repositori GitHub](https://github.com/nefocp/nefo).
+Laporkan masalah di [repositori GitHub](https://github.com/nefocp/nefo).
 
 [Catatan perubahan](../changelog) mencantumkan apa yang berubah di setiap rilis, [peta jalan](../roadmap) mencantumkan apa yang sedang dikerjakan dan apa yang tidak direncanakan, dan [kebijakan keamanan](../security-policy) menjelaskan cara melaporkan kerentanan dan memeriksa sendiri sebuah rilis.
 

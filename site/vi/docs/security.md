@@ -14,7 +14,7 @@ Trang này gồm:
 - tường lửa (ufw), fail2ban và cài đặt SSH của máy chủ, ở trang **Tường lửa & SSH**;
 - bảo mật website: tường lửa ứng dụng web, giới hạn tốc độ, chặn địa chỉ IP, chặn quốc gia, khóa file và quét mã độc.
 
-Nefo đang ở giai đoạn beta và chưa được bên ngoài kiểm toán bảo mật. Xem [chính sách bảo mật](../security-policy).
+Để báo cáo lỗ hổng, xem [chính sách bảo mật](../security-policy).
 
 ## Kiểm tra bảo mật {#security-check}
 

@@ -76,11 +76,11 @@ Nefo runs as root, so it protects its own sign-in:
 
 ## Status
 
-Nefo is young software. Release numbers start with `0.`, and until version 1.0 only the latest release receives security fixes. You can see your version in **Settings** → **Panel**, or with `nefo version` on the server.
+Release numbers start with `0.`, and until version 1.0 only the latest release receives security fixes. You can see your version in **Settings** → **Panel**, or with `nefo version` on the server.
 
-The installer has been tested on fresh Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13 servers, on x86-64. The ARM64 version hasn't been tested on real ARM hardware yet. No outside security audit has been done yet.
+The installer has been tested on fresh Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13 servers, on x86-64. The ARM64 version hasn't been tested on real ARM hardware yet.
 
-Try Nefo on a server you can rebuild before you rely on it for important websites, and keep copies of your backups off the server. Report problems in the [GitHub repository](https://github.com/nefocp/nefo).
+Report problems in the [GitHub repository](https://github.com/nefocp/nefo).
 
 The [changelog](../changelog) lists what changed in each release, the [roadmap](../roadmap) what is being worked on and what is not planned, and the [security policy](../security-policy) how to report a vulnerability and check a release yourself.
 

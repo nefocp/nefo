@@ -14,7 +14,7 @@ Halaman ini membahas:
 - firewall server (ufw), fail2ban, dan pengaturan SSH, di halaman **Firewall & SSH**;
 - keamanan situs web: firewall aplikasi web, batas laju, alamat yang diblokir, pemblokiran negara, penguncian file, dan pemindai malware.
 
-Nefo masih beta dan belum pernah diaudit keamanannya oleh pihak luar. Lihat [kebijakan keamanan](../security-policy).
+Untuk melaporkan kerentanan, lihat [kebijakan keamanan](../security-policy).
 
 ## Pemeriksaan keamanan {#security-check}
 

@@ -141,6 +141,6 @@ Um resumo curto; [Segurança](./docs/security) tem os detalhes:
 
 ## Estado atual {#current-status}
 
-O Nefo está em beta. A primeira versão pública foi a v0.20.0, em novembro de 2026; o [registro de alterações](./changelog) lista a atual. Ainda não foi feita nenhuma auditoria de segurança externa.
+A primeira versão pública do Nefo foi a v0.20.0, em novembro de 2026; o [registro de alterações](./changelog) lista a atual.
 
-Experimente o Nefo em um servidor que você possa reconstruir antes de confiar nele para sites importantes, guarde cópias dos seus backups fora do servidor e mantenha o Nefo atualizado. Uma revisão de segurança feita fora do projeto é uma das etapas antes da 1.0 (veja o [roadmap](./roadmap)). Se você revisar o código e encontrar algo, relate como descrito acima.
+Mantenha o Nefo atualizado. Se você revisar o código e encontrar algo, relate como descrito acima.

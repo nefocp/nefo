@@ -14,7 +14,7 @@ Nefo 以 root 身份运行，所以它首先保护自己的登录：随机端口
 - **防火墙与 SSH** 页面上的服务器防火墙（ufw）、fail2ban 和 SSH 设置；
 - 网站安全：Web 应用防火墙、速率限制、封禁地址、国家/地区拦截、文件锁定和恶意软件扫描器。
 
-Nefo 处于测试阶段（beta），还没有经过外部安全审计。见 [安全策略](../security-policy)。
+如需报告漏洞，请见 [安全策略](../security-policy)。
 
 ## 安全检查 {#security-check}
 

@@ -346,17 +346,6 @@ kbd {
   height: 30px;
   margin-right: 0 !important;
 }
-.VPNavBarTitle .title::after {
-  content: 'beta';
-  font: 600 10.5px/1 var(--nf-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--nf-accent);
-  background: var(--nf-accent-soft);
-  border: 1px solid var(--nf-accent-line);
-  border-radius: 5px;
-  padding: 4px 6px;
-}
 .VPNavBar .content-body {
   justify-content: flex-start;
   gap: 8px;

@@ -12,7 +12,7 @@ const nf = useNf()
 <template>
   <div class="nf-aside-ver">
     <span class="k">{{ nf.docMeta.release }}</span>
-    <b>Nefo {{ release.version }} · {{ release.status }}</b>
+    <b>Nefo {{ release.version }}</b>
     <span>{{ nf.docMeta.released.replace('{date}', formatDate(release.date, lang)) }}</span>
     <div class="links">
       <a :href="release.notes">{{ nf.docMeta.notes }} <Ico name="arrow" /></a>

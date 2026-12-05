@@ -63,8 +63,7 @@
     "features": "Recursos",
     "screens": "Telas",
     "apps": "Loja de apps",
-    "issues": "Relatar um problema",
-    "beta": "O Nefo está em beta: mantenha backups."
+    "issues": "Relatar um problema"
   },
   "outline": "Nesta página",
   "docFooter": {
@@ -108,7 +107,7 @@
   "llms": {
     "summary": "O Nefo é um painel de controle gratuito e de código aberto (AGPLv3) para um servidor Linux: sites, SSL, bancos de dados, apps com um clique, backups e uma verificação de segurança em uma interface web. É um único programa que usa cerca de {ram} de RAM, e nada é enviado ao projeto.",
     "facts": [
-      "Versão atual: {version} ({status}), lançada em {date}.",
+      "Versão atual: {version}, lançada em {date}.",
       "Roda no Ubuntu 22.04, 24.04 e 26.04 e no Debian 12 e 13, testado em x86-64; feito para uma VPS com 1 GB de RAM.",
       "Instale como root em um servidor recém-instalado: `curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`",
       "O próprio painel usa cerca de {ram} de RAM, medida em um servidor em produção.",
@@ -122,13 +121,13 @@
     "metaDesc": "Sites, SSL, bancos de dados, {apps} apps com um clique, backups e uma verificação de segurança para um servidor Linux. Código aberto (AGPLv3), cerca de {ram} de RAM, nada é enviado ao projeto.",
     "ogAlt": "Nefo, um painel de controle gratuito e de código aberto para servidores Linux, com o seu dashboard",
     "releaseBar": {
-      "text": "Saiu o Nefo {version}: a interface em {languages} idiomas, backups no Google Drive, restauração em um novo servidor e uma verificação de segurança.",
+      "text": "Saiu o Nefo {version}: o endereço real do visitante atrás do Cloudflare e correções de segurança.",
       "short": "Saiu o Nefo {version}.",
       "link": "Notas da versão"
     },
     "badges": {
       "license": "Código aberto · AGPLv3",
-      "version": "v{version} · beta"
+      "version": "v{version}"
     },
     "h1": "Um painel de controle gratuito para o seu <em>servidor Linux</em>",
     "lead": "Sites, SSL, bancos de dados, {apps} apps com um clique, backups e uma verificação de segurança em uma única interface web. O Nefo é um único programa que usa cerca de {ram} de RAM. Todos os recursos são gratuitos, e nada é enviado ao projeto.",
@@ -441,7 +440,7 @@
         },
         {
           "q": "Ele está pronto para produção?",
-          "a": "O Nefo está em beta. Ele é usado todos os dias em servidores de teste, mas ainda não passou por uma auditoria de segurança externa. Mantenha backups e experimente primeiro em um servidor que você possa reconstruir."
+          "a": "Este site, nefo.io, roda em um servidor gerenciado pelo Nefo. As versões são assinadas, o painel as instala com um clique e os backups podem ser restaurados em um servidor novo."
         },
         {
           "q": "Em quais idiomas está a interface?",
@@ -468,7 +467,7 @@
       }
     },
     "band": {
-      "h2": "Experimente em um servidor que você possa reconstruir",
+      "h2": "Experimente no seu próprio servidor",
       "p": "Um comando instala o painel e mostra o endereço dele e uma senha de uso único.",
       "install": "Instalar o Nefo",
       "github": "Código no GitHub"

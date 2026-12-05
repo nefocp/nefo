@@ -17,7 +17,7 @@ Sí. Nefo es software libre bajo la GNU AGPLv3, y todas las funciones son gratui
 
 ## ¿En qué funciona Nefo? {#what-does-nefo-run-on}
 
-Nefo funciona en Ubuntu 22.04, 24.04 y 26.04 y Debian 12 y 13, en x86 de 64 bits (amd64) y ARM de 64 bits (arm64), con acceso root y systemd. El instalador se ha probado en servidores recién instalados con cada uno de estos sistemas en x86-64. La compilación arm64 todavía no se ha probado en hardware ARM real, así que pruébala primero en un servidor que puedas reconstruir. En otros sistemas, el instalador se detiene salvo que lo fuerces. Consulta [Requisitos](./requirements).
+Nefo funciona en Ubuntu 22.04, 24.04 y 26.04 y Debian 12 y 13, en x86 de 64 bits (amd64) y ARM de 64 bits (arm64), con acceso root y systemd. El instalador se ha probado en servidores recién instalados con cada uno de estos sistemas en x86-64. La compilación arm64 todavía no se ha probado en hardware ARM real. En otros sistemas, el instalador se detiene salvo que lo fuerces. Consulta [Requisitos](./requirements).
 
 ## ¿Cuánta RAM necesita Nefo? {#how-much-ram-does-nefo-need}
 
@@ -47,7 +47,7 @@ Sí. Nefo importa una copia de seguridad completa de cPanel (sitios web, bases d
 
 ## ¿Nefo es seguro? {#is-nefo-safe}
 
-Nefo está hecho para ser seguro de forma predeterminada, pero es software beta que se ejecuta como root y todavía no ha pasado una auditoría de seguridad externa. El panel solo responde bajo una ruta secreta en un puerto aleatorio, usa HTTPS desde el primer arranque, admite la autenticación de dos factores, bloquea una dirección tras 5 inicios de sesión fallidos en 15 minutos y registra cada cambio. Las versiones se firman con Ed25519, y la [revisión de seguridad](./security-check) integrada enumera los ajustes que dejan el servidor expuesto. Pruébalo primero en un servidor que puedas reconstruir, y guarda copias de seguridad fuera del servidor. Consulta [Seguridad](./security) y la [política de seguridad](../security-policy).
+Nefo está hecho para ser seguro de forma predeterminada. El panel solo responde bajo una ruta secreta en un puerto aleatorio, usa HTTPS desde el primer arranque, admite la autenticación de dos factores, bloquea una dirección tras 5 inicios de sesión fallidos en 15 minutos y registra cada cambio. Las versiones se firman con Ed25519, y la [revisión de seguridad](./security-check) integrada enumera los ajustes que dejan el servidor expuesto. Consulta [Seguridad](./security) y la [política de seguridad](../security-policy).
 
 ## ¿Nefo envía datos a algún sitio? {#does-nefo-send-data-anywhere}
 

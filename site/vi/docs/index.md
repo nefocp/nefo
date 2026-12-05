@@ -76,11 +76,11 @@ Nefo chạy với quyền root, nên nó bảo vệ kỹ trang đăng nhập c�
 
 ## Tình trạng phát triển {#status}
 
-Nefo còn non trẻ. Số phiên bản bắt đầu bằng `0.`, và cho tới phiên bản 1.0, chỉ bản phát hành mới nhất được vá lỗi bảo mật. Bạn xem phiên bản đang dùng ở **Cài đặt** → **Panel**, hoặc bằng lệnh `nefo version` trên máy chủ.
+Số phiên bản bắt đầu bằng `0.`, và cho tới phiên bản 1.0, chỉ bản phát hành mới nhất được vá lỗi bảo mật. Bạn xem phiên bản đang dùng ở **Cài đặt** → **Panel**, hoặc bằng lệnh `nefo version` trên máy chủ.
 
-Trình cài đặt đã được thử trên máy chủ Ubuntu 22.04, 24.04, 26.04 và Debian 12, 13 mới cài, trên x86-64. Bản ARM64 chưa được thử trên phần cứng ARM thật. Nefo cũng chưa được bên ngoài kiểm định bảo mật.
+Trình cài đặt đã được thử trên máy chủ Ubuntu 22.04, 24.04, 26.04 và Debian 12, 13 mới cài, trên x86-64. Bản ARM64 chưa được thử trên phần cứng ARM thật.
 
-Hãy thử Nefo trên một máy chủ có thể cài lại từ đầu trước khi dùng cho website quan trọng, và luôn giữ một bản sao lưu ở ngoài máy chủ. Báo lỗi trên [kho GitHub](https://github.com/nefocp/nefo).
+Báo lỗi trên [kho GitHub](https://github.com/nefocp/nefo).
 
 [Nhật ký thay đổi](../changelog) ghi những gì thay đổi trong từng bản phát hành, [lộ trình](../roadmap) ghi những việc đang làm và những gì không nằm trong kế hoạch, còn [chính sách bảo mật](../security-policy) hướng dẫn cách báo lỗ hổng và tự kiểm tra một bản phát hành.
 

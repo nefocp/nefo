@@ -27,7 +27,7 @@ Phần so sánh được đối chiếu với trang web chính thức của các
 | Quản lý nhiều máy chủ từ một panel | Không. Mỗi máy chủ một panel | Rất ít panel quản lý được nhiều máy chủ từ một panel, dù nhiều panel đồng bộ được zone DNS giữa các máy chủ |
 | Tài khoản đại lý và khách hàng | Không. Chỉ một tài khoản quản trị | Phần lớn có tài khoản đại lý (reseller), và gần như tất cả có tài khoản đăng nhập cho khách hàng hoặc người dùng |
 | Hệ điều hành | Ubuntu và Debian, trên x86-64 và ARM64 | Phần lớn chỉ chạy trên Linux, và phần lớn hỗ trợ nhiều bản phân phối Linux hơn hai bản này. Rất ít panel chạy trên Windows |
-| Tuổi đời | Phát hành công khai lần đầu vào tháng 11/2026. Đang beta | Nhiều panel đã có mặt từ 20 năm trở lên |
+| Tuổi đời | Phát hành công khai lần đầu vào tháng 11/2026 | Nhiều panel đã có mặt từ 20 năm trở lên |
 
 ## Nefo khác ở đâu {#what-nefo-does-differently}
 
@@ -84,7 +84,7 @@ Nefo cố ý bỏ qua một số thứ (lý do có ở trang [lộ trình](./roa
 - **FTP.** Nefo không có máy chủ FTP. Mỗi website có thể có một tài khoản SFTP, chỉ vào được thư mục của website đó.
 - **Quản lý nhiều máy chủ ở một chỗ.** Mỗi máy chủ chạy một Nefo riêng, và bạn đăng nhập vào từng máy.
 - **Kinh doanh hosting.** Mỗi máy chủ Nefo chỉ có một tài khoản quản trị. Không có đại lý, không có tài khoản cho khách hàng, không có gói hosting hay hạn mức dung lượng (quota).
-- **Phần mềm đã chạy nhiều năm, hoặc đã được kiểm toán bảo mật độc lập.** Nefo phát hành công khai lần đầu vào tháng 11/2026, đang ở giai đoạn beta và chưa được bên ngoài kiểm toán bảo mật.
+- **Phần mềm đã chạy nhiều năm.** Nefo phát hành công khai lần đầu vào tháng 11/2026.
 - **Windows, hoặc bản Linux khác ngoài Ubuntu và Debian.** Nefo chỉ chạy trên Ubuntu 22.04, 24.04, 26.04 và Debian 12, 13.
 
-Nếu không điều nào ở trên quan trọng với bạn, hãy [cài Nefo](./docs/install) lên một máy chủ có thể cài lại từ đầu, và luôn giữ một bản sao lưu ở ngoài máy chủ.
+Nếu không điều nào ở trên quan trọng với bạn, hãy [cài Nefo](./docs/install).

@@ -141,6 +141,6 @@ Tóm tắt ngắn; chi tiết có ở trang [Bảo mật](./docs/security):
 
 ## Tình trạng hiện tại {#current-status}
 
-Nefo đang ở giai đoạn beta. Bản phát hành công khai đầu tiên là v0.20.0, vào tháng 11/2026; bản hiện tại có trong [nhật ký thay đổi](./changelog). Nefo chưa được bên ngoài kiểm toán bảo mật.
+Bản phát hành công khai đầu tiên của Nefo là v0.20.0, vào tháng 11/2026; bản hiện tại có trong [nhật ký thay đổi](./changelog).
 
-Hãy thử Nefo trên một máy chủ có thể cài lại từ đầu trước khi dùng cho website quan trọng, giữ bản sao lưu ở ngoài máy chủ, và luôn cập nhật Nefo. Một đợt rà soát bảo mật độc lập là một trong các bước trước bản 1.0 (xem [lộ trình](./roadmap)). Nếu bạn đọc mã nguồn và phát hiện vấn đề, hãy báo cáo theo cách ở trên.
+Hãy luôn cập nhật Nefo. Nếu bạn đọc mã nguồn và phát hiện vấn đề, hãy báo cáo theo cách ở trên.

@@ -76,11 +76,11 @@ O Nefo roda como root, por isso protege o seu próprio login:
 
 ## Estado {#status}
 
-O Nefo é um software novo. Os números de versão começam com `0.`, e até a versão 1.0 só a versão mais recente recebe correções de segurança. Você vê a sua versão em **Configurações** → **Painel**, ou com `nefo version` no servidor.
+Os números de versão começam com `0.`, e até a versão 1.0 só a versão mais recente recebe correções de segurança. Você vê a sua versão em **Configurações** → **Painel**, ou com `nefo version` no servidor.
 
-O instalador foi testado em servidores recém-instalados com Ubuntu 22.04, 24.04 e 26.04 e Debian 12 e 13, em x86-64. A versão ARM64 ainda não foi testada em hardware ARM real. Ainda não foi feita nenhuma auditoria de segurança externa.
+O instalador foi testado em servidores recém-instalados com Ubuntu 22.04, 24.04 e 26.04 e Debian 12 e 13, em x86-64. A versão ARM64 ainda não foi testada em hardware ARM real.
 
-Experimente o Nefo em um servidor que você possa reconstruir antes de confiar nele para sites importantes, e guarde cópias dos seus backups fora do servidor. Relate problemas no [repositório do GitHub](https://github.com/nefocp/nefo).
+Relate problemas no [repositório do GitHub](https://github.com/nefocp/nefo).
 
 O [registro de alterações](../changelog) lista o que mudou em cada versão, o [roadmap](../roadmap), no que se está trabalhando e o que não está planejado, e a [política de segurança](../security-policy), como relatar uma vulnerabilidade e verificar uma versão por conta própria.
 

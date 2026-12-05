@@ -23,7 +23,7 @@ const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
 
 const release = JSON.parse(readFileSync(join(site, '.vitepress/data/release.json'), 'utf8'))
 const apps = JSON.parse(readFileSync(join(site, '.vitepress/data/apps.json'), 'utf8')).apps.length
-const FACTS = { version: release.version, status: release.status, date: release.date, ram: release.ram, languages: String(release.languages), apps: String(apps) }
+const FACTS = { version: release.version, date: release.date, ram: release.ram, languages: String(release.languages), apps: String(apps) }
 const fill = (s) => s.replace(/\{(\w+)\}/g, (m, k) => FACTS[k] ?? m)
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const url = (p) => pathToFileURL(join(pub, p)).href
@@ -46,7 +46,6 @@ body::before{content:'';position:absolute;inset:0;background-image:linear-gradie
 .text{position:absolute;left:64px;top:58px;width:560px}
 .brand{display:flex;align-items:center;gap:14px;font:700 34px/1 'Be Vietnam Pro',sans-serif;letter-spacing:-.02em}
 .brand img{width:52px;height:52px}
-.beta{font:600 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#0b7a6e;background:#e2f3f1;border:1px solid #b5e0da;border-radius:6px;padding:6px 8px}
 h1{margin-top:38px;font-size:56px;font-weight:800;line-height:1.06;letter-spacing:-.03em}
 h1 em{font-style:normal;color:#0b7a6e}
 .chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:30px}
@@ -60,7 +59,7 @@ h1 em{font-style:normal;color:#0b7a6e}
 .shot img{display:block;width:100%}
 </style><body>
 <div class="text">
- <div class="brand"><img src="${url('mark-light.svg')}" alt="">Nefo<span class="beta">beta</span></div>
+ <div class="brand"><img src="${url('mark-light.svg')}" alt="">Nefo</div>
  <h1>${fill(h.h1)}</h1>
  <div class="chips"><span class="chip a">${esc(fill(h.badges.license))}</span><span class="chip">${esc(fill(h.badges.version))}</span><span class="chip">~${esc(release.ram)} RAM</span><span class="chip">${esc(fill(h.languages))}</span></div>
 </div>

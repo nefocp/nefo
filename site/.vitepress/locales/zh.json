@@ -63,8 +63,7 @@
     "features": "功能",
     "screens": "界面",
     "apps": "应用商店",
-    "issues": "报告问题",
-    "beta": "Nefo 处于测试阶段：请做好备份。"
+    "issues": "报告问题"
   },
   "outline": "本页内容",
   "docFooter": {
@@ -108,7 +107,7 @@
   "llms": {
     "summary": "Nefo 是一款免费、开源（AGPLv3）的控制面板，用来管理一台 Linux 服务器：在 Web 界面中管理网站、SSL、数据库、一键安装的应用和备份，并检查服务器安全。它是单个程序，内存占用约 {ram}，不会回传任何数据。",
     "facts": [
-      "当前版本：{version}（{status}），发布于 {date}。",
+      "当前版本：{version}，发布于 {date}。",
       "支持 Ubuntu 22.04、24.04 和 26.04，以及 Debian 12 和 13，在 x86-64 上测试；为 1 GB 内存的 VPS 设计。",
       "在全新的服务器上以 root 身份安装：`curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`",
       "面板本身约占用 {ram} 内存，在实际运行的服务器上测得。",
@@ -122,13 +121,13 @@
     "metaDesc": "为一台 Linux 服务器提供网站、SSL、数据库、{apps} 个一键安装的应用、备份和安全检查。开源（AGPLv3），内存占用约 {ram}，不回传任何数据。",
     "ogAlt": "Nefo，免费、开源的 Linux 服务器控制面板，及其仪表盘",
     "releaseBar": {
-      "text": "Nefo {version} 已发布：界面支持 {languages} 种语言，可备份到 Google Drive，可在新服务器上恢复，新增安全检查。",
+      "text": "Nefo {version} 已发布：在 Cloudflare 后面获取访客的真实地址，以及多项安全修复。",
       "short": "Nefo {version} 已发布。",
       "link": "发行说明"
     },
     "badges": {
       "license": "开源 · AGPLv3",
-      "version": "v{version} · beta"
+      "version": "v{version}"
     },
     "h1": "免费的 <em>Linux 服务器</em>控制面板",
     "lead": "网站、SSL、数据库、{apps} 个一键安装的应用、备份和安全检查，都在一个 Web 界面中。Nefo 是单个程序，内存占用约 {ram}。所有功能免费，不回传任何数据。",
@@ -441,7 +440,7 @@
         },
         {
           "q": "它能用于生产环境吗？",
-          "a": "Nefo 处于测试阶段。它每天都在测试服务器上使用，但还没有经过外部安全审计。请做好备份，并先在可以重建的服务器上试用。"
+          "a": "本网站 nefo.io 就运行在由 Nefo 管理的服务器上。每个发布版本都经过签名，面板一键即可安装，备份也可以恢复到新服务器上。"
         },
         {
           "q": "界面支持哪些语言？",
@@ -468,7 +467,7 @@
       }
     },
     "band": {
-      "h2": "先在可以重建的服务器上试试",
+      "h2": "在你自己的服务器上试试",
       "p": "一条命令就能安装面板，并打印出它的地址和一次性密码。",
       "install": "安装 Nefo",
       "github": "GitHub 上的源代码"

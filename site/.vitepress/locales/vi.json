@@ -63,8 +63,7 @@
     "features": "Tính năng",
     "screens": "Giao diện",
     "apps": "Kho ứng dụng",
-    "issues": "Báo lỗi",
-    "beta": "Nefo đang là bản beta: nhớ giữ bản sao lưu."
+    "issues": "Báo lỗi"
   },
   "outline": "Trong trang này",
   "docFooter": {
@@ -108,7 +107,7 @@
   "llms": {
     "summary": "Nefo là panel quản lý một máy chủ Linux, miễn phí và mã nguồn mở (AGPLv3): website, SSL, cơ sở dữ liệu, ứng dụng cài một cú bấm, sao lưu và kiểm tra bảo mật trong một giao diện web. Nefo chỉ là một chương trình, tốn khoảng {ram} RAM, và không gửi dữ liệu đi đâu.",
     "facts": [
-      "Phiên bản hiện tại: {version} ({status}), phát hành {date}.",
+      "Phiên bản hiện tại: {version}, phát hành {date}.",
       "Chạy trên Ubuntu 22.04, 24.04, 26.04 và Debian 12, 13, đã thử trên x86-64; làm ra cho VPS 1 GB RAM.",
       "Cài bằng root trên máy chủ mới: `curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`",
       "Chính panel tốn khoảng {ram} RAM, đo trên máy chủ thật.",
@@ -122,13 +121,13 @@
     "metaDesc": "Website, SSL, cơ sở dữ liệu, {apps} ứng dụng cài một cú bấm, sao lưu và kiểm tra bảo mật cho máy chủ Linux. Mã nguồn mở (AGPLv3), chỉ khoảng {ram} RAM, không gửi dữ liệu đi đâu.",
     "ogAlt": "Nefo, panel quản lý máy chủ Linux miễn phí, mã nguồn mở, cùng trang tổng quan",
     "releaseBar": {
-      "text": "Đã có Nefo {version}: giao diện {languages} ngôn ngữ, sao lưu lên Google Drive, khôi phục sang máy chủ mới, kiểm tra bảo mật.",
+      "text": "Đã có Nefo {version}: lấy đúng địa chỉ thật của khách sau Cloudflare, cùng nhiều bản sửa bảo mật.",
       "short": "Đã có Nefo {version}.",
       "link": "Xem thay đổi"
     },
     "badges": {
       "license": "Mã nguồn mở · AGPLv3",
-      "version": "v{version} · bản beta"
+      "version": "v{version}"
     },
     "h1": "Panel quản lý <em>VPS Linux</em> miễn phí, mã nguồn mở",
     "lead": "Website, SSL, cơ sở dữ liệu, {apps} ứng dụng cài một cú bấm, sao lưu và kiểm tra bảo mật, tất cả trong một giao diện web. Nefo chỉ là một chương trình, tốn khoảng {ram} RAM. Mọi tính năng đều miễn phí và không gửi dữ liệu đi đâu.",
@@ -441,7 +440,7 @@
         },
         {
           "q": "Dùng cho website thật được chưa?",
-          "a": "Nefo đang là bản beta. Panel đã chạy hằng ngày trên các máy chủ thử nhưng chưa được bên ngoài kiểm định bảo mật. Hãy giữ bản sao lưu, và thử trước trên một máy chủ mà bạn cài lại được."
+          "a": "Chính website nefo.io này chạy trên một máy chủ do Nefo quản lý. Các bản phát hành đều được ký, panel cài bản mới chỉ với một cú bấm, và bản sao lưu khôi phục được sang máy chủ mới."
         },
         {
           "q": "Giao diện có những ngôn ngữ nào?",
@@ -468,7 +467,7 @@
       }
     },
     "band": {
-      "h2": "Thử trên một máy chủ mà bạn cài lại được",
+      "h2": "Cài thử lên máy chủ của bạn",
       "p": "Một lệnh cài xong panel, rồi in ra địa chỉ và mật khẩu dùng một lần.",
       "install": "Cài Nefo",
       "github": "Mã nguồn trên GitHub"

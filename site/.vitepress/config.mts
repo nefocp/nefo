@@ -10,7 +10,7 @@ import es from './locales/es.json'
 import pt from './locales/pt.json'
 import ru from './locales/ru.json'
 import id from './locales/id.json'
-// The current release: version, status, date, the panel's measured memory. The
+// The current release: version, date, the panel's measured memory. The
 // only place these facts live; pages use {{ $release.version }} and so on.
 import release from './data/release.json'
 // The app store catalog, copied from internal/appstore by scripts/sync-apps.mjs.
@@ -53,18 +53,17 @@ const CODES = LANGS.filter((l) => l.code).map((l) => l.code)
 
 // ---------------------------------------------------------------- helpers
 
-// {version}, {ram}, {apps}, {languages}, {status}, {date} in the locale
+// {version}, {ram}, {apps}, {languages}, {date} in the locale
 // strings, filled from the release data.
 const FACTS: Record<string, string> = {
   version: release.version,
-  status: release.status,
   date: release.date,
   ram: release.ram,
   languages: String(release.languages),
   apps: String(appsData.apps.length),
 }
 const fill = <T,>(v: T): T => {
-  if (typeof v === 'string') return v.replace(/\{(version|status|date|ram|languages|apps)\}/g, (_, k) => FACTS[k]) as T
+  if (typeof v === 'string') return v.replace(/\{(version|date|ram|languages|apps)\}/g, (_, k) => FACTS[k]) as T
   if (Array.isArray(v)) return v.map(fill) as T
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) as T
   return v

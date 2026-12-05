@@ -141,6 +141,6 @@ Ringkasan singkat; [Keamanan](./docs/security) memuat detailnya:
 
 ## Status saat ini {#current-status}
 
-Nefo masih beta. Rilis publik pertamanya adalah v0.20.0, pada November 2026; [catatan perubahan](./changelog) mencantumkan rilis saat ini. Belum ada audit keamanan dari pihak luar.
+Rilis publik pertama Nefo adalah v0.20.0, pada November 2026; [catatan perubahan](./changelog) mencantumkan rilis saat ini.
 
-Coba Nefo di server yang bisa Anda bangun ulang sebelum mengandalkannya untuk situs web penting, simpan salinan cadangan Anda di luar server, dan selalu perbarui Nefo. Tinjauan keamanan dari luar proyek adalah salah satu langkah sebelum 1.0 (lihat [peta jalan](./roadmap)). Jika Anda meninjau kode dan menemukan sesuatu, laporkan seperti dijelaskan di atas.
+Selalu perbarui Nefo. Jika Anda meninjau kode dan menemukan sesuatu, laporkan seperti dijelaskan di atas.

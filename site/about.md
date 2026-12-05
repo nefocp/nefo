@@ -5,7 +5,7 @@ description: What Nefo is, who it is for, the principles it is built on, its sta
 
 # About Nefo
 
-Nefo is a free, open-source control panel for one Linux server. You install it on your own VPS with one command, then manage websites, certificates, databases, apps, files, backups and security from your browser, in one of seven languages. It is beta, licensed under the GNU AGPLv3, and built for a VPS with 1 GB of RAM.
+Nefo is a free, open-source control panel for one Linux server. You install it on your own VPS with one command, then manage websites, certificates, databases, apps, files, backups and security from your browser, in one of seven languages. It is licensed under the GNU AGPLv3 and built for a VPS with 1 GB of RAM.
 
 It is one program, `/usr/local/bin/nefo`, with the web interface built in, and it runs as the systemd service `nefo`. It runs on Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13, on x86-64 and ARM64. Its App store has 42 apps, and the interface speaks English, Vietnamese, Chinese, Spanish, Portuguese, Russian and Indonesian. See [What is Nefo?](./docs/) for everything it does.
 
@@ -24,13 +24,10 @@ Each server has one panel account, `admin`. Nefo is not made for selling hosting
 
 ## Status
 
-Nefo is beta. The first public release, v0.20.0, came out on 26 November 2026, and the current release is v{{ $release.version }} ({{ $release.date }}). See the [changelog](./changelog).
+The first public release, v0.20.0, came out on 26 November 2026, and the current release is v{{ $release.version }} ({{ $release.date }}). See the [changelog](./changelog).
 
 - Release numbers start with `0.`. Until version 1.0, only the latest release receives security fixes.
-- No outside security audit has been done yet. See the [security policy](./security-policy).
 - The installer has been tested on fresh Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13 servers on x86-64. ARM64 hasn't been tested on real ARM hardware yet.
-
-Try Nefo on a server you can rebuild before you rely on it for important websites, and keep copies of your backups off the server.
 
 ## Licence
 

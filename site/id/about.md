@@ -5,7 +5,7 @@ description: Apa itu Nefo, untuk siapa Nefo dibuat, prinsip dasarnya, status dan
 
 # Tentang Nefo
 
-Nefo adalah panel kontrol gratis dan sumber terbuka untuk satu server Linux. Anda menginstalnya di VPS Anda sendiri dengan satu perintah, lalu mengelola situs web, sertifikat, basis data, aplikasi, file, cadangan, dan keamanan dari browser, dalam salah satu dari tujuh bahasa. Nefo masih beta, berlisensi GNU AGPLv3, dan dibuat untuk VPS dengan RAM 1 GB.
+Nefo adalah panel kontrol gratis dan sumber terbuka untuk satu server Linux. Anda menginstalnya di VPS Anda sendiri dengan satu perintah, lalu mengelola situs web, sertifikat, basis data, aplikasi, file, cadangan, dan keamanan dari browser, dalam salah satu dari tujuh bahasa. Nefo berlisensi GNU AGPLv3 dan dibuat untuk VPS dengan RAM 1 GB.
 
 Nefo adalah satu program, `/usr/local/bin/nefo`, dengan antarmuka web di dalamnya, dan berjalan sebagai layanan systemd `nefo`. Nefo berjalan di Ubuntu 22.04, 24.04, dan 26.04 serta Debian 12 dan 13, di x86-64 dan ARM64. Toko aplikasinya berisi 42 aplikasi, dan antarmukanya tersedia dalam bahasa Inggris, Vietnam, Tionghoa, Spanyol, Portugis, Rusia, dan Indonesia. Lihat [Apa itu Nefo?](./docs/) untuk semua yang bisa dilakukannya.
 
@@ -24,13 +24,10 @@ Setiap server punya satu akun panel, `admin`. Nefo tidak dibuat untuk menjual ho
 
 ## Status {#status}
 
-Nefo masih beta. Rilis publik pertama, v0.20.0, keluar pada 26 November 2026, dan rilis saat ini adalah v{{ $release.version }} ({{ $release.date }}). Lihat [catatan perubahan](./changelog).
+Rilis publik pertama, v0.20.0, keluar pada 26 November 2026, dan rilis saat ini adalah v{{ $release.version }} ({{ $release.date }}). Lihat [catatan perubahan](./changelog).
 
 - Nomor rilis diawali `0.`. Sampai versi 1.0, hanya rilis terbaru yang menerima perbaikan keamanan.
-- Belum ada audit keamanan dari pihak luar. Lihat [kebijakan keamanan](./security-policy).
 - Penginstal sudah diuji di server Ubuntu 22.04, 24.04, dan 26.04 serta Debian 12 dan 13 yang baru diinstal, di x86-64. ARM64 belum diuji di perangkat keras ARM sungguhan.
-
-Coba Nefo di server yang bisa Anda bangun ulang sebelum mengandalkannya untuk situs web penting, dan simpan salinan cadangan Anda di luar server.
 
 ## Lisensi {#licence}
 

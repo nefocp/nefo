@@ -11,13 +11,13 @@ Halaman ini mencantumkan apa yang sedang dikerjakan, apa yang sedang dipertimban
 
 ## Sekarang: menuju 1.0 {#now-toward-1-0}
 
-Nefo masih beta. Sebelum versi 1.0, pekerjaan lebih difokuskan untuk membuat apa yang sudah ada bisa diandalkan daripada menambah fitur baru:
+Sebelum versi 1.0, pekerjaan lebih difokuskan untuk membuat apa yang sudah ada bisa diandalkan daripada menambah fitur baru:
 
 - **Menguji penginstal di ARM64.** Penginstal, dengan dan tanpa penyiapan perangkat lunak, sudah diuji di server Ubuntu 22.04, 24.04, dan 26.04 serta Debian 12 dan 13 yang baru diinstal, di x86-64. Build ARM64 sudah dirilis tetapi belum diuji di perangkat keras ARM sungguhan.
 - **Menguji dengan layanan sungguhan.** Pencadangan ke penyimpanan yang kompatibel dengan S3 (seperti AWS S3 dan Cloudflare R2) dan Google Drive, peringatan lewat Telegram, Discord, Slack, dan webhook, email melalui penyedia SMTP, dan API Cloudflare. Sebagian dari ini sejauh ini baru diuji dengan tiruan: Google Drive, misalnya, baru diuji dengan layanan Google yang disimulasikan.
 - **Menjalankan server uji untuk waktu yang lama,** dengan situs web sungguhan, agar masalah yang baru muncul setelah berminggu-minggu (log yang terus membesar, pemakaian disk, memori) ditemukan sebelum Anda menemukannya.
 - **Pengguna dari luar dan laporan bug mereka.** Setiap laporan dengan langkah-langkah untuk mereproduksi masalah sangat membantu. Lihat [Melaporkan bug](./about#get-help-and-report-bugs).
-- **Tinjauan keamanan dari pihak luar.** Belum ada audit dari pihak luar. Sampai ada, perlakukan Nefo sebagai perangkat lunak beta yang berjalan sebagai root, dan lihat [kebijakan keamanan](./security-policy).
+- **Tinjauan keamanan dari pihak luar.** Lihat [kebijakan keamanan](./security-policy).
 
 Sampai versi 1.0, hanya rilis terbaru yang menerima perbaikan keamanan.
 

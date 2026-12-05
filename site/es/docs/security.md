@@ -14,7 +14,7 @@ Esta página trata de:
 - el firewall del servidor (ufw), fail2ban y los ajustes de SSH, en la página **Firewall y SSH**;
 - la seguridad de los sitios web: el firewall de aplicaciones web, los límites de solicitudes, las direcciones bloqueadas, el bloqueo por país, el bloqueo de archivos y el escáner de malware.
 
-Nefo está en beta y todavía no ha pasado una auditoría de seguridad externa. Consulta la [política de seguridad](../security-policy).
+Para informar de una vulnerabilidad, consulta la [política de seguridad](../security-policy).
 
 ## Revisión de seguridad {#security-check}
 

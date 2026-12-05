@@ -27,7 +27,7 @@ The comparison was checked against the panels' own websites in November 2026. Pa
 | Several servers from one panel | No. One panel per server | Few manage several servers from one panel, though many can share DNS zones between servers |
 | Reseller and customer accounts | No. One administrator account | Most have reseller accounts, and nearly all have logins for customers or users |
 | Operating systems | Ubuntu and Debian, on x86-64 and ARM64 | Most are Linux only, and most run on more Linux distributions than these two. Few run on Windows |
-| Age | First public release in November 2026. Beta | Many have been around for 20 years or more |
+| Age | First public release in November 2026 | Many have been around for 20 years or more |
 
 ## What Nefo does differently
 
@@ -84,7 +84,7 @@ Nefo leaves some things out on purpose (see the [roadmap](./roadmap#not-planned-
 - **FTP.** Nefo has no FTP server. Each website can have an SFTP account, locked in the website's folder.
 - **Many servers from one place.** Each server runs its own Nefo, and you sign in to each one separately.
 - **Selling hosting.** Nefo has one administrator account per server. It has no resellers, no customer logins, no hosting plans and no quotas.
-- **A long track record, or an outside security audit.** Nefo's first public release was in November 2026. It is beta, and no outside security audit has been done yet.
+- **A long track record.** Nefo's first public release was in November 2026.
 - **Windows, or a Linux other than Ubuntu and Debian.** Nefo runs on Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13 only.
 
-If none of these matters to you, [install Nefo](./docs/install) on a server you can rebuild, and keep a copy of your backups off the server.
+If none of these matters to you, [install Nefo](./docs/install).

@@ -27,7 +27,7 @@ A comparação foi conferida com os sites dos próprios painéis em novembro de 
 | Vários servidores em um painel | Não. Um painel por servidor | Poucos gerenciam vários servidores em um painel, embora muitos possam compartilhar zonas DNS entre servidores |
 | Contas de revenda e de clientes | Não. Uma conta de administrador | A maioria tem contas de revenda, e quase todos têm logins para clientes ou usuários |
 | Sistemas operacionais | Ubuntu e Debian, em x86-64 e ARM64 | A maioria é só para Linux, e a maioria roda em mais distribuições Linux do que essas duas. Poucos rodam no Windows |
-| Idade | Primeira versão pública em novembro de 2026. Beta | Muitos existem há 20 anos ou mais |
+| Idade | Primeira versão pública em novembro de 2026 | Muitos existem há 20 anos ou mais |
 
 ## O que o Nefo faz de diferente {#what-nefo-does-differently}
 
@@ -84,7 +84,7 @@ O Nefo deixa algumas coisas de fora de propósito (veja no [roadmap](./roadmap#n
 - **FTP.** O Nefo não tem servidor FTP. Cada site pode ter uma conta SFTP, presa à pasta do site.
 - **Muitos servidores em um só lugar.** Cada servidor roda o seu próprio Nefo, e você faz login em cada um separadamente.
 - **Vender hospedagem.** O Nefo tem uma conta de administrador por servidor. Ele não tem revendedores, logins de clientes, planos de hospedagem nem cotas.
-- **Um longo histórico, ou uma auditoria de segurança externa.** A primeira versão pública do Nefo saiu em novembro de 2026. Ele está em beta, e ainda não foi feita nenhuma auditoria de segurança externa.
+- **Um longo histórico.** A primeira versão pública do Nefo saiu em novembro de 2026.
 - **Windows, ou um Linux que não seja Ubuntu nem Debian.** O Nefo roda só no Ubuntu 22.04, 24.04 e 26.04 e no Debian 12 e 13.
 
-Se nada disso importa para você, [instale o Nefo](./docs/install) em um servidor que você possa reconstruir, e guarde uma cópia dos seus backups fora do servidor.
+Se nada disso importa para você, [instale o Nefo](./docs/install).

@@ -17,7 +17,7 @@ Ya. Nefo adalah perangkat lunak bebas di bawah GNU AGPLv3, dan setiap fitur grat
 
 ## Nefo berjalan di sistem apa? {#what-does-nefo-run-on}
 
-Nefo berjalan di Ubuntu 22.04, 24.04, dan 26.04 serta Debian 12 dan 13, di x86 64-bit (amd64) dan ARM 64-bit (arm64), dengan akses root dan systemd. Penginstal sudah diuji di server yang baru diinstal dengan setiap sistem ini di x86-64. Build arm64 belum diuji di perangkat keras ARM sungguhan, jadi coba dulu di server yang bisa Anda bangun ulang. Di sistem lain, penginstal berhenti kecuali Anda memaksanya. Lihat [Persyaratan](./requirements).
+Nefo berjalan di Ubuntu 22.04, 24.04, dan 26.04 serta Debian 12 dan 13, di x86 64-bit (amd64) dan ARM 64-bit (arm64), dengan akses root dan systemd. Penginstal sudah diuji di server yang baru diinstal dengan setiap sistem ini di x86-64. Build arm64 belum diuji di perangkat keras ARM sungguhan. Di sistem lain, penginstal berhenti kecuali Anda memaksanya. Lihat [Persyaratan](./requirements).
 
 ## Berapa RAM yang dibutuhkan Nefo? {#how-much-ram-does-nefo-need}
 
@@ -47,7 +47,7 @@ Bisa. Nefo mengimpor cadangan lengkap cPanel (situs web, basis data beserta peng
 
 ## Apakah Nefo aman? {#is-nefo-safe}
 
-Nefo dibuat agar aman sejak awal, tetapi Nefo adalah perangkat lunak beta yang berjalan sebagai root dan belum pernah diaudit keamanannya oleh pihak luar. Panel hanya merespons di bawah path rahasia pada port acak, memakai HTTPS sejak pertama kali dijalankan, mendukung masuk dua faktor, memblokir sebuah alamat setelah 5 upaya masuk gagal dalam 15 menit, dan mencatat setiap perubahan. Rilis ditandatangani dengan Ed25519, dan [pemeriksaan keamanan](./security-check) bawaan mencantumkan pengaturan yang membuat server terbuka. Coba dulu di server yang bisa Anda bangun ulang, dan simpan cadangan di luar server. Lihat [Keamanan](./security) dan [kebijakan keamanan](../security-policy).
+Nefo dibuat agar aman sejak awal. Panel hanya merespons di bawah path rahasia pada port acak, memakai HTTPS sejak pertama kali dijalankan, mendukung masuk dua faktor, memblokir sebuah alamat setelah 5 upaya masuk gagal dalam 15 menit, dan mencatat setiap perubahan. Rilis ditandatangani dengan Ed25519, dan [pemeriksaan keamanan](./security-check) bawaan mencantumkan pengaturan yang membuat server terbuka. Lihat [Keamanan](./security) dan [kebijakan keamanan](../security-policy).
 
 ## Apakah Nefo mengirim data ke mana pun? {#does-nefo-send-data-anywhere}
 

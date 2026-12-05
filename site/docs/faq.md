@@ -17,7 +17,7 @@ Yes. Nefo is free software under the GNU AGPLv3, and every feature is free for e
 
 ## What does Nefo run on?
 
-Nefo runs on Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13, on 64-bit x86 (amd64) and 64-bit ARM (arm64), with root access and systemd. The installer has been tested on fresh servers with each of these systems on x86-64. The arm64 build hasn't been tested on real ARM hardware yet, so try it on a server you can rebuild first. On other systems the installer stops unless you force it. See [Requirements](./requirements).
+Nefo runs on Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13, on 64-bit x86 (amd64) and 64-bit ARM (arm64), with root access and systemd. The installer has been tested on fresh servers with each of these systems on x86-64. The arm64 build hasn't been tested on real ARM hardware yet. On other systems the installer stops unless you force it. See [Requirements](./requirements).
 
 ## How much RAM does Nefo need?
 
@@ -47,7 +47,7 @@ Yes. Nefo imports a cPanel full backup (websites, databases with their users and
 
 ## Is Nefo safe?
 
-Nefo is built to be safe by default, but it is beta software that runs as root and has not had an outside security audit yet. The panel answers only under a secret path on a random port, uses HTTPS from the first start, supports two-factor sign-in, locks an address out after 5 failed sign-ins in 15 minutes, and logs every change. Releases are signed with Ed25519, and the built-in [security check](./security-check) lists the settings that leave the server open. Try it on a server you can rebuild first, and keep backups off the server. See [Security](./security) and the [security policy](../security-policy).
+Nefo is built to be safe by default. The panel answers only under a secret path on a random port, uses HTTPS from the first start, supports two-factor sign-in, locks an address out after 5 failed sign-ins in 15 minutes, and logs every change. Releases are signed with Ed25519, and the built-in [security check](./security-check) lists the settings that leave the server open. See [Security](./security) and the [security policy](../security-policy).
 
 ## Does Nefo send data anywhere?
 

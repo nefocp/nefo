@@ -17,7 +17,7 @@ Sim. O Nefo é software livre sob a GNU AGPLv3, e todos os recursos são gratuit
 
 ## Em que o Nefo roda? {#what-does-nefo-run-on}
 
-O Nefo roda no Ubuntu 22.04, 24.04 e 26.04 e no Debian 12 e 13, em x86 de 64 bits (amd64) e ARM de 64 bits (arm64), com acesso root e systemd. O instalador foi testado em servidores recém-instalados com cada um desses sistemas, em x86-64. O build arm64 ainda não foi testado em hardware ARM real, por isso experimente-o antes em um servidor que você possa reconstruir. Em outros sistemas, o instalador para, a menos que você o force. Veja [Requisitos](./requirements).
+O Nefo roda no Ubuntu 22.04, 24.04 e 26.04 e no Debian 12 e 13, em x86 de 64 bits (amd64) e ARM de 64 bits (arm64), com acesso root e systemd. O instalador foi testado em servidores recém-instalados com cada um desses sistemas, em x86-64. O build arm64 ainda não foi testado em hardware ARM real. Em outros sistemas, o instalador para, a menos que você o force. Veja [Requisitos](./requirements).
 
 ## Quanta RAM o Nefo precisa? {#how-much-ram-does-nefo-need}
 
@@ -47,7 +47,7 @@ Sim. O Nefo importa um backup completo do cPanel (sites, bancos de dados com os 
 
 ## O Nefo é seguro? {#is-nefo-safe}
 
-O Nefo foi feito para ser seguro por padrão, mas é um software beta que roda como root e ainda não passou por uma auditoria de segurança externa. O painel só responde sob um caminho secreto em uma porta aleatória, usa HTTPS desde a primeira inicialização, aceita login com dois fatores, bloqueia um endereço depois de 5 tentativas de login malsucedidas em 15 minutos e registra cada alteração. As versões são assinadas com Ed25519, e a [verificação de segurança](./security-check) embutida lista as configurações que deixam o servidor exposto. Experimente-o antes em um servidor que você possa reconstruir, e guarde backups fora do servidor. Veja [Segurança](./security) e a [política de segurança](../security-policy).
+O Nefo foi feito para ser seguro por padrão. O painel só responde sob um caminho secreto em uma porta aleatória, usa HTTPS desde a primeira inicialização, aceita login com dois fatores, bloqueia um endereço depois de 5 tentativas de login malsucedidas em 15 minutos e registra cada alteração. As versões são assinadas com Ed25519, e a [verificação de segurança](./security-check) embutida lista as configurações que deixam o servidor exposto. Veja [Segurança](./security) e a [política de segurança](../security-policy).
 
 ## O Nefo envia dados para algum lugar? {#does-nefo-send-data-anywhere}
 

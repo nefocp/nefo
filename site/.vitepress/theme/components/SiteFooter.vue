@@ -47,7 +47,6 @@ const cols = computed(() => {
       </div>
       <div class="nf-foot-bottom">
         <span>{{ nf.footer.copyright }}. {{ nf.footer.message }}</span>
-        <span>{{ nf.footer.beta }}</span>
       </div>
     </div>
   </footer>
