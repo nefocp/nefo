@@ -81,7 +81,7 @@ Tres componentes comprueban las firmas antes de usar una descarga:
 La firma demuestra que los archivos vienen de la compilación de versiones del proyecto y que no se modificaron después, en GitHub ni en el camino hasta tu servidor.
 
 - **Las actualizaciones** se comprueban con la clave que lleva el Nefo que ya tienes, así que una versión modificada en GitHub no puede conseguir que se la instale.
-- **Una primera instalación** es distinta: el instalador que descargas lleva la clave con la que comprueba. Si alguien pudiera modificar el propio `install.sh`, también podría cambiar esa clave. Para descartarlo, comprueba tú mismo `install.sh` antes de ejecutarlo, como se muestra más abajo.
+- **Una primera instalación** es distinta: el instalador que descargas lleva la clave con la que comprueba. El comando de instalación lo descarga de nefo.io, que sirve el mismo archivo que el `install.sh` de la última versión. Si alguien pudiera modificar el propio `install.sh`, también podría cambiar esa clave. Para descartarlo, comprueba tú mismo `install.sh` antes de ejecutarlo, como se muestra más abajo.
 - La clave de firma se guarda como secreto del repositorio de GitHub, y las versiones las firma allí GitHub Actions. Alguien que se apoderara de la cuenta de GitHub del proyecto podría firmar una versión.
 
 ## Comprobar tú mismo una versión {#check-a-release-yourself}

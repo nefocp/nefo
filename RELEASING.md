@@ -9,7 +9,18 @@ Releases are built by GitHub Actions when a tag such as `v1.2.0` is pushed (see 
 - `checksums.txt.sig` (Ed25519 signature of `checksums.txt`)
 - `appstore-catalog.json` and `appstore-catalog.json.sig`: the App store catalog (`internal/appstore/catalog.json`), signed on its own. Panels fetch it once a day from the latest release and use it only when its `catalog_version` is higher than the one built into them, so a catalog fix can ship without a new binary: raise `catalog_version`, then run `make release` and replace these two files on the latest release.
 
-`install.sh` and `nefo update` refuse a download whose checksum does not match, and refuse a `checksums.txt` that is not signed by the project's key. Because `VERSION` is in `checksums.txt` (in every release after 0.24.1), the signature also covers the version: `nefo update` and the panel's update refuse a release that is not newer than the installed version (an older signed release served again by whoever can change the download), unless the administrator runs `nefo update --downgrade`, and they refuse a release whose `checksums.txt` has no `VERSION` line. Keep `VERSION` in the `sha256sum` line of the Makefile. So an attacker who can change the release files on GitHub, or in transit, cannot get their own binary installed by an update: `nefo update` checks with the key built into the installed binary. A first install is different: `install.sh` itself comes from GitHub and carries the key it checks with, so a changed `install.sh` can carry another key. And the signing key is the GitHub Actions secret `RELEASE_SIGNING_KEY`, so whoever controls the repository can sign a release.
+`install.sh` and `nefo update` refuse a download whose checksum does not match, and refuse a `checksums.txt` that is not signed by the project's key. Because `VERSION` is in `checksums.txt` (in every release after 0.24.1), the signature also covers the version: `nefo update` and the panel's update refuse a release that is not newer than the installed version (an older signed release served again by whoever can change the download), unless the administrator runs `nefo update --downgrade`, and they refuse a release whose `checksums.txt` has no `VERSION` line. Keep `VERSION` in the `sha256sum` line of the Makefile. So an attacker who can change the release files on GitHub, or in transit, cannot get their own binary installed by an update: `nefo update` checks with the key built into the installed binary. A first install is different: `install.sh` itself comes from nefo.io (or GitHub) and carries the key it checks with, so a changed `install.sh` can carry another key: whoever can change nefo.io's files or the release files can change what a new server installs. And the signing key is the GitHub Actions secret `RELEASE_SIGNING_KEY`, so whoever controls the repository can sign a release.
+
+## The installer on nefo.io
+
+The install command in the README and on the website uses `https://nefo.io/install.sh`. The website build writes that file the way the release build writes its `install.sh` (the public key put in before the line `NEFO_SIGNING_KEY`; `writeInstaller` in `site/.vitepress/config.mts`), so a site built from a release's commit serves the same file as that release. Deploy the website from the release's commit after every release, and before you deploy, check that the two files match:
+
+```sh
+curl -fsSL https://github.com/nefocp/nefo/releases/download/v1.2.0/checksums.txt | grep ' install.sh$'
+sha256sum site/.vitepress/dist/install.sh
+```
+
+Keep `scripts/install.sh` unchanged between a release and the website deploy that follows it.
 
 ## One-time setup: the signing key
 

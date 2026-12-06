@@ -81,7 +81,7 @@ MCowBQYDK2VwAyEA2c6nGagX7yp8Y8YftuOqW2WVprKe6h0hv+3s9iB+KJA=
 签名表明这些文件来自项目的发布构建，并且之后没有被改动过，无论是在 GitHub 上，还是在传到你服务器的途中。
 
 - **更新** 用你已有的 Nefo 中的密钥检查，所以 GitHub 上被改动过的发布版本无法让自己被安装。
-- **首次安装** 则不同：你下载的安装程序带着它用来检查的密钥。如果有人能改动 `install.sh` 本身，也就能改动那个密钥。要排除这种可能，请在运行 `install.sh` 之前按下面的方法自己检查它。
+- **首次安装** 则不同：你下载的安装程序带着它用来检查的密钥。安装命令从 nefo.io 下载它，nefo.io 提供的正是最新发布版本的 `install.sh`。如果有人能改动 `install.sh` 本身，也就能改动那个密钥。要排除这种可能，请在运行 `install.sh` 之前按下面的方法自己检查它。
 - 签名密钥作为 GitHub 仓库的机密保存，发布版本由 GitHub Actions 在那里签名。接管了项目 GitHub 账户的人可以为发布版本签名。
 
 ## 自行检查发布版本 {#check-a-release-yourself}

@@ -5,7 +5,7 @@ description: Instal Nefo di server Ubuntu atau Debian dengan satu perintah, lalu
 
 # Instalasi
 
-Untuk menginstal Nefo, jalankan satu perintah sebagai root di server Ubuntu 22.04, 24.04, atau 26.04 atau Debian 12 atau 13 yang baru diinstal: `curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`. Penginstal memeriksa tanda tangan Ed25519 rilis, menginstal panel sebagai layanan systemd `nefo` dalam beberapa detik, lalu mencetak alamat panel dan kata sandi admin sekali pakai.
+Untuk menginstal Nefo, jalankan satu perintah sebagai root di server Ubuntu 22.04, 24.04, atau 26.04 atau Debian 12 atau 13 yang baru diinstal: `curl -fsSL https://nefo.io/install.sh | sudo bash`. Penginstal memeriksa tanda tangan Ed25519 rilis, menginstal panel sebagai layanan systemd `nefo` dalam beberapa detik, lalu mencetak alamat panel dan kata sandi admin sekali pakai.
 
 Halaman ini menunjukkan cara menginstal Nefo, apa yang dilakukan penginstal, dan cara membuka panel untuk pertama kalinya. Periksa [persyaratan](./requirements) terlebih dahulu.
 
@@ -17,19 +17,27 @@ Nefo bisa diinstal di Ubuntu 22.04, 24.04, dan 26.04 serta Debian 12 dan 13, di 
 2. Jalankan:
 
    ```sh
-   curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash
+   curl -fsSL https://nefo.io/install.sh | sudo bash
    ```
 
    Jika Anda masuk sebagai root dan `sudo` tidak terinstal (umum di Debian), jalankan tanpanya:
 
    ```sh
-   curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | bash
+   curl -fsSL https://nefo.io/install.sh | bash
    ```
 
 3. Tunggu sampai penginstal mencetak alamat panel, nama pengguna, dan kata sandi. Biasanya ini hanya butuh beberapa detik.
 
 ::: tip Perintah dalam dokumentasi ini
 Semua perintah lain dalam dokumentasi ini dijalankan sebagai root di server, jadi ditampilkan tanpa `sudo`.
+:::
+
+::: tip Dari mana penginstal berasal
+`https://nefo.io/install.sh` adalah penginstal rilis terbaru: berkas yang sama dengan `install.sh` di halaman rilis di GitHub, dan SHA-256-nya tercantum di `checksums.txt` rilis yang bertanda tangan. Anda juga bisa mengambilnya dari GitHub:
+
+```sh
+curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash
+```
 :::
 
 ## Apa yang dicetak penginstal {#what-the-installer-prints}
@@ -115,7 +123,7 @@ Anda bisa mengubah apa yang dilakukan penginstal dengan variabel berikut:
 Letakkan variabel sebelum `bash`:
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | NEFO_VERSION=v0.1.0 bash
+curl -fsSL https://nefo.io/install.sh | NEFO_VERSION=v0.1.0 bash
 ```
 
 Dengan `sudo`, tuliskan sebagai `| sudo NEFO_VERSION=v0.1.0 bash`.
@@ -127,13 +135,13 @@ Dengan `sudo`, tuliskan sebagai `| sudo NEFO_VERSION=v0.1.0 bash`.
 Penginstal juga bisa menyiapkan server, seperti halaman penyiapan di panel: server web, versi PHP, server basis data, dan tambahan. Berikan opsi [`nefo setup`](./cli#nefo-setup) setelah `bash -s --`:
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash -s -- --web nginx --php 8.4 --db mariadb --redis
+curl -fsSL https://nefo.io/install.sh | sudo bash -s -- --web nginx --php 8.4 --db mariadb --redis
 ```
 
 Atau letakkan di variabel `NEFO_SETUP`:
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo NEFO_SETUP="--web nginx --php 8.4 --db mariadb" bash
+curl -fsSL https://nefo.io/install.sh | sudo NEFO_SETUP="--web nginx --php 8.4 --db mariadb" bash
 ```
 
 Yang berubah jika ada opsi penyiapan:

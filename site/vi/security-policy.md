@@ -81,7 +81,7 @@ Ba nơi kiểm tra chữ ký trước khi dùng thứ đã tải về:
 Chữ ký cho biết các tệp đến từ quy trình dựng bản phát hành của dự án và không bị sửa sau đó, dù trên GitHub hay trên đường tới máy chủ của bạn.
 
 - **Khi cập nhật**, chữ ký được kiểm bằng khóa nằm trong bản Nefo bạn đang có, nên một bản phát hành bị sửa trên GitHub không thể tự cài vào máy bạn.
-- **Khi cài lần đầu** thì khác: chính trình cài đặt bạn tải về mang theo khóa để kiểm tra. Ai sửa được `install.sh` thì cũng sửa được khóa đó. Để loại trừ khả năng này, hãy tự kiểm tra `install.sh` trước khi chạy, theo hướng dẫn bên dưới.
+- **Khi cài lần đầu** thì khác: chính trình cài đặt bạn tải về mang theo khóa để kiểm tra. Lệnh cài tải nó từ nefo.io, nơi phục vụ đúng file `install.sh` của bản phát hành mới nhất. Ai sửa được `install.sh` thì cũng sửa được khóa đó. Để loại trừ khả năng này, hãy tự kiểm tra `install.sh` trước khi chạy, theo hướng dẫn bên dưới.
 - Khóa ký được lưu dưới dạng secret của kho mã trên GitHub, và GitHub Actions ký bản phát hành ngay trên đó. Ai chiếm được tài khoản GitHub của dự án thì có thể ký một bản phát hành.
 
 ## Tự kiểm tra một bản phát hành {#check-a-release-yourself}

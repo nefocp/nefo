@@ -21,7 +21,7 @@ const crops = computed(() => (['en', 'vi'].includes(frontmatter.value.shots) ? s
 const root = computed(() => nf.value.root)
 const doc = (slug = '') => `${root.value}docs/${slug}`
 
-const INSTALL = 'curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash'
+const INSTALL = 'curl -fsSL https://nefo.io/install.sh | sudo bash'
 const PANEL_URL = ['https://203.0.113.10:28443/', 'k3x9p2qa7m1z', '/']
 
 // the software in the logo row: [logo, name, versions]
@@ -124,7 +124,7 @@ const faqLead = computed(() => t.value.faq.lead.replace('{docs}', doc()).replace
               <span># {{ t.cmdTitle }}</span>
               <button class="copy" type="button" @click="copy('hero')"><Ico name="copy" /><span>{{ copied === 'hero' ? t.copied : t.copy }}</span></button>
             </div>
-            <pre><code><span class="p" aria-hidden="true">$ </span>curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh <span class="f">| sudo bash</span></code></pre>
+            <pre><code><span class="p" aria-hidden="true">$ </span>curl -fsSL https://nefo.io/install.sh <span class="f">| sudo bash</span></code></pre>
           </div>
           <ul class="facts">
             <li><img src="/logos/ubuntu.svg" alt="" width="18" height="18" />Ubuntu 22.04 · 24.04 · 26.04</li>

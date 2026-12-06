@@ -15,8 +15,10 @@ Nefo is a single, lightweight binary that you install on your own VPS. It gives 
 On a fresh **Ubuntu 22.04 / 24.04 / 26.04** or **Debian 12 / 13** server, as root:
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash
+curl -fsSL https://nefo.io/install.sh | sudo bash
 ```
+
+`https://nefo.io/install.sh` is the same file as `install.sh` on each release's page, whose SHA-256 is in the release's signed `checksums.txt`; `curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash` works too.
 
 The installer has been tested on fresh servers with each of these systems, on x86-64. The ARM64 build hasn't been tested on real ARM hardware yet.
 

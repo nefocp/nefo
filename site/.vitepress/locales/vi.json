@@ -109,7 +109,7 @@
     "facts": [
       "Phiên bản hiện tại: {version}, phát hành {date}.",
       "Chạy trên Ubuntu 22.04, 24.04, 26.04 và Debian 12, 13, đã thử trên x86-64; làm ra cho VPS 1 GB RAM.",
-      "Cài bằng root trên máy chủ mới: `curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`",
+      "Cài bằng root trên máy chủ mới: `curl -fsSL https://nefo.io/install.sh | sudo bash`",
       "Chính panel tốn khoảng {ram} RAM, đo trên máy chủ thật.",
       "Kho có {apps} ứng dụng; giao diện có {languages} ngôn ngữ.",
       "Phần mềm tự do theo GNU AGPLv3. Không cần tài khoản, không thu thập dữ liệu, mọi tính năng đều miễn phí.",

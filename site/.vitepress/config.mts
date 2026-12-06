@@ -405,6 +405,32 @@ function plainMarkdown(rel: string) {
   return { title: fm.title || '', description: fm.description || '', url: pageUrl, text: text.trim() }
 }
 
+// writeInstaller puts the installer at nefo.io/install.sh, built the way
+// the release build makes its install.sh (Makefile, release-binaries): the
+// public signing key goes in before the line NEFO_SIGNING_KEY. Built from
+// the release's commit, it is the same file as the release's install.sh,
+// whose SHA-256 is in the release's signed checksums.txt.
+function writeInstaller(outDir: string) {
+  const root = join(SRC, '..')
+  const lines = readFileSync(join(root, 'scripts/install.sh'), 'utf8').replace(/\n$/, '').split('\n')
+  let key = ''
+  try {
+    key = readFileSync(join(root, 'internal/update/release.pub'), 'utf8').replace(/\n$/, '').split('\n').map((l) => l + '\n').join('')
+  } catch {}
+  let out = ''
+  let done = false
+  for (const l of lines) {
+    if (key && !done && l === 'NEFO_SIGNING_KEY') {
+      out += key
+      done = true
+    }
+    out += l + '\n'
+  }
+  if (key && !done) throw new Error('scripts/install.sh has no NEFO_SIGNING_KEY line')
+  if (out.includes('\r')) throw new Error('scripts/install.sh has CR line endings')
+  writeFileSync(join(outDir, 'install.sh'), out)
+}
+
 function writeLlms(outDir: string) {
   for (const L of LANGS) {
     const prefix = L.code ? L.code + '/' : ''
@@ -689,6 +715,7 @@ export default defineConfig({
 
   buildEnd(siteConfig) {
     writeLlms(siteConfig.outDir)
+    writeInstaller(siteConfig.outDir)
   },
 
   themeConfig: {

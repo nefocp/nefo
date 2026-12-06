@@ -5,7 +5,7 @@ description: Установите Nefo на сервер с Ubuntu или Debian
 
 # Установка
 
-Чтобы установить Nefo, выполните от имени root одну команду на чистом сервере с Ubuntu 22.04, 24.04 или 26.04 либо Debian 12 или 13: `curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`. Установщик проверяет подпись Ed25519 выпуска, за несколько секунд устанавливает панель как службу systemd `nefo` и выводит адрес панели и одноразовый пароль администратора.
+Чтобы установить Nefo, выполните от имени root одну команду на чистом сервере с Ubuntu 22.04, 24.04 или 26.04 либо Debian 12 или 13: `curl -fsSL https://nefo.io/install.sh | sudo bash`. Установщик проверяет подпись Ed25519 выпуска, за несколько секунд устанавливает панель как службу systemd `nefo` и выводит адрес панели и одноразовый пароль администратора.
 
 На этой странице описано, как установить Nefo, что делает установщик и как открыть панель в первый раз. Сначала проверьте [требования](./requirements).
 
@@ -17,19 +17,27 @@ Nefo устанавливается на Ubuntu 22.04, 24.04 и 26.04 и Debian 
 2. Выполните:
 
    ```sh
-   curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash
+   curl -fsSL https://nefo.io/install.sh | sudo bash
    ```
 
    Если вы вошли как root, а `sudo` не установлен (так часто бывает в Debian), уберите его:
 
    ```sh
-   curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | bash
+   curl -fsSL https://nefo.io/install.sh | bash
    ```
 
 3. Дождитесь, пока установщик выведет адрес панели, имя пользователя и пароль. Обычно это занимает несколько секунд.
 
 ::: tip Команды в этой документации
 Все остальные команды в этой документации выполняются на сервере от имени root, поэтому они приведены без `sudo`.
+:::
+
+::: tip Откуда берётся установщик
+`https://nefo.io/install.sh` — установщик последнего выпуска: тот же файл, что и `install.sh` на странице выпуска на GitHub, а его SHA-256 указан в подписанном `checksums.txt` выпуска. Его можно взять и с GitHub:
+
+```sh
+curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash
+```
 :::
 
 ## Что выводит установщик {#what-the-installer-prints}
@@ -115,7 +123,7 @@ Manage the service with: systemctl status|restart nefo   Logs: journalctl -u nef
 Укажите переменную перед `bash`:
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | NEFO_VERSION=v0.1.0 bash
+curl -fsSL https://nefo.io/install.sh | NEFO_VERSION=v0.1.0 bash
 ```
 
 С `sudo` пишите так: `| sudo NEFO_VERSION=v0.1.0 bash`.
@@ -127,13 +135,13 @@ curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | 
 Установщик может также настроить сервер, как страница первоначальной настройки в панели: веб-сервер, версии PHP, сервер баз данных и дополнительные компоненты. Передайте ему параметры [`nefo setup`](./cli#nefo-setup) после `bash -s --`:
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash -s -- --web nginx --php 8.4 --db mariadb --redis
+curl -fsSL https://nefo.io/install.sh | sudo bash -s -- --web nginx --php 8.4 --db mariadb --redis
 ```
 
 Или укажите их в переменной `NEFO_SETUP`:
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo NEFO_SETUP="--web nginx --php 8.4 --db mariadb" bash
+curl -fsSL https://nefo.io/install.sh | sudo NEFO_SETUP="--web nginx --php 8.4 --db mariadb" bash
 ```
 
 Что меняется с параметрами настройки:

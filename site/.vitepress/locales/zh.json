@@ -109,7 +109,7 @@
     "facts": [
       "当前版本：{version}，发布于 {date}。",
       "支持 Ubuntu 22.04、24.04 和 26.04，以及 Debian 12 和 13，在 x86-64 上测试；为 1 GB 内存的 VPS 设计。",
-      "在全新的服务器上以 root 身份安装：`curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`",
+      "在全新的服务器上以 root 身份安装：`curl -fsSL https://nefo.io/install.sh | sudo bash`",
       "面板本身约占用 {ram} 内存，在实际运行的服务器上测得。",
       "应用商店有 {apps} 个应用；界面支持 {languages} 种语言。",
       "遵循 GNU AGPLv3 的自由软件。无需注册账户，没有遥测，所有功能免费。",

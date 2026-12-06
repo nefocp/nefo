@@ -5,7 +5,7 @@ description: 用一条命令在 Ubuntu 或 Debian 服务器上安装 Nefo，然�
 
 # 安装
 
-要安装 Nefo，在全新的 Ubuntu 22.04、24.04 或 26.04，或 Debian 12 或 13 服务器上以 root 身份运行一条命令：`curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`。安装程序会检查发布版本的 Ed25519 签名，在几秒钟内把面板安装为 systemd 服务 `nefo`，并打印出面板的地址和一次性的 admin 密码。
+要安装 Nefo，在全新的 Ubuntu 22.04、24.04 或 26.04，或 Debian 12 或 13 服务器上以 root 身份运行一条命令：`curl -fsSL https://nefo.io/install.sh | sudo bash`。安装程序会检查发布版本的 Ed25519 签名，在几秒钟内把面板安装为 systemd 服务 `nefo`，并打印出面板的地址和一次性的 admin 密码。
 
 本页介绍如何安装 Nefo、安装程序做了什么，以及如何第一次打开面板。请先查看 [系统要求](./requirements)。
 
@@ -17,19 +17,27 @@ Nefo 可以安装在 x86-64 或 ARM64 上的 Ubuntu 22.04、24.04 和 26.04，�
 2. 运行：
 
    ```sh
-   curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash
+   curl -fsSL https://nefo.io/install.sh | sudo bash
    ```
 
    如果你以 root 登录，并且没有安装 `sudo`（在 Debian 上很常见），去掉它即可：
 
    ```sh
-   curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | bash
+   curl -fsSL https://nefo.io/install.sh | bash
    ```
 
 3. 等待安装程序打印出面板的地址、用户名和密码。通常只需几秒钟。
 
 ::: tip 本文档中的命令
 本文档中的其他所有命令都在服务器上以 root 身份运行，所以显示时不带 `sudo`。
+:::
+
+::: tip 安装程序从哪里来
+`https://nefo.io/install.sh` 是最新发布版本的安装程序，与 GitHub 上该版本发布页面中的 `install.sh` 是同一个文件，它的 SHA-256 记录在该版本已签名的 `checksums.txt` 中。也可以从 GitHub 获取：
+
+```sh
+curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash
+```
 :::
 
 ## 安装程序打印的内容 {#what-the-installer-prints}
@@ -115,7 +123,7 @@ Manage the service with: systemctl status|restart nefo   Logs: journalctl -u nef
 把变量放在 `bash` 前面：
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | NEFO_VERSION=v0.1.0 bash
+curl -fsSL https://nefo.io/install.sh | NEFO_VERSION=v0.1.0 bash
 ```
 
 使用 `sudo` 时，写成 `| sudo NEFO_VERSION=v0.1.0 bash`。
@@ -127,13 +135,13 @@ curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | 
 安装程序也可以像面板的配置页面那样配置服务器：Web 服务器、PHP 版本、数据库服务器和附加组件。在 `bash -s --` 之后给出 [`nefo setup`](./cli#nefo-setup) 的选项：
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash -s -- --web nginx --php 8.4 --db mariadb --redis
+curl -fsSL https://nefo.io/install.sh | sudo bash -s -- --web nginx --php 8.4 --db mariadb --redis
 ```
 
 或者把它们放进 `NEFO_SETUP` 变量：
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo NEFO_SETUP="--web nginx --php 8.4 --db mariadb" bash
+curl -fsSL https://nefo.io/install.sh | sudo NEFO_SETUP="--web nginx --php 8.4 --db mariadb" bash
 ```
 
 使用配置选项时的变化：

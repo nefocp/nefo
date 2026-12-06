@@ -81,7 +81,7 @@ Três coisas conferem assinaturas antes de usar um download:
 A assinatura mostra que os arquivos vêm do build de release do projeto e não foram alterados depois, no GitHub ou no caminho até o seu servidor.
 
 - **As atualizações** são conferidas com a chave que está dentro do Nefo que você já tem, então uma versão alterada no GitHub não consegue ser instalada.
-- **Uma primeira instalação** é diferente: o instalador que você baixa traz a chave com que ele confere. Se alguém conseguisse alterar o próprio `install.sh`, poderia alterar essa chave também. Para descartar isso, confira o `install.sh` você mesmo antes de rodá-lo, como mostrado abaixo.
+- **Uma primeira instalação** é diferente: o instalador que você baixa traz a chave com que ele confere. O comando de instalação o baixa do nefo.io, que serve o mesmo arquivo que o `install.sh` da versão mais recente. Se alguém conseguisse alterar o próprio `install.sh`, poderia alterar essa chave também. Para descartar isso, confira o `install.sh` você mesmo antes de rodá-lo, como mostrado abaixo.
 - A chave de assinatura é guardada como um segredo do repositório no GitHub, e as versões são assinadas lá pelo GitHub Actions. Alguém que tomasse a conta do projeto no GitHub poderia assinar uma versão.
 
 ## Verificar uma versão por conta própria {#check-a-release-yourself}

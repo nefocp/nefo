@@ -109,7 +109,7 @@
     "facts": [
       "Versi saat ini: {version}, dirilis {date}.",
       "Berjalan di Ubuntu 22.04, 24.04, dan 26.04 serta Debian 12 dan 13, diuji di x86-64; dibuat untuk VPS dengan RAM 1 GB.",
-      "Instal sebagai root di server baru: `curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`",
+      "Instal sebagai root di server baru: `curl -fsSL https://nefo.io/install.sh | sudo bash`",
       "Panelnya sendiri memakai sekitar {ram} RAM, diukur di server yang sedang beroperasi.",
       "{apps} aplikasi di toko aplikasi; antarmuka dalam {languages} bahasa.",
       "Perangkat lunak bebas di bawah GNU AGPLv3. Tanpa akun, tanpa telemetri, semua fitur gratis.",

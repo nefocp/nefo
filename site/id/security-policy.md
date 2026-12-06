@@ -81,7 +81,7 @@ Tiga hal memeriksa tanda tangan sebelum memakai sebuah unduhan:
 Tanda tangan menunjukkan bahwa file-file itu berasal dari build rilis proyek dan tidak diubah sesudahnya, baik di GitHub maupun dalam perjalanan ke server Anda.
 
 - **Pembaruan** diperiksa dengan kunci di dalam Nefo yang sudah Anda miliki, jadi rilis yang diubah di GitHub tidak bisa membuat dirinya terinstal.
-- **Instalasi pertama** berbeda: penginstal yang Anda unduh membawa kunci yang dipakainya untuk memeriksa. Jika seseorang bisa mengubah `install.sh` itu sendiri, mereka juga bisa mengubah kunci itu. Untuk menyingkirkan kemungkinan ini, periksa sendiri `install.sh` sebelum menjalankannya, seperti yang ditunjukkan di bawah.
+- **Instalasi pertama** berbeda: penginstal yang Anda unduh membawa kunci yang dipakainya untuk memeriksa. Perintah instalasi mengunduhnya dari nefo.io, yang menyajikan berkas yang sama dengan `install.sh` rilis terbaru. Jika seseorang bisa mengubah `install.sh` itu sendiri, mereka juga bisa mengubah kunci itu. Untuk menyingkirkan kemungkinan ini, periksa sendiri `install.sh` sebelum menjalankannya, seperti yang ditunjukkan di bawah.
 - Kunci penandatanganan disimpan sebagai secret repositori GitHub, dan rilis ditandatangani di sana oleh GitHub Actions. Seseorang yang mengambil alih akun GitHub proyek bisa menandatangani rilis.
 
 ## Memeriksa rilis sendiri {#check-a-release-yourself}

@@ -5,7 +5,7 @@ description: Cài Nefo lên máy chủ Ubuntu hoặc Debian chỉ bằng một l
 
 # Cài đặt
 
-Để cài Nefo, hãy chạy một lệnh bằng quyền root trên máy chủ Ubuntu 22.04, 24.04 hoặc 26.04, hay Debian 12 hoặc 13 vừa cài mới: `curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`. Trình cài đặt kiểm tra chữ ký Ed25519 của bản phát hành, cài panel thành dịch vụ systemd `nefo` trong vài giây, rồi in ra địa chỉ của panel và một mật khẩu admin chỉ hiện một lần.
+Để cài Nefo, hãy chạy một lệnh bằng quyền root trên máy chủ Ubuntu 22.04, 24.04 hoặc 26.04, hay Debian 12 hoặc 13 vừa cài mới: `curl -fsSL https://nefo.io/install.sh | sudo bash`. Trình cài đặt kiểm tra chữ ký Ed25519 của bản phát hành, cài panel thành dịch vụ systemd `nefo` trong vài giây, rồi in ra địa chỉ của panel và một mật khẩu admin chỉ hiện một lần.
 
 Trang này hướng dẫn cách cài Nefo, giải thích trình cài đặt làm những gì, và cách mở panel lần đầu. Hãy xem [yêu cầu hệ thống](./requirements) trước.
 
@@ -17,19 +17,27 @@ Nefo cài được trên Ubuntu 22.04, 24.04, 26.04 và Debian 12, 13, trên x86
 2. Chạy lệnh:
 
    ```sh
-   curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash
+   curl -fsSL https://nefo.io/install.sh | sudo bash
    ```
 
    Nếu bạn đăng nhập bằng root và máy chưa có `sudo` (thường gặp trên Debian), hãy bỏ nó đi:
 
    ```sh
-   curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | bash
+   curl -fsSL https://nefo.io/install.sh | bash
    ```
 
 3. Chờ trình cài đặt in ra địa chỉ, tên đăng nhập và mật khẩu của panel. Việc này thường chỉ mất vài giây.
 
 ::: tip Các lệnh trong tài liệu này
 Mọi lệnh khác trong tài liệu này đều chạy bằng root trên máy chủ, nên được ghi không có `sudo`.
+:::
+
+::: tip Trình cài đặt lấy từ đâu
+`https://nefo.io/install.sh` là trình cài đặt của bản phát hành mới nhất: cùng một file với `install.sh` trên trang của bản phát hành ở GitHub, và mã SHA-256 của nó nằm trong file `checksums.txt` có chữ ký của bản phát hành. Bạn cũng có thể lấy nó từ GitHub:
+
+```sh
+curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash
+```
 :::
 
 ## Trình cài đặt in ra những gì {#what-the-installer-prints}
@@ -115,7 +123,7 @@ Bạn có thể thay đổi cách trình cài đặt hoạt động bằng các 
 Đặt biến ngay trước `bash`:
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | NEFO_VERSION=v0.1.0 bash
+curl -fsSL https://nefo.io/install.sh | NEFO_VERSION=v0.1.0 bash
 ```
 
 Nếu dùng `sudo`, hãy viết `| sudo NEFO_VERSION=v0.1.0 bash`.
@@ -127,13 +135,13 @@ Nếu dùng `sudo`, hãy viết `| sudo NEFO_VERSION=v0.1.0 bash`.
 Trình cài đặt cũng có thể thiết lập máy chủ giống trang thiết lập của panel: một web server, các phiên bản PHP, một máy chủ cơ sở dữ liệu và các thành phần thêm. Hãy đưa các tùy chọn của [`nefo setup`](./cli#nefo-setup) sau `bash -s --`:
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash -s -- --web nginx --php 8.4 --db mariadb --redis
+curl -fsSL https://nefo.io/install.sh | sudo bash -s -- --web nginx --php 8.4 --db mariadb --redis
 ```
 
 Hoặc đặt chúng trong biến `NEFO_SETUP`:
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo NEFO_SETUP="--web nginx --php 8.4 --db mariadb" bash
+curl -fsSL https://nefo.io/install.sh | sudo NEFO_SETUP="--web nginx --php 8.4 --db mariadb" bash
 ```
 
 Khi có tùy chọn thiết lập:

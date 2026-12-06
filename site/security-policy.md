@@ -81,7 +81,7 @@ Three things check signatures before they use a download:
 The signature shows that the files come from the project's release build and weren't changed afterwards, on GitHub or on the way to your server.
 
 - **Updates** are checked with the key inside the Nefo you already have, so a changed release on GitHub can't get itself installed.
-- **A first install** is different: the installer you download carries the key it checks with. If someone could change `install.sh` itself, they could change that key too. To rule this out, check `install.sh` yourself before you run it, as shown below.
+- **A first install** is different: the installer you download carries the key it checks with. The install command downloads it from nefo.io, which serves the same file as the latest release's `install.sh`. If someone could change `install.sh` itself, they could change that key too. To rule this out, check `install.sh` yourself before you run it, as shown below.
 - The signing key is kept as a secret of the GitHub repository, and releases are signed there by GitHub Actions. Someone who took over the project's GitHub account could sign a release.
 
 ## Check a release yourself

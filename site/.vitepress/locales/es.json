@@ -109,7 +109,7 @@
     "facts": [
       "Versión actual: {version}, publicada el {date}.",
       "Funciona en Ubuntu 22.04, 24.04 y 26.04 y en Debian 12 y 13, probado en x86-64; hecho para un VPS con 1 GB de RAM.",
-      "Instalación como root en un servidor recién instalado: `curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`",
+      "Instalación como root en un servidor recién instalado: `curl -fsSL https://nefo.io/install.sh | sudo bash`",
       "El propio panel usa unos {ram} de RAM, medidos en un servidor en funcionamiento.",
       "{apps} aplicaciones en la tienda de aplicaciones; la interfaz en {languages} idiomas.",
       "Software libre bajo la GNU AGPLv3. Sin cuenta, sin telemetría, todas las funciones gratuitas.",

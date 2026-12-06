@@ -63,7 +63,7 @@ h1 em{font-style:normal;color:#0b7a6e}
  <h1>${fill(h.h1)}</h1>
  <div class="chips"><span class="chip a">${esc(fill(h.badges.license))}</span><span class="chip">${esc(fill(h.badges.version))}</span><span class="chip">~${esc(release.ram)} RAM</span><span class="chip">${esc(fill(h.languages))}</span></div>
 </div>
-<div class="cmd"><b>$</b> curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh <i>| sudo bash</i></div>
+<div class="cmd"><b>$</b> curl -fsSL https://nefo.io/install.sh <i>| sudo bash</i></div>
 <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="${url(`screens/${shots}/dashboard-light.webp`)}" alt=""></div>
 </body></html>`
 }

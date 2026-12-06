@@ -5,7 +5,7 @@ description: Instale o Nefo em um servidor Ubuntu ou Debian com um único comand
 
 # Instalação
 
-Para instalar o Nefo, rode um único comando como root em um servidor recém-instalado com Ubuntu 22.04, 24.04 ou 26.04 ou Debian 12 ou 13: `curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash`. O instalador confere a assinatura Ed25519 da versão, instala o painel como o serviço systemd `nefo` em poucos segundos e mostra o endereço do painel e uma senha de administrador de uso único.
+Para instalar o Nefo, rode um único comando como root em um servidor recém-instalado com Ubuntu 22.04, 24.04 ou 26.04 ou Debian 12 ou 13: `curl -fsSL https://nefo.io/install.sh | sudo bash`. O instalador confere a assinatura Ed25519 da versão, instala o painel como o serviço systemd `nefo` em poucos segundos e mostra o endereço do painel e uma senha de administrador de uso único.
 
 Esta página mostra como instalar o Nefo, o que o instalador faz e como abrir o painel pela primeira vez. Confira antes os [requisitos](./requirements).
 
@@ -17,19 +17,27 @@ O Nefo é instalado no Ubuntu 22.04, 24.04 e 26.04 e no Debian 12 e 13, em x86-6
 2. Rode:
 
    ```sh
-   curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash
+   curl -fsSL https://nefo.io/install.sh | sudo bash
    ```
 
    Se você entrou como root e o `sudo` não está instalado (comum no Debian), deixe-o de fora:
 
    ```sh
-   curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | bash
+   curl -fsSL https://nefo.io/install.sh | bash
    ```
 
 3. Espere até o instalador mostrar o endereço, o nome de usuário e a senha do painel. Isso costuma levar poucos segundos.
 
 ::: tip Comandos nesta documentação
 Todos os outros comandos desta documentação são rodados como root no servidor, por isso aparecem sem `sudo`.
+:::
+
+::: tip De onde vem o instalador
+`https://nefo.io/install.sh` é o instalador da versão mais recente: o mesmo arquivo que o `install.sh` na página da versão no GitHub, cujo SHA-256 está no `checksums.txt` assinado da versão. Você também pode baixá-lo do GitHub:
+
+```sh
+curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash
+```
 :::
 
 ## O que o instalador mostra {#what-the-installer-prints}
@@ -115,7 +123,7 @@ Você pode mudar o que o instalador faz com estas variáveis:
 Coloque a variável antes de `bash`:
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | NEFO_VERSION=v0.1.0 bash
+curl -fsSL https://nefo.io/install.sh | NEFO_VERSION=v0.1.0 bash
 ```
 
 Com `sudo`, escreva `| sudo NEFO_VERSION=v0.1.0 bash`.
@@ -127,13 +135,13 @@ O `NEFO_REPO` só muda de onde o instalador baixa. As atualizações posteriores
 O instalador também pode configurar o servidor, como a página de configuração do painel: um servidor web, versões do PHP, um servidor de banco de dados e extras. Passe as opções do [`nefo setup`](./cli#nefo-setup) depois de `bash -s --`:
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash -s -- --web nginx --php 8.4 --db mariadb --redis
+curl -fsSL https://nefo.io/install.sh | sudo bash -s -- --web nginx --php 8.4 --db mariadb --redis
 ```
 
 Ou coloque-as na variável `NEFO_SETUP`:
 
 ```sh
-curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo NEFO_SETUP="--web nginx --php 8.4 --db mariadb" bash
+curl -fsSL https://nefo.io/install.sh | sudo NEFO_SETUP="--web nginx --php 8.4 --db mariadb" bash
 ```
 
 O que muda com as opções de configuração:
