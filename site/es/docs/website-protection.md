@@ -20,6 +20,8 @@ La primera vez que un sitio web del servidor usa el bloqueo por país, Nefo desc
 
 El bloqueo por país funciona en todos los tipos de sitio web, incluidos los sitios web de proxy inverso. Cada sitio web tiene su propio ajuste.
 
+Para rechazar países en todos los puertos del servidor, incluidos SSH y el panel, usa en su lugar el [bloqueo por país en todo el servidor](./security#server-country-blocking) de la página **Firewall y SSH**.
+
 Los visitantes bloqueados reciben **403 Forbidden**. Para mostrar tu propia página, pon un archivo `403.html` en la carpeta `public` del sitio web y apunta a él la página de error 403 del servidor web en **Sitios web** → (sitio) → **Configuración de Nginx** (Nginx: `error_page 403 /403.html;`; Apache: `ErrorDocument 403 /403.html`, que también funciona en `.htaccess`; OpenLiteSpeed: un bloque `errorpage 403`). Los visitantes bloqueados sí pueden cargar el propio `/403.html`.
 
 ### Lo que nunca se bloquea {#what-is-never-blocked}

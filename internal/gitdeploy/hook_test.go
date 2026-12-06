@@ -297,10 +297,18 @@ func TestRemoteIP(t *testing.T) {
 		{trusted, true, "@", "", "", "local"}, // root or www-data on the socket itself
 		{trusted, true, "@", "not-an-ip", "also-not", "local"},
 		{trusted, true, "@", "", "10.9.9.9, 140.82.115.2", "local"}, // never X-Forwarded-For
-		// OpenLiteSpeed passes what the sender sent (measured on 1.8):
-		// nothing counts there.
-		{ols, true, "@", "203.0.113.7", "203.0.113.8", "local"},
-		{ols, true, "@", "", "203.0.113.8", "local"},
+		// OpenLiteSpeed: the webhook's context removes the sender's own
+		// X-Real-IP and X-Forwarded-For, and OpenLiteSpeed sends the
+		// sender's address alone in X-Forwarded-For (measured on 1.9.5).
+		{ols, true, "@", "", "203.0.113.8", "203.0.113.8"},
+		{ols, true, "@", "", "2001:db8::8", "2001:db8::8"},
+		{ols, true, "@", "203.0.113.7", "203.0.113.8", "203.0.113.8"}, // never X-Real-IP
+		{ols, true, "@", "", "", "local"},                             // no address header
+		{ols, true, "@", "", "not-an-ip", "local"},
+		// An older configuration kept the sender's own: a list counts for
+		// nothing.
+		{ols, true, "@", "", "6.6.6.6, 203.0.113.8", "local"},
+		{ols, true, "@", "", "6.6.6.6,203.0.113.8", "local"},
 		{NewHookHandler(nil, nil, nil), true, "@", "140.82.115.1", "", "local"}, // not told
 		// Not through the socket: the headers count for nothing, from
 		// loopback either (the 127.0.0.1:7809 listener of 0.25.0).

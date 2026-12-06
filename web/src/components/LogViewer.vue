@@ -10,10 +10,11 @@ import Icon from './Icon.vue'
 const props = defineProps({
   url: { type: Function, required: true },
   kinds: { type: Array, default: () => [] },
+  initial: { type: String, default: '' }, // the kind shown first, when it is in kinds
 })
 const { t } = useI18n()
 
-const kind = ref(props.kinds[0]?.value ?? '')
+const kind = ref(props.kinds.some((k) => k.value === props.initial) ? props.initial : (props.kinds[0]?.value ?? ''))
 const text = ref('')
 const error = ref('')
 const loading = ref(false)

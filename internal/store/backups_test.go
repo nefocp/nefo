@@ -5,6 +5,16 @@ import (
 	"testing"
 )
 
+// undoScheduleOptions undoes the migration that added every_hours, excludes
+// and skip to the backup schedules, for the tests that run the later
+// migrations again on an older database.
+const undoScheduleOptions = ` ALTER TABLE backup_schedules DROP COLUMN every_hours;
+	ALTER TABLE backup_schedules DROP COLUMN excludes; ALTER TABLE backup_schedules DROP COLUMN skip;`
+
+// undoDaemonPorts undoes migration 34 (the background programs' ports),
+// for the tests that run the migrations again from an older version.
+const undoDaemonPorts = ` ALTER TABLE daemons DROP COLUMN ports;`
+
 func TestBackupAppID(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -30,7 +40,7 @@ func TestBackupAppID(t *testing.T) {
 		ALTER TABLE sites DROP COLUMN page_cache; DROP TABLE uptime_checks; DROP TABLE site_monitors;
 		DROP TABLE api_keys; ALTER TABLE databases DROP COLUMN engine; ALTER TABLE sites DROP COLUMN app_memory;
 		ALTER TABLE sites DROP COLUMN proxy_url; ALTER TABLE sites DROP COLUMN proxy_opts;
-		ALTER TABLE site_protect DROP COLUMN cf_real_ip;`); err != nil {
+		ALTER TABLE site_protect DROP COLUMN cf_real_ip;` + undoMetricsIO + undoScheduleOptions + undoDaemonPorts); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.db.Exec(`ALTER TABLE backups DROP COLUMN app_id; PRAGMA user_version = 19;

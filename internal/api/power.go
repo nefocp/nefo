@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nefocp/nefo/internal/jobs"
 	"github.com/nefocp/nefo/internal/run"
 	"github.com/nefocp/nefo/internal/usererr"
 )
@@ -51,14 +50,9 @@ func validUnitName(s string) bool {
 	return true
 }
 
-func (s *Server) jobRunning() bool {
-	for _, j := range s.jobs.Recent() {
-		if j.Status == jobs.StatusRunning {
-			return true
-		}
-	}
-	return false
-}
+// jobRunning reports whether a job that changes the server runs (a scan
+// of the disks, which only reads, does not count).
+func (s *Server) jobRunning() bool { return s.jobs.Busy() }
 
 // powerLater runs systemctl with args after powerDelay, in the background.
 func (s *Server) powerLater(args ...string) {

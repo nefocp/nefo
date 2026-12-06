@@ -31,10 +31,10 @@ Mỗi máy chủ có một tài khoản panel duy nhất là `admin`. Nefo khôn
 ### Website {#websites}
 
 - Chạy website PHP, website tĩnh và website ứng dụng (Node.js, Python hoặc Java) trên Nginx, Apache hoặc OpenLiteSpeed, cùng website reverse proxy chuyển tiếp tới một địa chỉ khác. Mỗi website có một user Linux riêng, và có thể có tài khoản SFTP bị giới hạn trong thư mục của nó. Nhân bản website sang tên miền mới, và xóa website kèm bản sao lưu trước. Xem [Website](./websites).
-- Bật HTTPS với chứng chỉ Let's Encrypt miễn phí, tự động gia hạn, chứng chỉ wildcard qua DNS của Cloudflare, hoặc chứng chỉ của riêng bạn. Xem [Chứng chỉ SSL](./ssl).
+- Bật HTTPS với chứng chỉ Let's Encrypt miễn phí, tự động gia hạn, chứng chỉ wildcard qua nhà cung cấp DNS của bạn, hoặc chứng chỉ của riêng bạn. Xem [Chứng chỉ SSL](./ssl).
 - Chặn hoặc chỉ cho phép khách truy cập theo quốc gia, và khóa mã nguồn của website ở chế độ chỉ đọc với PHP của nó. Xem [Chặn quốc gia và khóa file](./website-protection).
 - Triển khai từ GitHub, GitLab, Gitea hay bất kỳ máy chủ Git nào, khi bạn bấm hoặc mỗi lần push. Xem [Triển khai từ Git](./git-deploy).
-- Giữ các website WordPress luôn được cập nhật, có sao lưu database trước mỗi lần cập nhật, chế độ bảo trì và bản staging. Xem [Công cụ WordPress](./wordpress).
+- Giữ các website WordPress luôn được cập nhật, có sao lưu database trước mỗi lần cập nhật, chế độ bảo trì và bản staging, đăng nhập WP Admin từ panel và kiểm tra file theo checksum của WordPress.org. Xem [Công cụ WordPress](./wordpress).
 - Cài 42 ứng dụng chỉ với một cú nhấp: ứng dụng PHP như WordPress, Joomla, Nextcloud, Laravel và ứng dụng Docker như Ghost, Uptime Kuma, n8n, Gitea, Grafana, Jellyfin. Xem [Kho ứng dụng](./apps).
 
 ### Dữ liệu {#data}
@@ -49,12 +49,12 @@ Mỗi máy chủ có một tài khoản panel duy nhất là `admin`. Nefo khôn
 
 - Cài và gỡ từng thành phần (web server, các phiên bản PHP và ionCube Loader, MariaDB hoặc MySQL, PostgreSQL, Redis, Node.js, Python, Java, Docker…). Nefo từ chối gỡ một thành phần khi website, database hay container vẫn đang dùng nó. Xem [Phần mềm](./software).
 - Chạy container Docker và dự án Compose. Nefo kiểm tra tệp Compose để chặn các thiết lập không an toàn, như container đặc quyền (privileged) hay cổng mở ra Internet. Xem [Docker](./docker).
-- Quản lý tường lửa (ufw), fail2ban, cài đặt SSH, tường lửa ứng dụng web cho từng website và trình quét mã độc. Xem [Bảo mật](./security).
-- Chạy kiểm tra bảo mật: 24 mục kiểm tra nhanh trên máy chủ, mỗi mục có liên kết tới chỗ sửa, chạy khi bạn muốn hoặc hằng ngày. Xem [Kiểm tra bảo mật](./security-check).
+- Quản lý tường lửa (ufw) kèm chuyển tiếp cổng, fail2ban kèm jail cho website, chặn quốc gia cho cả máy chủ, cài đặt SSH, tường lửa ứng dụng web cho từng website và trình quét mã độc có lịch quét định kỳ. Xem [Bảo mật](./security).
+- Chạy kiểm tra bảo mật: 28 mục kiểm tra nhanh trên máy chủ, mỗi mục có liên kết tới chỗ sửa, chạy khi bạn muốn hoặc hằng ngày. Xem [Kiểm tra bảo mật](./security-check).
 - Dùng terminal ngay trên trình duyệt, quản lý dịch vụ, tiến trình, chương trình nền và cron job. Xem [Công cụ hệ thống](./system).
 - Theo dõi để biết từng website còn trả lời, kèm thời gian hoạt động và thời gian phản hồi. Xem [Theo dõi](./websites#monitoring).
 - Cho website gửi email qua SMTP relay, và nhận cảnh báo qua Telegram, email, Discord, Slack hoặc webhook, cả khi có người đăng nhập. Xem [Thư và cảnh báo](./mail-alerts).
-- Quản lý bản ghi DNS của các zone Cloudflare, trỏ tên miền của website về máy chủ này, và thêm bản ghi MX, SPF, DMARC của nhà cung cấp mail. Xem [DNS (Cloudflare)](./dns).
+- Quản lý bản ghi DNS của các zone ở Cloudflare và các nhà cung cấp DNS khác, trỏ tên miền của website về máy chủ này, và thêm bản ghi MX, SPF, DMARC của nhà cung cấp mail. Xem [DNS](./dns).
 
 ## Bảo mật của chính panel {#security-of-the-panel-itself}
 
@@ -68,7 +68,7 @@ Nefo chạy với quyền root, nên nó bảo vệ kỹ trang đăng nhập c�
 ## Những gì Nefo không làm {#what-nefo-doesn-t-do}
 
 - **Không có máy chủ mail.** Nefo không nhận email và không tạo hộp thư. Website và cảnh báo gửi email qua SMTP relay của một nhà cung cấp mail. Hãy dùng nhà cung cấp mail cho hộp thư của bạn.
-- **Không có máy chủ DNS hay FTP.** Nefo quản lý bản ghi DNS của tên miền tại Cloudflare, và mỗi website có thể có tài khoản SFTP thay cho FTP.
+- **Không có máy chủ DNS hay FTP.** Nefo quản lý bản ghi DNS của tên miền tại nhà cung cấp DNS của bạn (Cloudflare, DigitalOcean, Hetzner, Vultr, Akamai, Route 53, Porkbun, Namecheap hoặc Gandi), và mỗi website có thể có tài khoản SFTP thay cho FTP.
 - **Mỗi panel một máy chủ.** Mỗi máy chủ chạy Nefo riêng. Việc quản lý nhiều máy chủ từ một panel không nằm trong kế hoạch (xem [lộ trình](../roadmap#not-planned-and-why)).
 - **Không có tài khoản cho khách hàng.** Mỗi máy chủ chỉ có một tài khoản quản trị.
 - **Không nhập mail, DNS hay tài khoản FTP.** Khi nhập từ cPanel, Nefo mang sang website, database, chứng chỉ và cron job. Xem [Những gì không được nhập](./import#what-is-not-imported).
@@ -102,7 +102,7 @@ Panel chỉ tự kết nối ra ngoài cho những việc sau:
 Mọi kết nối khác chỉ diễn ra khi bạn yêu cầu:
 
 - **Cập nhật:** Nefo chỉ kiểm tra phiên bản mới khi bạn bấm **Kiểm tra cập nhật** hoặc chạy `nefo update`. Nefo không bao giờ tự cập nhật. Xem [Cập nhật](./update).
-- **Những gì bạn thiết lập:** cảnh báo (Telegram, máy chủ SMTP của bạn, Discord, Slack hoặc webhook của bạn), theo dõi website (chính các website của bạn, qua tên miền, như một người truy cập), sao lưu từ xa (kho S3 hoặc SFTP của bạn, hoặc Google Drive), xác thực DNS và trang DNS (API của Cloudflare), chuyển tiếp mail (nhà cung cấp mail của bạn), và chặn quốc gia, tính năng tải cơ sở dữ liệu quốc gia của DB-IP và danh sách địa chỉ của Cloudflare mỗi tháng một lần khi có website dùng nó (danh sách của Cloudflare còn được tải khi có website bật **Khách vào qua proxy của Cloudflare**).
+- **Những gì bạn thiết lập:** cảnh báo (Telegram, máy chủ SMTP của bạn, Discord, Slack hoặc webhook của bạn), theo dõi website (chính các website của bạn, qua tên miền, như một người truy cập), sao lưu từ xa (kho S3 hoặc SFTP của bạn, hoặc Google Drive), xác thực DNS và trang DNS (API của các nhà cung cấp DNS của bạn), chuyển tiếp mail (nhà cung cấp mail của bạn), và chặn quốc gia, tính năng tải cơ sở dữ liệu quốc gia của DB-IP và danh sách địa chỉ của Cloudflare mỗi tháng một lần khi có website dùng nó (danh sách của Cloudflare còn được tải khi có website bật **Khách vào qua proxy của Cloudflare**).
 - **Phần mềm bạn cài:** các gói lấy từ kho của hệ điều hành qua apt, một số thành phần lấy từ chính dự án của chúng, như Node.js từ nodejs.org, các phiên bản PHP khác từ kho packages.sury.org, OpenLiteSpeed từ kho của LiteSpeed, các phiên bản MariaDB và PostgreSQL từ kho của dự án khi bạn chọn chúng, và ionCube Loader từ ionCube. Một số phần mềm đã cài tự kết nối ra ngoài, ví dụ ClamAV tự tải cơ sở dữ liệu virus.
 
 Kiểm tra bảo mật không gửi gì ra ngoài máy chủ. Phần lớn yêu cầu từ panel tự giới thiệu là `Nefo/<version>`. Chúng không chứa thông tin về máy chủ hay website của bạn, ngoài những gì công việc cần, như tên miền trong yêu cầu xin chứng chỉ.

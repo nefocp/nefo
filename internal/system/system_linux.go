@@ -56,6 +56,10 @@ func (c *Collector) Stats() (Stats, error) {
 		return st, err
 	}
 	st.MemTotal, st.MemUsed, st.MemLimited = mem.Total, mem.Used(), mem.Limited
+	st.SwapTotal = mem.SwapTotal
+	if mem.SwapFree < mem.SwapTotal {
+		st.SwapUsed = mem.SwapTotal - mem.SwapFree
+	}
 
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs("/", &fs); err == nil {
@@ -92,6 +96,38 @@ func (c *Collector) cpu() (float64, error) {
 	pct := cpuPercent(c.prevIdle, c.prevTotal, idle, total)
 	c.prevIdle, c.prevTotal, c.lastPct, c.lastAt = idle, total, pct, now
 	return pct, nil
+}
+
+// DiskCounters returns the I/O counters of the server's disks (see
+// diskBySys), or nil when /proc/diskstats cannot be read. Without
+// /sys/block, the disks are told by their names (diskByName).
+func DiskCounters() map[string]DiskCounter {
+	f, err := os.Open("/proc/diskstats")
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	keep := diskByName
+	if _, err := os.Stat("/sys/block"); err == nil {
+		keep = func(name string) bool {
+			return diskBySys(name, func(p string) bool {
+				_, err := os.Stat("/sys/block/" + p)
+				return err == nil
+			})
+		}
+	}
+	return parseDiskstats(f, keep)
+}
+
+// ReadCPUTimes returns the aggregate CPU counters of /proc/stat.
+func ReadCPUTimes() (CPUTimes, bool) {
+	b, err := os.ReadFile("/proc/stat")
+	if err != nil {
+		return CPUTimes{}, false
+	}
+	line, _, _ := strings.Cut(string(b), "\n")
+	t, err := parseCPUTimes(line)
+	return t, err == nil
 }
 
 // NetCounters returns the byte counters of the internet-facing interfaces

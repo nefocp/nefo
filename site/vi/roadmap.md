@@ -14,7 +14,7 @@ Trang này ghi những việc đang làm, những gì đang được cân nhắc
 Trước bản 1.0, công sức chủ yếu dồn vào việc làm cho những gì đã có chạy thật chắc chắn, hơn là thêm tính năng mới:
 
 - **Thử trình cài đặt trên ARM64.** Trình cài đặt, có và không có bước cài phần mềm, đã được thử trên máy chủ Ubuntu 22.04, 24.04, 26.04 và Debian 12, 13 mới cài, chip x86-64. Bản ARM64 đã được phát hành nhưng chưa được thử trên máy ARM thật.
-- **Thử với dịch vụ thật.** Sao lưu lên kho tương thích S3 (như AWS S3 và Cloudflare R2) và Google Drive, cảnh báo qua Telegram, Discord, Slack và webhook, gửi mail qua nhà cung cấp SMTP, và API của Cloudflare. Một số trong đó đến nay mới chỉ được thử với dịch vụ giả lập: Google Drive chẳng hạn, mới chỉ được thử với một dịch vụ Google giả lập.
+- **Thử với dịch vụ thật.** Sao lưu lên kho tương thích S3 (như AWS S3 và Cloudflare R2) và Google Drive, cảnh báo qua Telegram, Discord, Slack và webhook, gửi mail qua nhà cung cấp SMTP, và API của các nhà cung cấp DNS. Một số trong đó đến nay mới chỉ được thử với dịch vụ giả lập: Google Drive chẳng hạn, mới chỉ được thử với một dịch vụ Google giả lập, và các nhà cung cấp DNS ngoài Cloudflare mới chỉ được thử với API giả lập.
 - **Chạy một máy chủ thử nghiệm thật lâu,** với website thật, để những lỗi phải vài tuần mới lộ ra (log phình to, ổ đĩa đầy dần, bộ nhớ tăng) được phát hiện trước khi bạn gặp phải.
 - **Người dùng bên ngoài và các báo lỗi của họ.** Mỗi báo lỗi có kèm các bước tái hiện đều có ích. Xem [Báo lỗi](./about#get-help-and-report-bugs).
 - **Một đợt rà soát bảo mật độc lập.** Xem [chính sách bảo mật](./security-policy).
@@ -37,7 +37,7 @@ Nefo cần đủ nhẹ để chạy trên VPS 1 GB RAM, và đủ gọn để m�
 | Không làm | Lý do | Nefo có gì thay thế |
 |---|---|---|
 | Máy chủ mail | Mail cần nhiều dịch vụ chạy thường trực, bộ lọc thư rác và virus tốn nhiều bộ nhớ, và phải liên tục giữ uy tín cho địa chỉ IP của máy chủ. Nhiều nhà cung cấp VPS còn chặn cổng 25 chiều ra. | SMTP relay qua nhà cung cấp mail của bạn, cho website và cảnh báo. Hộp thư thì hãy dùng nhà cung cấp mail. Xem [Thư và cảnh báo](./docs/mail-alerts). |
-| Máy chủ DNS | Name server phải luôn trả lời truy vấn từ Internet, và nên chạy trên nhiều hơn một máy. | Quản lý bản ghi DNS của các zone Cloudflare ngay trong panel, và chứng chỉ wildcard qua DNS của Cloudflare. Xem [DNS (Cloudflare)](./docs/dns). |
+| Máy chủ DNS | Name server phải luôn trả lời truy vấn từ Internet, và nên chạy trên nhiều hơn một máy. | Quản lý bản ghi DNS của các zone ở Cloudflare, DigitalOcean, Hetzner, Vultr, Akamai (Linode), Amazon Route 53, Porkbun, Namecheap hoặc Gandi ngay trong panel, và chứng chỉ wildcard qua chính các tài khoản đó. Xem [DNS](./docs/dns). |
 | Máy chủ FTP | Thêm một dịch vụ với cổng mở và hệ thống tài khoản riêng. | Mỗi website một tài khoản SFTP, chỉ vào được thư mục của website đó, đăng nhập bằng mật khẩu hoặc khóa SSH. Xem [Truy cập SFTP](./docs/websites#sftp-access). |
 | Quản lý nhiều máy chủ từ một panel | Panel điều khiển máy chủ khác cần cài agent và để các máy tin nhau. Một máy bị xâm nhập là kéo theo tất cả. | Mỗi máy chủ một Nefo. Khóa API giúp script của bạn làm việc với từng máy chủ. Xem [Khóa API](./docs/api). |
 | Tài khoản đại lý và khách hàng hosting | Tài khoản có giới hạn, gói và hạn mức (quota) riêng là một sản phẩm khác, dành cho người bán hosting. Nefo dành cho người tự vận hành máy chủ. | Một tài khoản quản trị. Muốn cho khách tải tệp lên, hãy tạo tài khoản SFTP cho website của họ. |

@@ -1,6 +1,6 @@
 ---
 title: PostgreSQL
-description: Instale o PostgreSQL da sua distribuição ou as versões 15 a 19 do projeto PostgreSQL, crie bancos de dados e proprietários, permita o acesso remoto por TLS, importe e exporte, faça backup e atualize para uma versão principal mais nova.
+description: Instale o PostgreSQL da sua distribuição ou as versões 15 a 19 do projeto PostgreSQL, crie bancos de dados e proprietários, permita o acesso remoto por TLS, importe e exporte, limpe tabelas com VACUUM, restaure bancos de dados excluídos, faça backup e atualize para uma versão principal mais nova.
 ---
 
 # PostgreSQL
@@ -99,6 +99,22 @@ As regras:
 A senha nunca chega ao PostgreSQL em texto claro: o painel só envia o verificador SCRAM-SHA-256 dela, por isso ela também não pode aparecer no log do PostgreSQL.
 
 **Mostrar login**, **Nova senha** e **Excluir** funcionam como no MariaDB. Excluir também fecha as conexões abertas do banco de dados e remove as linhas de acesso remoto e as regras de firewall dele. Um banco de dados removido fora do painel fica marcado como **Não encontrado no PostgreSQL**.
+
+Como no MariaDB, o Nefo guarda por 7 dias uma cópia de cada banco de dados que exclui: a lista **Bancos de dados excluídos** da aba **PostgreSQL** a restaura. A cópia é uma exportação do `pg_dump`, e uma restauração cria de novo o role e o banco de dados e importa a cópia como o role, em uma única transação. Veja [Bancos de dados excluídos](./databases#deleted-databases) para a configuração, a verificação do espaço em disco e **Excluir sem guardar uma cópia**.
+
+## Fazer VACUUM em um banco de dados PostgreSQL {#vacuum}
+
+O PostgreSQL não libera na hora o espaço das linhas excluídas e atualizadas: o `VACUUM` torna esse espaço reutilizável depois e atualiza as estatísticas que o planejador usa (`ANALYZE`). O autovacuum do PostgreSQL faz isso sozinho. Rode-o manualmente depois de excluir ou alterar muitas linhas.
+
+1. Abra o menu do banco de dados e selecione **Limpeza (VACUUM)**.
+2. A janela lista as tabelas das quais o role do banco de dados é dono, com **Tamanho**, **Linhas**, **Linhas mortas** e **Último VACUUM**.
+3. Selecione **VACUUM (ANALYZE)** ou **VACUUM FULL**.
+
+Os dois rodam como uma tarefa, como o próprio role do banco de dados, uma tabela depois da outra. Uma tabela que falha, por exemplo porque ficou bloqueada tempo demais, é citada no log, e as outras continuam.
+
+::: warning
+**VACUUM FULL** reescreve cada tabela para devolver o espaço livre dela ao disco. Cada tabela fica bloqueada enquanto isso: o site não consegue ler nem gravar nela. O disco precisa de espaço livre de mais ou menos o tamanho da maior tabela, mais 100 MB, e o painel recusa quando ele tem menos. Rode-o quando o site estiver com pouco movimento.
+:::
 
 ## Outros servidores podem se conectar a um banco de dados PostgreSQL? {#postgresql-remote-access}
 

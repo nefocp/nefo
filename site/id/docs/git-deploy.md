@@ -127,7 +127,7 @@ Gogs bekerja dengan cara yang sama: pilih Gogs di langkah 1.
 
 ### Bagaimana panel memeriksa webhook {#how-the-panel-checks-a-webhook}
 
-- GitHub, Gitea, Forgejo, dan Gogs menandatangani setiap webhook dengan rahasia (HMAC-SHA256). GitLab mengirim rahasia itu sendiri. Webhook dengan tanda tangan yang salah atau tidak ada mendapat HTTP 401 dan dicatat beserta alamat pengirimnya. Pada OpenLiteSpeed, yang meneruskan header alamat buatan pengirim sendiri tanpa diperiksa, log menulis `local` sebagai gantinya.
+- GitHub, Gitea, Forgejo, dan Gogs menandatangani setiap webhook dengan rahasia (HMAC-SHA256). GitLab mengirim rahasia itu sendiri. Webhook dengan tanda tangan yang salah atau tidak ada mendapat HTTP 401 dan dicatat beserta alamat pengirimnya.
 - Perlindungan kata sandi dan firewall web situs tidak berlaku untuk path webhook, jadi Anda tidak perlu membuat pengecualian untuknya.
 - Nefo menjalankan satu tugas dalam satu waktu. Jika ada tugas lain yang sedang berjalan saat push tiba, deploy menunggu dan dicoba lagi setiap 15 detik hingga satu jam. Beberapa push dalam waktu tersebut cukup dengan satu deploy: deploy itu mengambil commit terbaru.
 - **Rahasia baru** mengganti rahasia. Push ditolak sampai Anda menempelkan rahasia baru ke webhook repositori.

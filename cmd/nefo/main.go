@@ -71,6 +71,8 @@ func main() {
 		err = cmdDecryptBackup(args)
 	case "sockets": // the installer and the panel itself (sockets.go)
 		err = cmdSockets(args)
+	case "bindfilter": // the panel itself and the units that run website code (bindfilter.go)
+		err = cmdBindfilter(args)
 	case "version", "--version", "-v":
 		fmt.Printf("%s %s (commit %s)\n", version.AppName, version.Version, version.Commit)
 	case "help", "--help", "-h":

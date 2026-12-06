@@ -47,9 +47,9 @@ A read-only key can read these routes, and only these. Every other route answers
 | Databases | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Backups | `/api/backups`, `/api/backups/remote-scan` |
 
-These answers hide secrets, as the panel's own pages do: the alert tokens and passwords, the mail relay's password, the Cloudflare token and the remote storage's credentials.
+These answers hide secrets, as the panel's own pages do: the alert tokens and passwords, the mail relay's password, the DNS providers' credentials and the remote storage's credentials.
 
-Refused to a read-only key, among others: the job logs (`/api/jobs`), the activity log (`/api/audit`), the logs of services, websites, apps, containers, daemons and cron jobs, the slow query log, SSH sign-ins, running processes, cron jobs and daemons (their commands), Compose files, the file manager, the Nginx configuration, malware scan results, Redis keys and values, Redis passwords, WordPress administrators, Git deploy settings, imports, database and app passwords, database exports and backup downloads.
+Refused to a read-only key, among others: the job logs (`/api/jobs`), the activity log (`/api/audit`), the logs of services, websites, apps, containers, daemons and cron jobs, the slow query log, SSH sign-ins, running processes, cron jobs and daemons (their commands), Compose files, the file manager, the **Disk usage** view, the Nginx configuration, malware scan results, Redis keys and values, Redis passwords, WordPress administrators, Git deploy settings, imports, database and app passwords, database exports and backup downloads.
 
 ## Create a key
 
@@ -87,7 +87,7 @@ Long tasks, such as backups, deploys and certificates, run in the background. Th
 { "id": "a1b2c3", "kind": "backup", "target": "example.com", "status": "running", "log": [], "started": "…" }
 ```
 
-Ask for `GET /api/jobs/{id}` until its `status` is `succeeded` or `failed`; `log` holds its lines and `error` why it failed. The panel runs one task at a time: while another one runs, a new one answers `409` with `busy`.
+Ask for `GET /api/jobs/{id}` until its `status` is `succeeded` or `failed`; `log` holds its lines and `error` why it failed. The panel runs one task at a time: while another one runs, a new one answers `409` with `busy`. A disk usage scan runs beside the other tasks, one scan at a time.
 
 ## Examples
 
@@ -145,7 +145,7 @@ To get a free certificate from Let's Encrypt (see [SSL certificates](./ssl)):
 curl -s -X POST -H "Authorization: Bearer $NEFO_KEY" "$NEFO/api/sites/3/ssl"
 ```
 
-It answers `202` with the job. To validate through Cloudflare DNS instead, which wildcard names need, send `-H "Content-Type: application/json" -d '{"dns": true}'`.
+It answers `202` with the job. To validate through DNS instead, at the DNS provider that hosts the domain, which wildcard names need, send `-H "Content-Type: application/json" -d '{"dns": true}'`.
 
 To install your own certificate, such as one renewed on another server, send the certificate with its chain and the private key, in PEM, up to 256 KB in all. `jq` builds the JSON from the files:
 

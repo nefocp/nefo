@@ -1,13 +1,13 @@
 ---
 title: 邮件与告警
-description: 让网站通过 SMTP 服务商发送邮件，并在服务器需要注意或有人登录时，通过 Telegram、邮件、Discord、Slack 或 Webhook 接收告警。
+description: 让网站通过 SMTP 服务商发送邮件，并在服务器需要注意、有人登录或域名即将到期时，通过 Telegram、邮件、Discord、Slack 或 Webhook 接收告警，还可以接收每日报告。
 ---
 
 # 邮件与告警
 
-Nefo 没有邮件服务器。网站通过 Postfix 发送邮件，Postfix 作为只发不收的中继，把邮件转给你的 SMTP 服务商（Gmail、SendGrid、Amazon SES 等）。当 CPU、内存或磁盘占用过高、某个服务停止、备份失败、网站宕机或有人登录时，告警会通过 Telegram、邮件、Discord、Slack 或带签名的 Webhook 通知你。
+Nefo 没有邮件服务器。网站通过 Postfix 发送邮件，Postfix 作为只发不收的中继，把邮件转给你的 SMTP 服务商（Gmail、SendGrid、Amazon SES 等）。当 CPU、内存或磁盘占用过高、某个服务停止、备份失败、网站宕机、有人登录或域名即将到期时，告警会通过 Telegram、邮件、Discord、Slack 或带签名的 Webhook 通知你。简短的每日报告也可以通过同样的方式发给你。
 
-本页介绍这两部分：从网站发送邮件，以及告警。要设置邮件服务商的 DNS 记录（MX、SPF、DMARC），见 [DNS（Cloudflare）](./dns#set-up-email-records)。
+本页介绍这两部分：从网站发送邮件，以及告警。要设置邮件服务商的 DNS 记录（MX、SPF、DMARC），见 [DNS](./dns#set-up-email-records)。
 
 ## 有意不提供邮件服务器 {#no-mail-server-by-design}
 
@@ -96,11 +96,28 @@ Nefo 不托管邮箱，也不接收邮件。完整的邮件服务器要占用内
 | **面板登录** | 有人登录面板：每次都发，或者只在来自新地址时发 | **不告警** |
 | **每日检查发现新问题时告警**（在 **安全检查** 页面上） | 每日 [安全检查](./security-check) 发现新的严重问题或警告 | 关闭 |
 | **PHP 文件变化时告警**（网站的 **文件锁定** 标签页） | 对锁定网站的每日检查发现 PHP 文件被修改、添加或删除（见 [文件锁定](./website-protection#alerts-when-php-files-change)） | 关闭 |
+| **网站域名到期前 30、14、7 和 1 天发出提醒**（在 **域名到期** 下） | 某个网站的域名将在 30、14、7 或 1 天后到期，或已经到期（见 [域名到期告警](#domain-expiry)） | 关闭 |
 
 - 把上限设为 0 即关闭它。其他上限必须在 10 到 100 之间。
 - 监视的服务包括 Web 服务器（Nginx、Apache 或 OpenLiteSpeed）、PHP-FPM、MariaDB 或 MySQL、PostgreSQL、Redis、Memcached 和 fail2ban（如果已安装）。
 - 在设置至少一个渠道之前，不会检查任何东西。
 - 网站监控需要为每个网站单独开启，即使没有渠道，它的检查也会运行：**监控** 标签页会显示结果。宕机告警和其他告警一样每 6 小时重复一次。见 [网站](./websites#monitoring)。
+
+### CPU 和内存告警中占用最多的进程 {#top-processes}
+
+CPU 或内存告警的末尾会列出发送告警时占用 CPU 或内存最多的 5 个进程：程序名称、所属用户、进程 ID 和占用比例。例如：
+
+```
+[server1] ⚠️ CPU usage has been 97% on average for 5 minutes.
+Top processes by CPU:
+- php-fpm8.3 (shop, PID 4121): 61% CPU
+- mariadbd (mysql, PID 812): 22% CPU
+- nginx (www-data, PID 950): 4% CPU
+- node (app, PID 3307): 2% CPU
+- fail2ban-server (root, PID 640): 1% CPU
+```
+
+对于内存，每行显示以 MB 为单位的内存用量和占比，例如 `412 MB, 21%`。只发送程序名称，从不发送它的命令行，因为命令行中可能含有密码。只有在发出告警时才读取这个列表（耗时半秒）；其余时间面板不记录进程。问题已解决的告警不带列表。
 
 ### 登录告警 {#sign-in-alerts}
 
@@ -135,6 +152,72 @@ SSH 告警会写明账户、地址、账户的登录方式和时间，例如：
 - 如果面板停止超过一小时，它重新启动时只读取 SSH 日志的最近一小时。
 - 失败的尝试指密码错误和未知的账户名。关闭密码登录时，被拒绝的密钥不计入。每小时最多发送一条连续失败告警。
 - 要封禁不停尝试的地址，请在 **防火墙与 SSH** 页面安装 fail2ban。见 [防暴力破解](./security#brute-force-protection-fail2ban)。
+
+### 域名到期告警 {#domain-expiry}
+
+在网站的域名于注册局到期之前收到提醒，以便及时续期。
+
+1. 前往 **设置** → **告警**，设置至少一个渠道。
+2. 在 **域名到期** 下，勾选 **网站域名到期前 30、14、7 和 1 天发出提醒**。
+3. 点击 **保存**。
+
+```
+[server1] 📅 The domain example.com expires in 14 days, on 2027-01-13. Websites: shop.example.com. Renew it at your registrar.
+```
+
+工作原理：
+
+- 面板检查每个网站及其别名的注册域名：`shop.example.com` 和 `www.example.com` 都算作 `example.com`，`example.co.uk` 则算作它自己。测试域名（`.test`、`.local`、`.internal` 等）和 IP 地址永远不会被检查。
+- 面板通过 RDAP（WHOIS 的后继协议）向注册局查询，每个域名每天一次，分散在一天之中，最多每分钟一个请求。注册局列表来自 IANA，每月下载一次。从不使用 WHOIS。
+- **隐私**：各注册局会看到这台服务器的地址和它查询了哪些域名；提供列表的 IANA 只会看到地址。因此这项检查默认关闭。
+- 部分国家域名没有 RDAP 服务器，例如 `.io`、`.de`、`.vn`、`.co`、`.me`、`.jp`、`.ru` 和 `.eu`。它们的到期时间显示为未知，也不会为它们发送告警。
+- 每个提醒只发送一次：在到期日前 30、14、7 和 1 天，域名到期后再发送一次。发现域名时它已经到期的，只会收到最后这一条告警。域名续期后，提醒会按新的到期日重新开始。
+- 在网站的 **概览** 标签页上，**域名注册** 显示到期日期和剩余天数。**不查询** 会把该网站排除在外。见 [网站](./websites#open-a-website-s-settings)。
+- 面板无法连接注册局时，会在 6 小时后重试，并保留上次已知的日期。
+
+### 每日报告 {#daily-report}
+
+面板每天可以通过告警渠道发送一次过去 24 小时的简短摘要。
+
+1. 前往 **设置** → **告警**，设置至少一个渠道。
+2. 在 **每日报告** 下，勾选 **发送每日报告**。
+3. 在 **时间** 中选择小时，按服务器的时区计算（在 [系统](./os) 页面设置）。默认为 08:00。
+4. 可选：在 **发送渠道** 中勾选渠道。一个都不勾选时，报告会发往所有已设置的渠道。
+5. 点击 **保存**。**发送测试报告** 会按已保存的设置，立即发送一份过去 24 小时的报告。
+
+报告是纯文本，一条 Telegram、Discord 或 Slack 消息或者一封简短的邮件就能装下，邮件主题是“Daily report:”（每日报告：）后接服务器名称。例如：
+
+```
+[server1] 📊 Daily report, Dec 5 08:00 to Dec 6 08:00
+Server: CPU 12% on average, 85% at most; memory 41%, 63% at most; disk 47% full, 20.8 GB free; swap 120 MB of 2.0 GB used.
+Websites with failed checks: shop.example.com 98.6% up, down now.
+Certificates ending soon: blog.example.com (5 days).
+Domains ending soon: example.com (12 days).
+Backups: 4 made, 1 failed: shop_db.
+Panel sign-ins: 2 (admin from 203.0.113.10 ×2); 5 failed attempts.
+SSH sign-ins: 1 (root from 198.51.100.7); 57 failed attempts.
+Security check: 1 critical, 2 warnings; new: Root can sign in over SSH with a password.
+Updates: 3 security updates waiting (12 in all). A restart is needed to finish installing updates.
+Malware scan: findings in shop.example.com (3).
+— Nefo
+```
+
+| 行 | 内容 |
+|---|---|
+| **Server**（服务器） | CPU 和内存的平均值和峰值、磁盘用量和剩余空间、交换空间 |
+| **Websites**（网站） | 检查失败的 [受监控网站](./websites#monitoring)，附上它们的可用率，以及现在是否宕机 |
+| **Certificates ending soon**（即将到期的证书） | 14 天内到期的 HTTPS 证书 |
+| **Domains ending soon**（即将到期的域名） | 30 天内到期的域名，在开启域名到期告警时显示 |
+| **Backups**（备份） | 已完成和失败的备份 |
+| **Panel sign-ins**（面板登录）、**SSH sign-ins**（SSH 登录） | 谁从哪里登录，以及失败的尝试 |
+| **Security check**（安全检查） | 上次 [安全检查](./security-check) 后仍未解决的问题，以及自上次报告以来新出现的问题 |
+| **Updates**（更新） | 等待安装的系统更新（安全更新在前），以及是否需要重启 |
+| **Malware scan**（恶意软件扫描） | 过去 24 小时内扫描有发现的网站 |
+
+- 面板对某一行没有可报告的内容时，就省略这一行，例如没有受监控的网站时省略网站这一行，第一次安全检查之前省略安全检查这一行。
+- 过长的列表会截短为几个名称，后接“and … more”（还有……），让报告保持在 Discord 的上限 2000 个字符以内。
+- 报告每天发送一次，在所选小时的最初几分钟内发出。如果面板在这一整个小时内都处于停止状态，当天的报告就会跳过。在 [系统](./os) 页面更改的时区会立即用于下一份报告。在面板之外的更改，如果像 `timedatectl` 那样替换了 `/etc/localtime`，也会立即生效；否则要等面板重启后才生效。
+- 报告本身不运行任何检查：它读取的是面板已经掌握的信息。
 
 ### 通过 Telegram 接收告警 {#get-alerts-by-telegram}
 
@@ -192,7 +275,7 @@ Webhook 会把每条告警以 JSON 格式发到你选择的地址：你自己的
 | `server` | 服务器的主机名 |
 | `text` | 告警内容，不含服务器名称。已解决的问题以“✅ Resolved:”（已解决：）开头 |
 | `time` | 发送时间，UTC，RFC 3339 格式 |
-| `kind` | `alert`，或 **发送测试** 时为 `test` |
+| `kind` | `alert`；**发送测试** 时为 `test`；[每日报告](#daily-report) 和 **发送测试报告** 时为 `report` |
 
 任何 2xx 响应都算作已送达。面板最多等 10 秒，不跟随重定向，也不显示接收端的响应内容，只显示它的状态码。
 
@@ -223,7 +306,7 @@ Discord、Slack 和 Webhook 的 URL 中包含它们的令牌，所以保存后�
 
 ### 发送测试告警 {#send-a-test-alert}
 
-**发送测试** 会通过每个已保存的渠道发送一条测试消息。它使用已保存的设置，所以请先点击 **保存**。结果每个渠道一行，即 **Telegram**、**邮件**、**Discord**、**Slack** 或 **Webhook**，显示 **已发送** 或错误。如果没有设置任何渠道，面板会提示“请先设置一个渠道并保存。”
+**发送测试** 会通过每个已保存的渠道发送一条测试消息。**发送测试报告** 以同样的方式，通过报告的渠道发送一份 [每日报告](#daily-report)。它们都使用已保存的设置，所以请先点击 **保存**。结果每个渠道一行，即 **Telegram**、**邮件**、**Discord**、**Slack** 或 **Webhook**，显示 **已发送** 或错误。如果没有设置任何渠道，面板会提示“请先设置一个渠道并保存。”
 
 对于 Discord、Slack 和 Webhook，错误是以下之一：
 

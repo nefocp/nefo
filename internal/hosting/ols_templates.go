@@ -231,6 +231,7 @@ var olsVhostTmpl = func() *template.Template {
 	template.Must(t.New("geo").Parse(olsGeo))
 	template.Must(t.New("upstream").Parse(olsUpstream))
 	template.Must(t.New("upstreamctx").Parse(olsUpstreamContext))
+	template.Must(t.New("proxyheaders").Parse(olsProxyHeaders))
 	return t
 }()
 
@@ -397,6 +398,28 @@ virtualHost {{.Domain}} {
     allowBrowse           1
     forceType             text/plain
   }
+
+  # The Git webhook, to the panel's listener. The sender's own X-Real-IP and
+  # X-Forwarded-For are removed: OpenLiteSpeed then puts the sender's
+  # address alone in X-Forwarded-For. (A context, not the vhost rule below,
+  # so that its headers apply; a regular expression, because a plain
+  # /.panel/deploy/ID context over a folder answers with a redirect to
+  # /.panel/deploy/ID/.)
+  context exp:^/\.panel/deploy/{{.ID}}$ {
+    location              {{.EmptyRoot}}/
+    allowBrowse           1
+    extraHeaders          <<<END_extraHeaders
+RequestHeader unset X-Real-IP
+RequestHeader unset X-Forwarded-For
+END_extraHeaders
+    rewrite {
+      enable              1
+      rules               <<<END_rules
+RewriteCond %{REQUEST_URI} ^/\.panel/deploy/{{.ID}}$
+RewriteRule ^ http://panel_githook/git/{{.ID}} [P,L]
+END_rules
+    }
+  }
 {{- if .ProxyPort}}
 
   context / {
@@ -404,10 +427,15 @@ virtualHost {{.Domain}} {
     handler               app_{{.User}}
     addDefaultCharset     off
 {{- template "auth" .}}
-    # OpenLiteSpeed cannot set X-Real-IP to the client's address: a forged
-    # one is dropped. The app finds the client in X-Forwarded-For.
+    # The visitor's own forwarding headers are removed: OpenLiteSpeed adds
+    # X-Forwarded-For with the client's address, X-Forwarded-Host and
+    # X-Forwarded-Proto itself, and cannot set X-Real-IP to the client's
+    # address (see proxyheaders.go). The app finds the client in
+    # X-Forwarded-For.
     extraHeaders          <<<END_extraHeaders
 RequestHeader unset X-Real-IP
+RequestHeader unset X-Forwarded-For
+{{- template "proxyheaders" .}}
 {{- if .HSTS}}
 Strict-Transport-Security: {{.HSTS}}
 {{- end}}
@@ -449,7 +477,8 @@ END_rules
 {{- end}}
 
   # The panel's rules: they run before the site's .htaccess rules, which
-  # cannot undo them. The Git webhook and Let's Encrypt pass first.
+  # cannot undo them. The Git webhook (proxied by its context) and Let's
+  # Encrypt pass first.
   rewrite {
     enable                1
     autoLoadHtaccess      0
@@ -457,7 +486,7 @@ END_rules
 RewriteRule ^/\.well-known/acme-challenge/ - [L]
 RewriteCond %{HTTP:Content-Length} -gt1048576
 RewriteRule ^/\.panel/deploy/{{.ID}}$ - [R=413,L]
-RewriteRule ^/\.panel/deploy/{{.ID}}$ http://panel_githook/git/{{.ID}} [P,L]
+RewriteRule ^/\.panel/deploy/{{.ID}}$ - [L]
 {{- template "geo" .}}
 {{- if and .SSL .ForceHTTPS}}
 RewriteCond %{HTTPS} !on

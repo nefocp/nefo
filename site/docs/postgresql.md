@@ -1,6 +1,6 @@
 ---
 title: PostgreSQL
-description: Install PostgreSQL from your distribution or versions 15 to 19 from the PostgreSQL project, create databases and owners, allow remote access over TLS, import and export, back up, and upgrade to a newer major version.
+description: Install PostgreSQL from your distribution or versions 15 to 19 from the PostgreSQL project, create databases and owners, allow remote access over TLS, import and export, vacuum tables, restore deleted databases, back up, and upgrade to a newer major version.
 ---
 
 # PostgreSQL
@@ -99,6 +99,22 @@ The rules:
 The password never reaches PostgreSQL in clear text: the panel sends only its SCRAM-SHA-256 verifier, so it can't show up in PostgreSQL's log either.
 
 **Show login**, **New password** and **Delete** work as for MariaDB. Deleting also closes the database's open connections, and removes its remote access lines and firewall rules. A database removed outside the panel is marked **Not found in PostgreSQL**.
+
+As with MariaDB, Nefo keeps a copy of a database it deletes for 7 days: the **Deleted databases** list on the **PostgreSQL** tab restores it. The copy is a `pg_dump` export, and a restore creates the role and the database again and imports it as the role, in one transaction. See [Deleted databases](./databases#deleted-databases) for the setting, the disk space check and **Delete without keeping a copy**.
+
+## Vacuum a PostgreSQL database {#vacuum}
+
+PostgreSQL doesn't free the space of deleted and updated rows at once: `VACUUM` makes it reusable later and refreshes the statistics the planner uses (`ANALYZE`). PostgreSQL's autovacuum does this on its own. Run it by hand after deleting or changing many rows.
+
+1. Open the menu of the database and select **Vacuum**.
+2. The window lists the tables that the database's role owns, with their **Size**, **Rows**, **Dead rows** and **Last vacuum**.
+3. Select **VACUUM (ANALYZE)** or **VACUUM FULL**.
+
+Both run as a task, as the database's own role, one table after the other. A table that fails, for example because it stayed locked too long, is named in the log and the others go on.
+
+::: warning
+**VACUUM FULL** rewrites each table to give its free space back to the disk. Each table is locked meanwhile: the website can neither read nor write it. The disk needs free space of about the size of the largest table, plus 100 MB, and the panel refuses when it has less. Run it when the website is quiet.
+:::
 
 ## Can other servers connect to a PostgreSQL database? {#postgresql-remote-access}
 

@@ -128,7 +128,7 @@ Setiap baris diawali domain dan alamat yang dituju domain itu. Jika alamat-alama
 
 **Di balik proxy Cloudflare:**
 
-- Untuk situs web, atur record ke "DNS only" selama sertifikat diminta, atau centang **Validasi lewat DNS (Cloudflare)** di tab **SSL / HTTPS** situs web. Validasi DNS membutuhkan token API Cloudflare, yang Anda tambahkan di **Pengaturan** → **Cloudflare**. Nama wildcard (`*.example.com`) selalu membutuhkan validasi DNS.
+- Untuk situs web, atur record ke "DNS only" selama sertifikat diminta, atau centang **Validasi lewat DNS** di tab **SSL / HTTPS** situs web. Validasi DNS membutuhkan akun penyedia DNS domain tersebut, yang Anda tambahkan di **Pengaturan** → **Penyedia DNS**. Nama wildcard (`*.example.com`) selalu membutuhkan validasi DNS.
 - Untuk domain milik panel sendiri, record harus mengarah langsung ke server, tanpa proxy.
 
 **Untuk domain milik panel sendiri,** tab **Sertifikat** menampilkan "Ini butuh server web" sampai Anda menginstalnya, karena server web yang menjawab Let's Encrypt di port 80. Instal dulu di halaman **Situs web**.

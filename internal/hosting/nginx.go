@@ -115,8 +115,9 @@ func (n nginxServer) baseFiles(ctx context.Context) (map[string][]byte, error) {
 		return nil, err
 	}
 	waf := m.wafEnabled()
+	httpConf := n.httpConf()
 	hook, err := render(hookTmpl, hookData{nginxFeatures: n.features(ctx), SitesDir: n.sitesDir(), SnippetDir: n.snippetDir(), WAF: waf,
-		Gzip: gzipDirectives(n.httpConf())})
+		Gzip: gzipDirectives(httpConf), NamesHash: n.namesHashFree(httpConf)})
 	if err != nil {
 		return nil, err
 	}
@@ -157,6 +158,31 @@ func (n nginxServer) httpConf() string {
 		if p == n.hookFile() {
 			continue
 		}
+		if data, err := os.ReadFile(p); err == nil {
+			b.Write(data)
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
+}
+
+// namesHashFree reports whether no other file of the http block (httpConf,
+// and the files in sites-enabled) sets server_names_hash_bucket_size, so
+// that the hook may set it.
+func (n nginxServer) namesHashFree(httpConf string) bool {
+	return !httpDirectives(httpConf + n.sitesEnabledConf())["server_names_hash_bucket_size"]
+}
+
+// sitesEnabledConf returns the text of the files in sites-enabled, which
+// Debian's and Ubuntu's nginx.conf also include in the http block. Only
+// directives that can't be in a server block are looked up in them.
+func (n nginxServer) sitesEnabledConf() string {
+	if n.m.nginxHTTPConf != nil {
+		return ""
+	}
+	var b strings.Builder
+	paths, _ := filepath.Glob(filepath.Join(n.m.paths.Nginx, "sites-enabled", "*"))
+	for _, p := range paths {
 		if data, err := os.ReadFile(p); err == nil {
 			b.Write(data)
 			b.WriteString("\n")

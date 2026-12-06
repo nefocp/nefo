@@ -86,7 +86,7 @@ Kế hoạch nhập cho biết vì sao một tên miền không nhập được,
 ## Những gì không được nhập {#what-is-not-imported}
 
 - **Email**: hộp thư, chuyển tiếp, trả lời tự động và bộ lọc. Nefo không có mail server. Hãy chuyển email sang một dịch vụ email trước khi tắt server cũ. Với email do website gửi đi, xem [Thư và cảnh báo](./mail-alerts).
-- **Vùng DNS**: Nefo không chạy DNS server. Hãy trỏ tên miền về server này ở nơi quản lý DNS của nó, hoặc dùng [DNS (Cloudflare)](./dns).
+- **Vùng DNS**: Nefo không chạy DNS server. Hãy trỏ tên miền về server này ở nơi quản lý DNS của nó, hoặc dùng [DNS](./dns).
 - **Tài khoản FTP**: website ở đây dùng SFTP, mỗi website một tài khoản (tab **SFTP** của website).
 - Mailing list, database PostgreSQL, các file trong thư mục home nằm ngoài thư mục gốc của website, và cài đặt riêng của cPanel.
 

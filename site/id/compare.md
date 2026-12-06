@@ -48,24 +48,25 @@ Perbandingan ini diperiksa terhadap situs web resmi panel-panel tersebut pada No
 
 - Penginstal memilih port acak dari 20000 sampai 49999 dan path rahasia berisi 12 huruf dan angka. Setiap alamat lain di port itu mengembalikan `404`.
 - Panel memakai HTTPS sejak pertama kali dijalankan. Proses masuk mendukung autentikasi dua faktor, dan 5 percobaan gagal dalam 15 menit memblokir sebuah alamat selama 15 menit. Setiap proses masuk dan perubahan dicatat di log aktivitas.
-- Kunci API untuk skrip bisa dibuat hanya-baca, dibatasi ke alamat yang Anda cantumkan, dan diatur agar kedaluwarsa. Bahkan kunci dengan akses penuh tidak bisa membuka terminal, alat basis data, atau pengaturan akun.
+- Kunci API untuk skrip bisa dibuat hanya-baca, dibatasi ke alamat yang Anda cantumkan, dan diatur agar kedaluwarsa. Bahkan kunci dengan akses penuh tidak bisa membuka terminal, alat basis data, atau pengaturan akun, dan tidak bisa masuk ke WP Admin.
 
 Lihat [Keamanan](./docs/security) dan [Kunci API](./docs/api).
 
 ### Menolak perubahan yang akan mengunci Anda di luar atau merusak sesuatu {#it-refuses-changes-that-would-lock-you-out-or-break-things}
 
 - **Firewall:** aturan terakhir yang mengizinkan alamat Anda sendiri menjangkau SSH atau panel tidak bisa dihapus.
+- **Pemblokiran negara:** pengaturan yang akan memutus alamat Anda sendiri, atau sesi SSH atau panel yang sedang terbuka, ditolak.
 - **SSH:** pengaturan yang membuat tidak ada yang bisa masuk ditolak, seperti menonaktifkan masuk dengan kata sandi selagi tidak ada akun yang punya kunci.
 - **Perangkat lunak:** server web, versi PHP, atau server basis data yang masih dipakai tidak bisa dicopot.
 - **Docker:** proyek Compose diperiksa sebelum disimpan atau dijalankan. Kontainer privileged, port yang terbuka ke internet, dan mount folder sistem ditolak.
 
 ### Memeriksa servernya sendiri {#it-checks-its-own-server}
 
-[Pemeriksaan keamanan](./docs/security-check) menjalankan 22 pemeriksaan cepat atas server, sesuai permintaan atau sekali sehari, misalnya masuk SSH dengan kata sandi, firewall, pembaruan keamanan yang menunggu, basis data yang terbuka ke internet, port Docker yang melewati ufw, dan file yang tidak sengaja disajikan sebuah situs web, lalu menautkan setiap temuan ke halaman untuk memperbaikinya. Pemeriksaan ini tidak mengirim apa pun ke luar server.
+[Pemeriksaan keamanan](./docs/security-check) menjalankan 28 pemeriksaan cepat atas server, sesuai permintaan atau sekali sehari, misalnya masuk SSH dengan kata sandi, firewall, pembaruan keamanan yang menunggu, basis data yang terbuka ke internet, port Docker yang melewati ufw, dan file yang tidak sengaja disajikan sebuah situs web, lalu menautkan setiap temuan ke halaman untuk memperbaikinya. Pemeriksaan ini tidak mengirim apa pun ke luar server.
 
 ### Cadangan tetap ada meski servernya hilang {#backups-survive-the-server}
 
-Cadangan disimpan di server itu sendiri dan di penyimpanan yang kompatibel dengan S3, server SFTP, atau Google Drive, dan bisa dienkripsi dengan passphrase jika Anda mau. Server baru menemukannya di penyimpanan dan memulihkan situs web beserta basis datanya. Lihat [Memulihkan di server baru](./docs/restore-new-server).
+Cadangan disimpan di server itu sendiri dan di penyimpanan yang kompatibel dengan S3, server SFTP, atau Google Drive, dan bisa dienkripsi dengan passphrase jika Anda mau. Server baru menemukannya di penyimpanan dan memulihkan situs web beserta basis datanya, dan cadangan pengaturan panel membawa sisanya dalam tugas yang sama: sertifikat, tugas cron, aturan firewall, peringatan, jadwal, dan akun DNS. Lihat [Memulihkan di server baru](./docs/restore-new-server).
 
 ### Rilis ditandatangani {#releases-are-signed}
 
@@ -80,7 +81,7 @@ Nefo mengimpor situs web dari cadangan panel lain: file, basis data beserta peng
 Nefo sengaja tidak menyertakan beberapa hal (lihat [peta jalan](./roadmap#not-planned-and-why) untuk alasannya). Pilih panel lain jika Anda membutuhkan salah satu dari ini:
 
 - **Email di server yang sama.** Nefo tidak punya server email: tanpa kotak surat, tanpa webmail, tanpa filter spam. Situs web dan peringatan mengirim email lewat relay SMTP penyedia Anda. Sebagian besar panel lain menyertakan server email.
-- **Server DNS sendiri.** Nefo tidak menjalankan name server. Nefo mengelola record DNS domain Anda di Cloudflare.
+- **Server DNS sendiri.** Nefo tidak menjalankan name server. Nefo mengelola record DNS domain Anda di penyedia DNS Anda: Cloudflare, DigitalOcean, Hetzner, Vultr, Akamai (Linode), Amazon Route 53, Porkbun, Namecheap, atau Gandi.
 - **FTP.** Nefo tidak punya server FTP. Setiap situs web bisa punya akun SFTP, yang terkunci di folder situs web.
 - **Banyak server dari satu tempat.** Setiap server menjalankan Nefo-nya sendiri, dan Anda masuk ke masing-masing secara terpisah.
 - **Menjual hosting.** Nefo punya satu akun administrator per server. Nefo tidak punya reseller, login pelanggan, paket hosting, atau kuota.

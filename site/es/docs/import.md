@@ -86,7 +86,7 @@ El plan indica por qué un dominio no se puede importar, por ejemplo cuando un s
 ## Lo que no se importa {#what-is-not-imported}
 
 - **Correo**: buzones, reenvíos, respuestas automáticas y filtros. Nefo no tiene servidor de correo. Traslada el correo a un servicio de correo antes de apagar el servidor anterior. Para el correo que envían los sitios web, consulta [Correo y alertas](./mail-alerts).
-- **Zonas DNS**: Nefo no ejecuta ningún servidor DNS. Apunta los dominios a este servidor donde se administre su DNS, o con [DNS (Cloudflare)](./dns).
+- **Zonas DNS**: Nefo no ejecuta ningún servidor DNS. Apunta los dominios a este servidor donde se administre su DNS, o con [DNS](./dns).
 - **Cuentas FTP**: aquí los sitios web usan SFTP, una cuenta por sitio web (la pestaña **SFTP** del sitio web).
 - Las listas de correo, las bases de datos PostgreSQL, los archivos de la carpeta personal que están fuera de las raíces de documentos y los ajustes propios de cPanel.
 

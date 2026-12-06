@@ -28,6 +28,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/nefocp/nefo/internal/bindfilter"
 	"github.com/nefocp/nefo/internal/run"
 	"github.com/nefocp/nefo/internal/store"
 	"github.com/nefocp/nefo/internal/usererr"
@@ -390,8 +391,8 @@ func (m *Manager) generateKey(ctx context.Context, site *store.Site) error {
 		`exec ssh-keygen -q -t ed25519 -N "" -C "$3" -f "$2"`
 	ctx, cancel := context.WithTimeout(ctx, stepTimeout)
 	defer cancel()
-	out, err := m.run.Output(ctx, "runuser", "-u", site.SysUser, "--",
-		"sh", "-c", script, "sh", filepath.Dir(key), key, "deploy@"+site.Domain)
+	name, args := bindfilter.UserCommand(site.SysUser, "sh", "-c", script, "sh", filepath.Dir(key), key, "deploy@"+site.Domain)
+	out, err := m.run.Output(ctx, name, args...)
 	if err != nil {
 		return fmt.Errorf("could not create the deploy key: %s", strings.TrimSpace(run.Tail(out, 5)))
 	}
@@ -472,12 +473,13 @@ func (m *Manager) binDir(site *store.Site) string {
 	return filepath.Join(m.root(site.Domain), "tmp", ".panel-bin")
 }
 
-// userArgs builds the arguments of runuser for a command run as the site's
-// user in dir: "runuser -u <user> -- sh -c 'umask 027 && exec "$@"' sh env
-// --chdir=<dir> HOME=… <command>". The shell only sets the umask (files
-// readable by Nginx through the site's group); the command comes as
-// separate arguments.
-func (m *Manager) userArgs(site *store.Site, dir string, extraEnv []string, command ...string) []string {
+// userCommand builds a command run as the site's user in dir: "runuser -u
+// <user> -- sh -c 'umask 027 && exec "$@"' sh env --chdir=<dir> HOME=…
+// <command>", in a scope with the bind filter when the server has it
+// (bindfilter.UserCommand). The shell only sets the umask (files readable
+// by Nginx through the site's group); the command comes as separate
+// arguments.
+func (m *Manager) userCommand(site *store.Site, dir string, extraEnv []string, command ...string) (string, []string) {
 	tmp := filepath.Join(m.root(site.Domain), "tmp")
 	path := userPATH
 	var runtimeEnv []string
@@ -490,7 +492,7 @@ func (m *Manager) userArgs(site *store.Site, dir string, extraEnv []string, comm
 			runtimeEnv = m.appEnv(site)
 		}
 	}
-	args := []string{"-u", site.SysUser, "--", "sh", "-c", `umask 027 && exec "$@"`, "sh",
+	args := []string{"sh", "-c", `umask 027 && exec "$@"`, "sh",
 		"env", "--chdir=" + dir,
 		"HOME=" + tmp, "TMPDIR=" + tmp, "PATH=" + path,
 		"COMPOSER_HOME=" + filepath.Join(tmp, ".composer"), "COMPOSER_NO_INTERACTION=1",
@@ -501,19 +503,21 @@ func (m *Manager) userArgs(site *store.Site, dir string, extraEnv []string, comm
 	}
 	args = append(args, runtimeEnv...)
 	args = append(args, extraEnv...)
-	return append(args, command...)
+	return bindfilter.UserCommand(site.SysUser, append(args, command...)...)
 }
 
 func (m *Manager) gitOutput(ctx context.Context, site *store.Site, dir string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, stepTimeout)
 	defer cancel()
-	return m.run.Output(ctx, "runuser", m.userArgs(site, dir, nil, append([]string{"git"}, args...)...)...)
+	name, argv := m.userCommand(site, dir, nil, append([]string{"git"}, args...)...)
+	return m.run.Output(ctx, name, argv...)
 }
 
 func (m *Manager) gitStream(ctx context.Context, w io.Writer, timeout time.Duration, site *store.Site, dir string, args ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return m.run.Stream(ctx, w, "runuser", m.userArgs(site, dir, nil, append([]string{"git"}, args...)...)...)
+	name, argv := m.userCommand(site, dir, nil, append([]string{"git"}, args...)...)
+	return m.run.Stream(ctx, w, name, argv...)
 }
 
 // tailWriter passes output on and keeps its last 8 KB.
@@ -539,8 +543,9 @@ func (m *Manager) phpShim(ctx context.Context, site *store.Site) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, stepTimeout)
 	defer cancel()
-	_, err := m.run.Output(ctx, "runuser", m.userArgs(site, m.root(site.Domain), nil,
-		"sh", "-c", `mkdir -p -- "$1" && ln -sfn -- "$2" "$1/php"`, "sh", m.binDir(site), "/usr/bin/php"+site.PHPVersion)...)
+	name, argv := m.userCommand(site, m.root(site.Domain), nil,
+		"sh", "-c", `mkdir -p -- "$1" && ln -sfn -- "$2" "$1/php"`, "sh", m.binDir(site), "/usr/bin/php"+site.PHPVersion)
+	_, err := m.run.Output(ctx, name, argv...)
 	return err
 }
 
@@ -655,7 +660,8 @@ func (m *Manager) Deploy(ctx context.Context, siteID int64, lg Logger) (commit s
 		sctx, cancel := context.WithTimeout(ctx, ScriptTimeout)
 		env := []string{"DEPLOY_COMMIT=" + hash, "DEPLOY_BRANCH=" + g.Branch}
 		// -e: the script stops at the first command that fails.
-		err := m.run.Stream(sctx, lg, "runuser", m.userArgs(site, dir, env, "sh", "-e", "-c", g.Script)...)
+		name, argv := m.userCommand(site, dir, env, "sh", "-e", "-c", g.Script)
+		err := m.run.Stream(sctx, lg, name, argv...)
 		timedOut := errors.Is(sctx.Err(), context.DeadlineExceeded)
 		cancel()
 		if err != nil {

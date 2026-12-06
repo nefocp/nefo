@@ -1,6 +1,8 @@
 // Package jobs runs long tasks, such as installing packages or issuing a
 // certificate, in the background and keeps their log so the UI can follow
-// them. Only one job runs at a time: they all change the same server.
+// them. Only one job runs at a time: they all change the same server. A
+// job that only reads, at the lowest priorities (measuring the disks), can
+// run aside instead: next to the others, one of its kind at a time.
 package jobs
 
 import (
@@ -43,6 +45,7 @@ type Job struct {
 	started  time.Time
 	finished time.Time
 	cancel   context.CancelFunc // stops the job (see Manager.Cancel)
+	aside    bool               // started with StartAside: holds up no other job
 }
 
 // Snapshot is a copy of a job's state, ready to be sent as JSON.
@@ -55,6 +58,7 @@ type Snapshot struct {
 	Error    string     `json:"error,omitempty"`
 	Started  time.Time  `json:"started"`
 	Finished *time.Time `json:"finished,omitempty"`
+	Aside    bool       `json:"aside,omitempty"` // runs beside the other jobs
 }
 
 // Logf adds a line to the job's log.
@@ -146,6 +150,7 @@ func (j *Job) Snapshot() Snapshot {
 		Status:  j.status,
 		Error:   j.err,
 		Started: j.started,
+		Aside:   j.aside,
 	}
 	if j.dropped > 0 {
 		s.Log = append(s.Log, fmt.Sprintf("… %d earlier lines not shown", j.dropped))
@@ -186,6 +191,7 @@ type Manager struct {
 	mu      sync.Mutex
 	jobs    []*Job // oldest first
 	running *Job
+	aside   map[string]*Job // jobs started with StartAside, by kind
 	wg      sync.WaitGroup
 }
 
@@ -202,6 +208,43 @@ func (m *Manager) Start(kind, target string, timeout time.Duration, fn Func) (*J
 		m.mu.Unlock()
 		return nil, ErrBusy
 	}
+	j, ctx := m.add(kind, target, timeout, func(j *Job) { m.running = j })
+	m.mu.Unlock()
+	m.launch(ctx, j, fn, func() { m.running = nil })
+	return j, nil
+}
+
+// StartAside runs fn like Start, but beside the other jobs: it neither
+// waits for them nor holds them up, and Busy does not count it. It is only
+// for work that changes nothing on the server and runs at the lowest
+// priorities, such as measuring the disks. One job of each kind runs aside
+// at a time: another one gets ErrBusy.
+func (m *Manager) StartAside(kind, target string, timeout time.Duration, fn Func) (*Job, error) {
+	m.mu.Lock()
+	if m.aside[kind] != nil {
+		m.mu.Unlock()
+		return nil, ErrBusy
+	}
+	if m.aside == nil {
+		m.aside = map[string]*Job{}
+	}
+	j, ctx := m.add(kind, target, timeout, func(j *Job) { j.aside = true; m.aside[kind] = j })
+	m.mu.Unlock()
+	m.launch(ctx, j, fn, func() { delete(m.aside, kind) })
+	return j, nil
+}
+
+// Busy reports whether a job started with Start is running: one that may
+// change the server, so other changes wait for it.
+func (m *Manager) Busy() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.running != nil
+}
+
+// add makes a job, registers it (as running or aside) and remembers it.
+// m.mu is held.
+func (m *Manager) add(kind, target string, timeout time.Duration, register func(*Job)) (*Job, context.Context) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	j := &Job{
 		id:      secure.String(16, secure.LowerAlnum),
@@ -211,32 +254,46 @@ func (m *Manager) Start(kind, target string, timeout time.Duration, fn Func) (*J
 		started: time.Now(),
 		cancel:  cancel,
 	}
-	m.running = j
+	register(j)
 	m.jobs = append(m.jobs, j)
 	if len(m.jobs) > keepJobs {
-		m.jobs = append(m.jobs[:0:0], m.jobs[len(m.jobs)-keepJobs:]...)
+		// The oldest go, but never a job that still runs (one aside can be
+		// older than the newest ones).
+		cut := len(m.jobs) - keepJobs
+		kept := make([]*Job, 0, keepJobs+len(m.aside)+1)
+		for i, x := range m.jobs {
+			if i >= cut || x == m.running || m.aside[x.kind] == x {
+				kept = append(kept, x)
+			}
+		}
+		m.jobs = kept
 	}
 	m.wg.Add(1)
-	m.mu.Unlock()
+	return j, ctx
+}
 
+// launch runs the job in the background; done (with m.mu held) frees its
+// place once it has finished.
+func (m *Manager) launch(ctx context.Context, j *Job, fn Func, done func()) {
 	go func() {
 		defer m.wg.Done()
-		defer cancel()
+		defer j.cancel()
 		err := runSafely(ctx, j, fn, m.log)
-		j.finish(err)
-		if err != nil {
-			m.log.Warn("job failed", "kind", kind, "target", target, "err", err)
-		} else {
-			m.log.Info("job finished", "kind", kind, "target", target)
-		}
+		// The job ends and leaves the manager in one step: whoever sees it
+		// finished can start the next one at once.
 		m.mu.Lock()
-		m.running = nil
+		j.finish(err)
+		done()
 		m.mu.Unlock()
+		if err != nil {
+			m.log.Warn("job failed", "kind", j.kind, "target", j.target, "err", err)
+		} else {
+			m.log.Info("job finished", "kind", j.kind, "target", j.target)
+		}
 		// Jobs such as downloads grow the heap; give the memory back to the
 		// system at once, which matters on small servers.
 		debug.FreeOSMemory()
 	}()
-	return j, nil
 }
 
 func runSafely(ctx context.Context, j *Job, fn Func, log *slog.Logger) (err error) {
@@ -270,12 +327,20 @@ func (m *Manager) Get(id string) (*Job, bool) {
 func (m *Manager) Cancel(id string) bool {
 	m.mu.Lock()
 	j := m.running
+	if j == nil || j.id != id {
+		j = nil
+		for _, a := range m.aside {
+			if a.id == id {
+				j = a
+			}
+		}
+	}
 	m.mu.Unlock()
-	if j == nil || j.id != id || j.cancel == nil {
+	if j == nil || j.cancel == nil {
 		return false
 	}
-	// A job that has just finished stays m.running for a moment, until
-	// its goroutine clears it: it is no longer something to cancel.
+	// The job may have finished since m.mu was released: it is no longer
+	// something to cancel.
 	j.mu.Lock()
 	done := j.status != StatusRunning
 	j.mu.Unlock()
@@ -298,8 +363,15 @@ func (m *Manager) Recent() []Snapshot {
 	return out
 }
 
-// Wait blocks until running jobs have finished or ctx is done.
+// Wait blocks until running jobs have finished or ctx is done. Jobs aside
+// only read: they are stopped at once rather than waited for (a scan of the
+// disks would otherwise hold up a restart of the panel).
 func (m *Manager) Wait(ctx context.Context) {
+	m.mu.Lock()
+	for _, j := range m.aside {
+		j.cancel()
+	}
+	m.mu.Unlock()
 	done := make(chan struct{})
 	go func() {
 		m.wg.Wait()

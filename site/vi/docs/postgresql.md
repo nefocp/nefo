@@ -1,6 +1,6 @@
 ---
 title: PostgreSQL
-description: Cài PostgreSQL từ hệ điều hành hoặc các phiên bản 15 đến 19 từ dự án PostgreSQL, tạo database và chủ sở hữu, mở truy cập từ xa qua TLS, nhập và xuất, sao lưu, và nâng cấp lên phiên bản chính mới hơn.
+description: Cài PostgreSQL từ hệ điều hành hoặc các phiên bản 15 đến 19 từ dự án PostgreSQL, tạo database và chủ sở hữu, mở truy cập từ xa qua TLS, nhập và xuất, dọn dẹp bảng bằng VACUUM, khôi phục database đã xóa, sao lưu, và nâng cấp lên phiên bản chính mới hơn.
 ---
 
 # PostgreSQL
@@ -99,6 +99,22 @@ Quy tắc:
 Mật khẩu không bao giờ tới PostgreSQL ở dạng rõ: panel chỉ gửi verifier SCRAM-SHA-256 của nó, nên mật khẩu cũng không thể xuất hiện trong log của PostgreSQL.
 
 **Xem đăng nhập**, **Đổi mật khẩu** và **Xóa** hoạt động như với MariaDB. Xóa cũng đóng các kết nối đang mở tới database, và gỡ các dòng truy cập từ xa cùng luật tường lửa của nó. Database bị xóa ngoài panel được đánh dấu **Không tìm thấy trong PostgreSQL**.
+
+Giống như với MariaDB, Nefo giữ bản sao của database bị xóa trong 7 ngày: danh sách **Database đã xóa** ở thẻ **PostgreSQL** khôi phục được nó. Bản sao là một bản xuất bằng `pg_dump`, và khi khôi phục, panel tạo lại role và database rồi nhập bản sao bằng chính role đó, trong một transaction. Xem [Database đã xóa](./databases#deleted-databases) về cài đặt, việc kiểm tra dung lượng đĩa và **Xóa mà không giữ bản sao**.
+
+## Dọn dẹp database PostgreSQL bằng VACUUM {#vacuum}
+
+PostgreSQL không giải phóng ngay dung lượng của các dòng đã xóa và đã cập nhật: `VACUUM` cho phép dùng lại dung lượng đó về sau và làm mới số liệu thống kê mà bộ lập kế hoạch truy vấn dùng (`ANALYZE`). Autovacuum của PostgreSQL tự làm việc này. Hãy chạy bằng tay sau khi xóa hoặc thay đổi nhiều dòng.
+
+1. Mở menu của database và chọn **Dọn dẹp (VACUUM)**.
+2. Cửa sổ liệt kê các bảng mà role của database sở hữu, cùng **Dung lượng**, **Số dòng**, **Dòng chết** và **VACUUM gần nhất**.
+3. Chọn **VACUUM (ANALYZE)** hoặc **VACUUM FULL**.
+
+Cả hai chạy như một tác vụ, bằng role riêng của database, lần lượt từng bảng. Bảng nào lỗi, chẳng hạn vì bị khóa quá lâu, được ghi tên trong nhật ký và các bảng khác vẫn tiếp tục.
+
+::: warning
+**VACUUM FULL** ghi lại từng bảng để trả dung lượng trống của bảng về cho đĩa. Trong lúc đó mỗi bảng bị khóa: website không đọc và cũng không ghi được vào bảng. Đĩa cần dung lượng trống cỡ bảng lớn nhất, cộng thêm 100 MB, và panel từ chối khi còn ít hơn thế. Hãy chạy khi website ít truy cập.
+:::
 
 ## Máy chủ khác có kết nối được tới database PostgreSQL không? {#postgresql-remote-access}
 

@@ -1,6 +1,6 @@
 ---
 title: PostgreSQL
-description: Instal PostgreSQL dari distribusi Anda atau versi 15 sampai 19 dari proyek PostgreSQL, buat basis data dan pemiliknya, izinkan akses jarak jauh lewat TLS, impor dan ekspor, cadangkan, dan tingkatkan ke versi mayor yang lebih baru.
+description: Instal PostgreSQL dari distribusi Anda atau versi 15 sampai 19 dari proyek PostgreSQL, buat basis data dan pemiliknya, izinkan akses jarak jauh lewat TLS, impor dan ekspor, jalankan VACUUM pada tabel, pulihkan basis data yang sudah dihapus, cadangkan, dan tingkatkan ke versi mayor yang lebih baru.
 ---
 
 # PostgreSQL
@@ -99,6 +99,22 @@ Aturannya:
 Kata sandi tidak pernah sampai ke PostgreSQL dalam bentuk teks biasa: panel hanya mengirim verifier SCRAM-SHA-256-nya, jadi kata sandi juga tidak bisa muncul di log PostgreSQL.
 
 **Tampilkan login**, **Kata sandi baru**, dan **Hapus** bekerja seperti untuk MariaDB. Penghapusan juga menutup koneksi basis data yang terbuka, dan menghapus baris akses jarak jauh serta aturan firewall-nya. Basis data yang dihapus di luar panel ditandai **Tidak ditemukan di PostgreSQL**.
+
+Seperti pada MariaDB, Nefo menyimpan salinan basis data yang dihapusnya selama 7 hari: daftar **Basis data yang dihapus** di tab **PostgreSQL** memulihkannya. Salinan itu berupa ekspor `pg_dump`, dan pemulihan membuat ulang role dan basis data, lalu mengimpornya sebagai role tersebut, dalam satu transaksi. Lihat [Basis data yang dihapus](./databases#deleted-databases) untuk pengaturannya, pemeriksaan ruang disk, dan **Hapus tanpa menyimpan salinan**.
+
+## Menjalankan VACUUM pada basis data PostgreSQL {#vacuum}
+
+PostgreSQL tidak langsung membebaskan ruang dari baris yang dihapus dan diperbarui: `VACUUM` membuat ruang itu bisa dipakai lagi nanti dan memperbarui statistik yang dipakai perencana kueri (`ANALYZE`). Autovacuum PostgreSQL melakukannya sendiri. Jalankan secara manual setelah menghapus atau mengubah banyak baris.
+
+1. Buka menu basis data dan pilih **Pembersihan (VACUUM)**.
+2. Jendela ini mencantumkan tabel yang dimiliki role basis data, beserta **Ukuran**, **Baris**, **Baris mati**, dan **VACUUM terakhir**.
+3. Pilih **VACUUM (ANALYZE)** atau **VACUUM FULL**.
+
+Keduanya berjalan sebagai tugas, sebagai role milik basis data itu sendiri, satu tabel demi satu tabel. Tabel yang gagal, misalnya karena terlalu lama terkunci, disebutkan di log dan tabel lainnya tetap diproses.
+
+::: warning
+**VACUUM FULL** menulis ulang setiap tabel untuk mengembalikan ruang kosongnya ke disk. Setiap tabel dikunci selama itu: situs web tidak bisa membaca maupun menulisnya. Disk membutuhkan ruang kosong sekitar ukuran tabel terbesar, ditambah 100 MB, dan panel menolak jika ruangnya kurang dari itu. Jalankan saat situs web sedang sepi.
+:::
 
 ## Bisakah server lain terhubung ke basis data PostgreSQL? {#postgresql-remote-access}
 

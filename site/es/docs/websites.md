@@ -68,7 +68,7 @@ Nefo rechaza un dominio no válido (escribe los nombres internacionales en punyc
 
 Para el tipo **Aplicación (Node.js, Python, Java…) detrás de un proxy**, el formulario pide dos cosas más:
 
-- **Puerto en el que escucha la aplicación (127.0.0.1)**: un puerto entre 1024 y 65535. Nefo rechaza el propio puerto del panel, 3306 (MariaDB), 6379 (Redis), 7809 (donde Nefo 0.25 y anteriores recibían los webhooks de Git) y un puerto que use otro sitio web de aplicación.
+- **Puerto en el que escucha la aplicación (127.0.0.1)**: un puerto entre 1024 y 65535. Nefo rechaza el propio puerto del panel, 3306 (MariaDB), 5432 (PostgreSQL), 6379 (Redis), 11211 (Memcached), 33060 (el protocolo X de MySQL), 7809 (donde Nefo 0.25 y anteriores recibían los webhooks de Git), un puerto que use otro sitio web de aplicación y un puerto de un [programa en segundo plano](./system#background-programs). La aplicación solo puede escuchar en este puerto: el [filtro de puertos](./security-check#bind-filter) de Nefo le rechaza cualquier otro. También sirve un puerto del rango del que Linux toma los puertos automáticos (de 32768 a 60999 de forma predeterminada): Nefo lo reserva en `net.ipv4.ip_local_reserved_ports`, para que una conexión saliente no pueda ocuparlo mientras la aplicación se reinicia.
 - **Comando de inicio (opcional)**: una línea de 1000 caracteres como máximo, como `node server.js`. Nefo lo ejecuta en la carpeta `app` del sitio web como el usuario de Linux del sitio, con `PORT`, `HOST=127.0.0.1` y `NODE_ENV=production` definidos. Se ejecuta como el servicio de systemd `panel-app-<user>.service` y se reinicia 3 segundos después de detenerse. Deja el comando vacío si el programa se inicia de otra forma, por ejemplo en Docker.
 
 Pon tu código en `/var/www/example.com/app`, por [SFTP](#sftp-access) o con el [despliegue con Git](./git-deploy), que despliega un sitio web de aplicación en esta carpeta. Después, en los ajustes del sitio web:
@@ -77,7 +77,7 @@ Pon tu código en `/var/www/example.com/app`, por [SFTP](#sftp-access) o con el 
 2. En la pestaña **Resumen**, en **Programa de la aplicación**, haz clic en **Instalar dependencias**. Nefo ejecuta `npm ci` (o `npm install` si no hay un `package-lock.json`) para un `package.json`. Para Python crea el entorno virtual `app/.venv` e instala `requirements.txt` con pip. Se ejecuta como el usuario del sitio web, durante 20 minutos como máximo.
 3. Haz clic en **Reiniciar** (o en **Iniciar**) para ejecutar la aplicación con sus dependencias.
 
-La tarjeta **Programa de la aplicación** aparece cuando el sitio web tiene un comando de inicio. También tiene **Detener** y **Registros de la aplicación**. En la pestaña **Proxy inverso** puedes cambiar el puerto. El servidor web reenvía las solicitudes a `127.0.0.1` en ese puerto, con la dirección del visitante en `X-Real-IP` y `X-Forwarded-For`, y las conexiones WebSocket funcionan. Para reenviar a otro servidor, o a un servicio de este servidor que Nefo no inicia, crea en su lugar un [sitio web de proxy inverso](#reverse-proxy-websites).
+La tarjeta **Programa de la aplicación** aparece cuando el sitio web tiene un comando de inicio. También tiene **Detener** y **Registros de la aplicación**. En la pestaña **Proxy inverso** puedes cambiar el puerto. El servidor web reenvía las solicitudes a `127.0.0.1` en ese puerto, con la dirección del visitante en `X-Real-IP` y `X-Forwarded-For` (consulta [Lo que recibe la aplicación o el destino](#what-the-app-or-upstream-receives)), y las conexiones WebSocket funcionan. Para reenviar a otro servidor, o a un servicio de este servidor que Nefo no inicia, crea en su lugar un [sitio web de proxy inverso](#reverse-proxy-websites).
 
 La lista de sitios web tiene un filtro **Java** en cuanto existe un sitio web de aplicación Java, junto a los filtros de los demás tipos.
 
@@ -114,7 +114,7 @@ Cámbialas en la pestaña **Proxy inverso** del sitio web y haz clic en **Guarda
 | **Reenviar a** | La dirección, como se indicó arriba. |
 | **Encabezado Host enviado** | El dominio del sitio web envía el dominio que pidió el visitante: lo esperan la mayoría de las aplicaciones detrás de un proxy. **El host del destino** envía el nombre propio del destino (con su puerto si no es 80 ni 443), para un servidor que solo responde a su propio nombre. La dirección propia del destino en las redirecciones (`Location`) se cambia entonces por la del sitio web. |
 | **WebSocket** | Deja pasar las conexiones WebSocket (chat, actualizaciones en vivo, terminales). |
-| **Encabezados X-Forwarded-\*** | Indica al destino la dirección del visitante y si la solicitud llegó por HTTPS: `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host` y `X-Real-IP`. Si se desactiva, estos encabezados se quitan, también los que envía un visitante. |
+| **Encabezados X-Forwarded-\*** | Indica al destino la dirección del visitante y si la solicitud llegó por HTTPS: `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host` y `X-Real-IP` (ver más abajo). Si se desactiva, estos encabezados se quitan, también los que envía un visitante. |
 | **Límite de tiempo (segundos)** | Cuánto puede tardar el destino en responder, de 5 a 3600 segundos. La conexión en sí debe abrirse en 30 segundos (o en el límite de tiempo, si es menor). Con un destino más lento, el visitante recibe una página de error: 504 con Nginx, 502 con Apache. |
 | **Ignorar el certificado del destino (autofirmado)** | Aparece con una dirección `https://`. Acepta cualquier certificado del destino. |
 
@@ -123,6 +123,22 @@ Cámbialas en la pestaña **Proxy inverso** del sitio web y haz clic en **Guarda
 :::
 
 Sin esa opción, Nginx y Apache comprueban el certificado de un destino `https://` con las autoridades de certificación del servidor (`/etc/ssl/certs/ca-certificates.crt`), para el nombre del encabezado Host: el dominio del sitio web, o el host del destino si lo elegiste. Con un certificado autofirmado o vencido, el visitante recibe una página de error (502 con Nginx, 500 con Apache).
+
+### Lo que recibe la aplicación o el destino {#what-the-app-or-upstream-receives}
+
+El servidor web le dice al destino de un sitio web de proxy inverso, al programa de un [sitio web de aplicación](#app-websites-node-js-python) y a una aplicación Docker de la [Tienda de aplicaciones](./apps) quién es el visitante, tal como lo vio el servidor web. Los encabezados de reenvío que un visitante escribe en una solicitud nunca les llegan:
+
+| Encabezado | Lo que contiene |
+|---|---|
+| `X-Forwarded-For` y `X-Real-IP` | La dirección del visitante, solo esa. Detrás de Cloudflare, con **Los visitantes llegan a través del proxy de Cloudflare** activado, la dirección que envía Cloudflare (consulta [Detrás del proxy de Cloudflare](#behind-cloudflare-s-proxy)). |
+| `X-Forwarded-Proto` | `https` o `http`, según cómo llegó la solicitud. |
+| `X-Forwarded-Host` | El dominio que pidió el visitante. |
+| `CF-Connecting-IP` | Con **Los visitantes llegan a través del proxy de Cloudflare** activado, la dirección del visitante, la misma que en `X-Real-IP`. Con él desactivado, se elimina: una aplicación detrás de Cloudflare que lee este encabezado, como Umami, solo ve las direcciones de los visitantes con el ajuste activado. |
+| `Forwarded`, `X-Forwarded-Port`, `X-Forwarded-Prefix`, `X-Forwarded-Ssl`, `True-Client-IP`, `X-Client-IP`, `Client-IP` y `X-Cluster-Client-IP` | Se quitan. `X-Forwarded-Server` también se quita; Apache envía el suyo, con el dominio del sitio web. |
+
+Con los **Encabezados X-Forwarded-\*** desactivados, un sitio web de proxy inverso no envía ninguno de ellos.
+
+Así, una aplicación que confía en los encabezados de su proxy, por ejemplo Express con `trust proxy`, Django o Flask detrás de un proxy, o los proxies de confianza de Laravel, ve la dirección real de cada visitante, lea la primera o la última dirección de `X-Forwarded-For`. Un visitante no puede hacerse pasar por otra dirección para saltarse un límite de inicios de sesión o las reglas por dirección de una aplicación. Si este servidor está a su vez detrás de otro proxy o de un balanceador de carga (que no sea Cloudflare con el ajuste de arriba), la aplicación ve la dirección de ese proxy. OpenLiteSpeed funciona distinto en algunos puntos: consulta [Con OpenLiteSpeed](#with-openlitespeed).
 
 ### Lo que Nefo rechaza {#what-nefo-refuses}
 
@@ -146,8 +162,9 @@ OpenLiteSpeed reenvía de otra forma que Nginx y Apache. La pestaña **Proxy inv
 
 - Nunca comprueba el certificado de un destino `https://`: un certificado autofirmado funciona sin la opción.
 - El **Límite de tiempo (segundos)** no se aplica: OpenLiteSpeed no tiene límite para una respuesta a través del proxy.
-- No envía la dirección del visitante en `X-Forwarded-For`: envía `X-Forwarded-Host`, y `X-Forwarded-Proto` en las solicitudes HTTPS. Con los **Encabezados X-Forwarded-\*** desactivados, Nefo quita `X-Forwarded-For` (y `X-Real-IP` se quita siempre); OpenLiteSpeed sigue enviando `X-Forwarded-Host`.
-- Las conexiones WebSocket llegan al destino sin la ruta de la dirección (`/live`, no `/app/live`), y no funcionan con un destino `https://`.
+- La dirección del visitante solo va en `X-Forwarded-For`: OpenLiteSpeed no puede enviar `X-Real-IP`. `CF-Connecting-IP` siempre se elimina, porque allí no está el ajuste de Cloudflare: detrás del proxy de Cloudflare, las aplicaciones (también Umami) reciben la dirección del servidor de Cloudflare por el que pasó la solicitud. Además envía `X-Forwarded-For`, `X-Forwarded-Host` y `X-Forwarded-Proto` aunque los **Encabezados X-Forwarded-\*** estén desactivados. Esto también se aplica a los sitios web de aplicación y a las aplicaciones Docker.
+- Por HTTP sin cifrar, OpenLiteSpeed deja pasar un `X-Forwarded-Proto: https` que envía el propio visitante, así que el destino puede tomar la solicitud por una HTTPS. Activa **Redirigir HTTP a HTTPS** (consulta [Certificados SSL](./ssl)) y todas las solicitudes que reenvía llegarán por HTTPS.
+- Las conexiones WebSocket llegan al destino sin la ruta de la dirección (`/live`, no `/app/live`), y no funcionan con un destino `https://`. También llevan los encabezados de reenvío que envió el visitante, además del `X-Forwarded-For` propio de OpenLiteSpeed: una aplicación que toma la dirección del visitante de una conexión WebSocket puede recibir una falsa. Esto también se aplica a los sitios web de aplicación y a las aplicaciones Docker.
 - Las rutas, el encabezado Host del destino, la contraseña y las direcciones bloqueadas funcionan como con los demás servidores web.
 
 ## Abrir los ajustes de un sitio web {#open-a-website-s-settings}
@@ -162,6 +179,8 @@ Haz clic en el dominio en la lista, o en **Ajustes** al final de su fila. Los aj
 | **Operaciones** | **WordPress** (sitios WordPress), **Despliegue con Git** (no en aplicaciones Docker), **SFTP**, **Copias de seguridad**, **Monitoreo**, **Tráfico**, **Registros**, **Vencimiento y suspensión** |
 
 La pestaña **Resumen** muestra la **Carpeta** del sitio web (con **Abrir en Archivos**), su **Usuario de Linux**, los dominios, la versión de PHP o el entorno de ejecución, el servidor web, y el estado de HTTPS y del firewall. Haz clic en **Agregar una nota** para escribir una línea (de hasta 200 caracteres) que aparece bajo el dominio en la lista, como el nombre de un cliente.
+
+**Registro del dominio** muestra hasta cuándo está registrado el dominio del sitio web y cuántos días quedan, cuando las [alertas de caducidad de dominios](./mail-alerts#domain-expiry) están activadas; si no, enlaza a ellas. Se comprueba una vez al día. **No comprobar** deja los dominios de este sitio web fuera de las comprobaciones; **Volver a comprobar** los vuelve a incluir. Los dominios de prueba, como `.test` o `.local`, y las direcciones IP no se comprueban, y la línea no aparece para ellos.
 
 ## El usuario de Linux y las carpetas del sitio web {#the-website-s-linux-user-and-folders}
 
@@ -183,9 +202,9 @@ Los archivos del servidor web y de PHP-FPM que escribe Nefo empiezan por "Manage
 
 En la pestaña **Dominios**, **Nombres de dominio adicionales** enumera los demás nombres que abren el mismo sitio web, uno por línea, como `www.example.com`. Un sitio web puede tener hasta 20. Cada nombre debe apuntar a este servidor y solo puede pertenecer a un sitio web.
 
-Un comodín como `*.example.com` responde para todos los subdominios. Su certificado necesita validación por DNS a través de Cloudflare: consulta [Certificados SSL](./ssl).
+Un comodín como `*.example.com` responde para todos los subdominios. Su certificado necesita validación por DNS a través del proveedor de DNS del dominio: consulta [Certificados SSL](./ssl).
 
-Si el DNS del dominio está en Cloudflare, **Apuntar el DNS aquí…**, en la misma pestaña, crea o actualiza los registros A (y AAAA) de todos estos nombres, después de una vista previa: consulta [DNS (Cloudflare)](./dns#point-a-website-to-this-server).
+Si el DNS del dominio está en un proveedor conectado en **Configuración** → **Proveedores de DNS**, **Apuntar el DNS aquí…**, en la misma pestaña, crea o actualiza los registros A (y AAAA) de todos estos nombres, después de una vista previa: consulta [DNS](./dns#point-a-website-to-this-server).
 
 Si el sitio web tiene HTTPS y cambias sus nombres, Nefo dice "Los nombres de dominio cambiaron. Obtén un certificado nuevo para que HTTPS los cubra todos." Haz clic en **Renovar certificado**.
 
@@ -207,6 +226,25 @@ La pestaña **PHP** de un sitio web PHP tiene estos ajustes:
 Por seguridad, Nefo desactiva `exec`, `passthru`, `shell_exec`, `system`, `proc_open`, `popen` y `pcntl_exec` en todos los sitios web, porque permiten que un sitio hackeado ejecute programas en el servidor. En **Permitir funciones desactivadas por seguridad**, marca una solo si una aplicación realmente la necesita.
 
 Haz clic en **Guardar**. Si PHP-FPM o el servidor web rechazan el resultado, Nefo vuelve a poner los ajustes anteriores. Para instalar otras versiones de PHP o extensiones, o el ionCube Loader, o para cambiar `php.ini`, consulta [Software](./software).
+
+### Peticiones lentas {#php-slow-log}
+
+PHP-FPM puede anotar en qué punto del código estaba una solicitud, su traza de pila (stack trace), cuando la solicitud tarda más que un umbral. Eso muestra qué función o plugin hace lenta una página. Los dos ajustes están desactivados de forma predeterminada.
+
+1. Abre la pestaña **PHP** del sitio web y ve a **Peticiones lentas**.
+2. Marca **Registrar las peticiones más lentas que un umbral** y define **Más de**, de 1 a 3600 segundos.
+3. Opcional: marca **Detener las peticiones que duren más de** y define un número de segundos, de 10 a 3600.
+4. Haz clic en **Guardar**. PHP-FPM recarga el pool del sitio web.
+
+Desde entonces, cada solicitud lenta agrega una entrada al **Registro de lentitud de PHP** de la pestaña **Registros** (**Abrir el registro de lentitud** lleva allí): la hora, el script y las funciones en las que estaba, la más reciente al final. PHP-FPM escribe la traza cuando la solicitud lleva en ejecución el tiempo del umbral, y lo comprueba aproximadamente cada tercio de ese tiempo, así que una solicitud se detecta un poco después del umbral: con 3 segundos, una solicitud que tarda 6 segundos se detecta siempre.
+
+El registro es `/var/log/panel-php-slow/example.com.log`, en una carpeta que solo root puede leer: el código del sitio web no puede leerlo ni cambiarlo. Se rota cada semana, o cuando pasa de 10 MB, y se conservan comprimidos los 4 registros antiguos más recientes. Eliminar el sitio web los elimina.
+
+**Detener las peticiones que duren más de** termina una solicitud que dura más, también mientras espera a una base de datos o a otro servidor; el visitante recibe entonces una página de error. **Ejecución máxima de un script (segundos)**, en la tabla de arriba, es el límite propio de PHP, que no cuenta ese tiempo de espera. En OpenLiteSpeed, el servidor web vuelve a enviar a PHP una solicitud que PHP-FPM detuvo, tres intentos en total: el visitante espera hasta tres veces el límite antes de la página de error, y el script vuelve a empezar en cada intento.
+
+::: tip
+Registrar las solicitudes lentas no cuesta nada mientras las solicitudes son rápidas. Desactívalo cuando termines, para que el registro no crezca con solicitudes que son lentas a propósito, como las importaciones.
+:::
 
 ## Reglas de reescritura y tus propias directivas {#rewrite-rules-and-your-own-directives}
 
@@ -257,9 +295,9 @@ Cuando el registro DNS de un sitio web pasa por el proxy de Cloudflare (la nube 
 Para ver la dirección de cada visitante, abre **Sitios web** → (sitio) → **Bloquear acceso** y activa **Los visitantes llegan a través del proxy de Cloudflare**. Está desactivado en todos los sitios web hasta que lo actives, y se aplica al instante.
 
 - El servidor web toma la dirección del visitante del encabezado `CF-Connecting-IP` que añade Cloudflare, pero solo en las solicitudes que vienen de direcciones de Cloudflare. Cualquiera puede enviar ese encabezado, así que en todas las demás solicitudes se ignora y cuenta la dirección del propio remitente. El ajuste no hace ningún daño en un sitio web que no está detrás del proxy.
-- Un sitio web de aplicación, o el destino de un sitio web de proxy inverso que envía los **Encabezados X-Forwarded-\***, recibe la dirección del visitante en el encabezado `X-Real-IP`.
+- Un sitio web de aplicación, una aplicación Docker o el destino de un sitio web de proxy inverso que envía los **Encabezados X-Forwarded-\*** recibe la dirección del visitante en `X-Real-IP` y `X-Forwarded-For`, y en `CF-Connecting-IP`, que el servidor web pone entonces con la misma dirección: un `CF-Connecting-IP` enviado directamente al servidor, sin pasar por Cloudflare, no llega a la aplicación. Con el ajuste desactivado, el servidor web elimina `CF-Connecting-IP`, así que una aplicación que lo lee, como Umami, ve la dirección de Cloudflare igual que todas las demás.
 - Nefo usa la lista de direcciones de Cloudflare que usa el bloqueo por país: una lista integrada en el panel, que se actualiza desde Cloudflare una vez al mes mientras algún sitio web usa cualquiera de los dos ajustes. No se ejecuta nada más, y no se descarga nada mientras ningún sitio web los usa.
-- Funciona en Nginx y Apache. OpenLiteSpeed solo puede hacerlo para todo el servidor, y además tomaría la dirección de los encabezados `X-Real-IP` o `X-Forwarded-For`, que los visitantes pueden poner ellos mismos a través de Cloudflare, así que el interruptor no está disponible allí.
+- Funciona en Nginx y Apache. OpenLiteSpeed solo puede hacerlo para todo el servidor, y además tomaría la dirección de los encabezados `X-Real-IP` o `X-Forwarded-For`, que los visitantes pueden poner ellos mismos a través de Cloudflare, así que el interruptor no está disponible allí. Allí las aplicaciones reciben la dirección del servidor de Cloudflare, nunca `CF-Connecting-IP`.
 - En Apache, el [bloqueo por país](./website-protection#behind-cloudflare) ya lo hace mientras está activado.
 - En Nginx, si las directivas propias del sitio web (consulta [Reglas de reescritura y tus propias directivas](#rewrite-rules-and-your-own-directives)) definen `real_ip_header`, Nefo se niega a activar el ajuste. Quita esas líneas primero.
 
@@ -271,7 +309,7 @@ Para ver la dirección de cada visitante, abre **Sitios web** → (sitio) → **
 
 ## Fecha de vencimiento {#expiry-date}
 
-En la pestaña **Vencimiento y suspensión**, define una **Fecha de vencimiento** y haz clic en **Guardar**. El sitio web funciona hasta el final de ese día (hora del servidor); después, Nefo suspende el sitio automáticamente. Lo comprueba cada hora. Haz clic en **Nunca** para quitar la fecha. En los últimos 7 días, la lista muestra "vence el" y la fecha bajo el dominio. Es útil para sitios de clientes pagados hasta una fecha.
+En la pestaña **Vencimiento y suspensión**, define una **Fecha de vencimiento** y haz clic en **Guardar**. El sitio web funciona hasta el final de ese día (hora del servidor); después, Nefo suspende el sitio automáticamente. Lo comprueba cada hora. Haz clic en **Nunca** para quitar la fecha. En los últimos 7 días, la lista muestra "vence el" y la fecha bajo el dominio. Es útil para sitios de clientes pagados hasta una fecha. Es la fecha propia del sitio web en el panel, no el registro de su dominio: para eso, consulta [Alertas de caducidad de dominios](./mail-alerts#domain-expiry).
 
 La misma pestaña tiene **Suspender este sitio web** para suspender el sitio ahora.
 
@@ -309,6 +347,7 @@ La pestaña **Registros** muestra las líneas más recientes de:
 
 - **Registro de acceso (Nginx)** y **Registro de errores (Nginx)** (llevan el nombre de tu servidor web)
 - **Errores de PHP**, para sitios web PHP (`/var/www/example.com/logs/php-error.log`)
+- **Registro de lentitud de PHP**, para sitios web PHP, con las solicitudes que fueron más lentas que el umbral de [Peticiones lentas](#php-slow-log): las entradas más recientes de las últimas 1000 líneas
 - **Registros de la aplicación**, para sitios web de aplicaciones y Docker
 
 ## Monitoreo {#monitoring}
@@ -374,10 +413,10 @@ Cuando la copia está lista, Nefo muestra los datos de conexión de las bases de
 
 La copia de un sitio web de aplicación recibe, además:
 
-- un puerto propio, elegido por Nefo, que la aplicación recibe en `PORT`. Una aplicación que define su propio puerto debe cambiarse para usar el nuevo;
+- un puerto propio, elegido por Nefo, que la aplicación recibe en `PORT`. Una aplicación que define su propio puerto debe cambiarse para usar el nuevo. Nefo elige puertos por debajo del rango del que Linux toma los puertos automáticos (de 32768 a 60999 de forma predeterminada), así que una conexión saliente nunca los ocupa;
 - el mismo **Entorno de ejecución** y el mismo **Comando de inicio (opcional)**; en el comando, la carpeta del sitio web anterior se reemplaza por la nueva. El servicio `panel-app-<user>.service` de la copia se inicia cuando ya se copiaron los archivos y las bases de datos;
 - `node_modules` con sus enlaces (`node_modules/.bin`), y un entorno virtual de Python `app/.venv` que funciona en su carpeta nueva: las rutas de sus scripts y de los archivos `pyvenv.cfg` y `.pth` nombran la carpeta de la copia. Las dependencias no se vuelven a instalar;
-- los programas en segundo plano del sitio web, con el mismo comando, carpeta y variables (con las rutas a la carpeta anterior reemplazadas), pero **detenidos**: hasta que la copia use bases de datos y colas propias, trabajarían sobre las del original. Inícialos en la página **Programas en segundo plano**.
+- los programas en segundo plano del sitio web, con el mismo comando, carpeta y variables (con las rutas a la carpeta anterior reemplazadas), pero **detenidos**: hasta que la copia use bases de datos y colas propias, trabajarían sobre las del original. No reciben **Puertos en los que escucha**: un programa que escucha, como un servidor websocket, necesita un puerto distinto del del original, definido en su propia configuración y en ese campo. Inícialos en la página **Programas en segundo plano**.
 
 El entorno de ejecución tiene que seguir instalado: si quitaste de la página **Software** una versión de Node.js, Python o Java, la copia se rechaza antes de empezar.
 
@@ -418,7 +457,7 @@ Si un paso falla, Nefo quita todo lo que creó para la copia: el sitio web, su u
 2. En **Eliminar este sitio web**, haz clic en **Eliminar**.
 3. El cuadro de diálogo enumera en **También se elimina:** lo que se va con el sitio web (su aplicación Docker y sus datos, la cuenta SFTP, las tareas cron, los programas en segundo plano, el monitoreo, los ajustes de despliegue con Git y las programaciones de copias de seguridad).
 4. Deja marcada **Hacer antes una copia de seguridad del sitio web** (la opción predeterminada), o desmárcala.
-5. Marca **Eliminar también sus bases de datos** para eliminar también las bases de datos vinculadas. Si no la marcas (lo predeterminado), se quedan en la página **Bases de datos**, sin vincular a ningún sitio web.
+5. Marca **Eliminar también sus bases de datos** para eliminar también las bases de datos vinculadas. Si no la marcas (lo predeterminado), se quedan en la página **Bases de datos**, sin vincular a ningún sitio web. Si la marcas, Nefo conserva una copia de cada una durante 7 días en [Bases de datos eliminadas](./databases#deleted-databases), donde puedes restaurarla.
 6. Escribe el dominio para confirmar y haz clic en **Hacer copia y eliminar** (o en **Eliminar**, sin la copia de seguridad).
 
 ### La copia de seguridad previa {#the-backup-made-first}
@@ -453,7 +492,7 @@ Nefo quita:
 - el certificado, la caché de páginas y los registros del servidor web del sitio
 - los programas en segundo plano del sitio web, las tareas cron que se ejecutan como su usuario, sus programaciones de copias de seguridad, su monitoreo y sus ajustes de despliegue con Git
 - la papelera del sitio web en **Archivos** y sus archivos puestos en cuarentena por el escáner de malware
-- las bases de datos vinculadas, si marcaste **Eliminar también sus bases de datos**
+- las bases de datos vinculadas, si marcaste **Eliminar también sus bases de datos**: se conserva una copia de cada una en **Bases de datos eliminadas**, en la página **Bases de datos**
 
 Nefo conserva las copias de seguridad que ya hiciste: se quedan en la página **Copias de seguridad**.
 
@@ -461,4 +500,10 @@ Copias de staging de WordPress: eliminar un sitio en producción que tiene una c
 
 Mientras se ejecuta un despliegue con Git del sitio web, Nefo se niega a eliminarlo ("Hay otra tarea en curso en el servidor. Espera a que termine."). Con la copia de seguridad, la tarea espera a que termine un despliegue que empezó durante la copia. Si falla un paso de limpieza, el sitio web se quita del panel de todos modos y Nefo enumera los pasos que fallaron en "Fallaron algunos pasos de limpieza:" (en el registro de la tarea, cuando se hizo antes la copia de seguridad).
 
-Desde la API: `DELETE /api/sites/{id}` con `{"confirm": "example.com", "delete_databases": false, "backup_first": true}`. Con `backup_first` responde 202 con la tarea. Sin él, el sitio web se elimina de inmediato (200, con las advertencias).
+### Cuando no se puede hacer una copia de una base de datos {#when-no-copy-of-a-database-can-be-made}
+
+Las copias de las bases de datos necesitan un espacio libre en disco de aproximadamente su tamaño, más 100 MB, y un servidor de bases de datos en ejecución. Sin **Hacer antes una copia de seguridad del sitio web**, Nefo lo comprueba antes de eliminar nada. Si no se puede hacer una copia, no se elimina nada y el cuadro de diálogo dice por qué, como "No hay suficiente espacio libre en el disco para guardar antes una copia de la base de datos". Libera espacio, o marca **Eliminar sin guardar una copia**, que aparece entonces, y vuelve a eliminar: las bases de datos se eliminan entonces de inmediato y no se pueden recuperar.
+
+Con **Hacer antes una copia de seguridad del sitio web**, la copia de seguridad contiene las bases de datos: una base de datos de la que no se puede hacer una copia se elimina de todos modos, y el registro de la tarea lo indica.
+
+Desde la API: `DELETE /api/sites/{id}` con `{"confirm": "example.com", "delete_databases": false, "backup_first": true}`. Con `backup_first` responde 202 con la tarea. Sin él, el sitio web se elimina de inmediato (200, con las advertencias), o en una tarea (202) cuando se eliminan bases de datos y se conservan sus copias; agrega `"skip_db_copy": true` para eliminar las bases de datos sin copias.

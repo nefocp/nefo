@@ -93,9 +93,9 @@ func (m *Manager) realIPVhost(p *store.SiteProtect, d *vhostData) {
 	}
 	switch m.serverKind() {
 	case ServerNginx:
-		d.CFInclude = m.nginxRealIPConf()
+		d.CFInclude, d.CFRealIP = m.nginxRealIPConf(), true
 	case ServerApache:
-		d.CFTrusted = m.geoCloudflare()
+		d.CFTrusted, d.CFRealIP = m.geoCloudflare(), true
 	}
 }
 

@@ -8,8 +8,73 @@ description: Mỗi bản phát hành của Nefo thay đổi những gì, từ m�
 Mọi bản phát hành của Nefo, bản mới nhất ở trên cùng, kèm những gì mới, những gì thay đổi, những gì đã sửa, và những điều cần biết trước khi cập nhật. Mỗi bản có liên kết tới trang của nó trên GitHub, nơi có chương trình cho amd64 và arm64, trình cài đặt, danh sách checksum và chữ ký. Cách cập nhật xem ở trang [Cập nhật](./docs/update).
 
 ::: warning Quay về bản cũ sau khi cập nhật
-v0.21.0, v0.22.0, v0.23.0, v0.24.0, v0.25.0 và v0.26.0 đều đổi định dạng cơ sở dữ liệu của panel ở lần chạy đầu tiên. Sau đó, bản cũ hơn sẽ không chịu chạy với dữ liệu này nữa. Nếu muốn giữ đường lui, hãy chép thư mục `/var/lib/nefo` trước khi cập nhật, như hướng dẫn ở trang [Cập nhật](./docs/update#if-an-update-fails).
+v0.21.0, v0.22.0, v0.23.0, v0.24.0, v0.25.0, v0.26.0 và v0.27.0 đều đổi định dạng cơ sở dữ liệu của panel ở lần chạy đầu tiên. Sau đó, bản cũ hơn sẽ không chịu chạy với dữ liệu này nữa. Nếu muốn giữ đường lui, hãy chép thư mục `/var/lib/nefo` trước khi cập nhật, như hướng dẫn ở trang [Cập nhật](./docs/update#if-an-update-fails).
 :::
+
+## v0.27.0
+
+Ngày 7/12/2026 · [Bản phát hành trên GitHub](https://github.com/nefocp/nefo/releases/tag/v0.27.0)
+
+Bản ghi DNS ở thêm tám nhà cung cấp, chuyển cả một máy chủ trong một tác vụ, đăng nhập WordPress từ panel, chặn quốc gia và chuyển tiếp cổng cho toàn máy chủ, jail fail2ban cho các website, database đã xóa được giữ một tuần, trang dung lượng đĩa và lịch sử giám sát tới 90 ngày. Mã website không còn lắng nghe được trên cổng của chương trình khác, còn ứng dụng và đích giờ chỉ nhận địa chỉ của chính khách truy cập. Hãy đọc mục **Trước khi cập nhật** trước.
+
+**Mới**
+
+- **DNS ở chín nhà cung cấp:** Cloudflare, DigitalOcean, Hetzner, Vultr, Akamai (Linode), Amazon Route 53, Porkbun, Namecheap và Gandi, với tối đa 20 tài khoản ở **Cài đặt** → **Nhà cung cấp DNS**. Trang **DNS** liệt kê các zone của mọi tài khoản, còn **Trỏ DNS về đây…**, **Cài đặt email** và chứng chỉ wildcard hoạt động qua bất kỳ tài khoản nào trong số đó. Công tắc proxy, việc xóa bộ nhớ đệm và Email Routing vẫn chỉ có ở Cloudflare. Panel chỉ gọi tới một nhà cung cấp khi bạn dùng đến nó, và chỉ hiện vài ký tự cuối của thông tin xác thực. Xem [DNS](./docs/dns).
+- **Chuyển cả một máy chủ:** một loại sao lưu mới, **Thiết lập panel**, chứa những gì panel đã thiết lập xung quanh các website: phần mềm, thiết lập và chứng chỉ của các website, khóa SFTP, triển khai Git, cron job, chương trình chạy nền, quy tắc tường lửa và chuyển tiếp cổng, jail cho website, chặn quốc gia, cảnh báo, kho lưu trữ, lịch sao lưu và lịch quét mã độc, và tài khoản DNS. Trên máy chủ mới, nó liệt kê từng mục, rồi cài phần mềm, khôi phục các website từ bản sao lưu của chúng trên cùng kho lưu trữ đó và áp dụng những gì bạn đã đánh dấu, trong một tác vụ. Trên máy chủ mới, chặn quốc gia và chuyển tiếp cổng được kiểm tra lại trước khi áp dụng, như cách trang **Tường lửa & SSH** kiểm tra chúng. Nó không bao giờ chứa tài khoản quản trị, API key hay cấu hình riêng của panel. Xem [Chuyển cả một máy chủ](./docs/restore-new-server#move-a-whole-server).
+- **Lịch sao lưu:** cứ 1 đến 12 giờ một lần; một lịch cho tất cả website, tất cả database hoặc tất cả ứng dụng, kèm những mục cần bỏ qua; và các file không đưa vào bản sao lưu của website, viết giống các dòng `.gitignore`. Sao lưu theo lịch chạy với mức ưu tiên CPU và ổ đĩa thấp hơn. Xem [Sao lưu](./docs/backups).
+- **Database đã xóa được giữ 7 ngày:** xóa một database MariaDB, MySQL hoặc PostgreSQL sẽ lưu trước một bản sao nén, và **Database đã xóa** khôi phục nó cùng user, mật khẩu và website của nó. Bạn có thể giữ các bản sao từ 1 đến 90 ngày. Xóa một website cùng các database của nó cũng giữ lại các database theo cách đó. Xem [Database đã xóa](./docs/databases#deleted-databases).
+- **Bảo trì bảng:** kiểm tra, sửa chữa, tối ưu và phân tích các bảng của một database MariaDB hoặc MySQL, và chuyển bảng MyISAM và Aria sang InnoDB. Dọn dẹp database PostgreSQL bằng VACUUM. Xem [Kiểm tra và sửa chữa bảng](./docs/databases#tables-and-repair) và [Dọn dẹp database PostgreSQL bằng VACUUM](./docs/postgresql#vacuum).
+- **PHP slow log và giới hạn thời gian chạy cho từng website:** PHP-FPM ghi lại các request chạy lâu hơn số giây bạn chọn, kèm đoạn mã chúng đang chạy, và có thể dừng các request chạy quá lâu. Tab **Nhật ký** của website hiện slow log. Xem [Request chậm](./docs/websites#php-slow-log).
+- **Dung lượng đĩa:** **Hệ thống** → **Dung lượng đĩa** quét ổ đĩa với mức ưu tiên thấp nhất và cho biết thứ gì đang chiếm chỗ, theo từng thư mục, kèm các file lớn nhất, và mở một thư mục trong **Tệp tin**. Các tác vụ khác vẫn chạy trong lúc quét. Xem [Dung lượng đĩa](./docs/os#disk-usage).
+- **Trình quản lý file:** sao chép và di chuyển file và thư mục (khi tên đã tồn tại: bỏ qua, thay thế và chuyển mục cũ vào thùng rác, hoặc giữ cả hai), dung lượng thư mục, đổi chủ sở hữu, sửa chủ sở hữu và quyền của website, và xem trước ảnh, video và âm thanh. Xem [Tệp tin](./docs/files).
+- **Giám sát:** biểu đồ I/O đĩa và swap, lịch sử được giữ 7, 30 hoặc 90 ngày, và biểu đồ dài tới 90 ngày. Các điểm cũ hơn được lấy trung bình, nên 90 ngày chiếm khoảng 2 MB. Xem [Thời gian giữ lịch sử](./docs/system#history-retention).
+- **Cảnh báo:** cảnh báo CPU và bộ nhớ nêu tên 5 tiến trình dùng nhiều nhất. Cảnh báo trước khi tên miền của website hết hạn, tra cứu ở registry (mặc định tắt). Báo cáo hằng ngày về 24 giờ qua, vào giờ và qua các kênh bạn chọn (mặc định tắt). Xem [Cảnh báo tên miền hết hạn](./docs/mail-alerts#domain-expiry) và [Báo cáo hằng ngày](./docs/mail-alerts#daily-report).
+- **WordPress:** **WP Admin** mở trang quản trị của website, đã đăng nhập sẵn mà không cần mật khẩu WordPress, bằng một mã chỉ dùng được một lần trong vòng một phút (chỉ từ phiên đăng nhập panel, không bao giờ bằng API key). **Kiểm tra file** so sánh lõi WordPress và các plugin với checksum của WordPress.org, và cài lại lõi cùng phiên bản sau khi sao lưu. Cài, cập nhật, kích hoạt, ngừng kích hoạt và xóa plugin và giao diện, hoặc tải lên file zip. Một công tắc yêu cầu công cụ tìm kiếm không lập chỉ mục website. Xem [WordPress](./docs/wordpress).
+- **Jail cho website trong fail2ban:** chặn trong một thời gian những địa chỉ thử nhiều mật khẩu WordPress (`wp-login.php`, và `xmlrpc.php` trừ khi bạn bỏ nó ra), tìm những file chỉ kẻ tấn công mới tìm, hoặc nhập sai mật khẩu của website hết lần này đến lần khác, trên Nginx, Apache và OpenLiteSpeed. Các địa chỉ trong **Không bao giờ chặn** và địa chỉ của Cloudflare không bao giờ bị chặn. Xem [Jail cho website](./docs/security#website-jails).
+- **Chặn quốc gia cho toàn máy chủ:** bỏ các kết nối mới từ những quốc gia bạn chọn, hoặc chỉ cho phép các quốc gia đó, trên mọi cổng hoặc trên SSH, panel và các website. Panel từ chối những cài đặt sẽ chặn mất địa chỉ của chính bạn hoặc một phiên đang mở. Các quy tắc nằm trong nhân (nftables), và không có chương trình nào phải chạy liên tục cho chúng. Xem [Chặn quốc gia cho toàn máy chủ](./docs/security#server-country-blocking).
+- **Chuyển tiếp cổng:** chuyển một cổng của máy chủ này sang một cổng khác của chính nó, hoặc sang cổng của một máy khác, qua ufw. Xem [Chuyển tiếp cổng](./docs/security#port-forwarding).
+- **Quét mã độc định kỳ mọi website:** hằng ngày hoặc hằng tuần, lần lượt từng website và chỉ khi máy chủ không bận, kèm cảnh báo khi tìm thấy điều gì mới. Nó không bao giờ tự cách ly file. Xem [Quét định kỳ mọi website](./docs/security#scheduled-malware-scan).
+
+**Bảo mật**
+
+- **Những gì ứng dụng và đích nhận được:** giờ Nginx và Apache chỉ gửi cho đích của website reverse proxy, website ứng dụng và ứng dụng Docker đúng địa chỉ của chính khách truy cập, trong `X-Forwarded-For` và `X-Real-IP`, và xóa các header chuyển tiếp mà khách tự ghi vào request (`Forwarded`, `True-Client-IP`, `X-Client-IP` và các header khác). Khách không còn giả làm địa chỉ khác được để lách giới hạn đăng nhập hay quy tắc theo địa chỉ của ứng dụng. OpenLiteSpeed cũng xóa các header đó, với những giới hạn mà tài liệu liệt kê. Xem [Ứng dụng hoặc đích nhận được gì](./docs/websites#what-the-app-or-upstream-receives).
+- **CF-Connecting-IP** bị xóa khỏi request khi **Khách vào qua proxy của Cloudflare** đang tắt, nên khách không thể tự đặt header này cho một ứng dụng có đọc nó.
+- **Những cổng website không chiếm được:** mã website (PHP-FPM, cron job, job `at`, website ứng dụng, chương trình nền, và các lệnh panel chạy bằng user của một website) giờ chỉ được lắng nghe trên cổng của chính nó. Trong lúc Redis, một database hay ứng dụng của website khác khởi động lại, một plugin bị hack không còn chiếm được cổng của nó để nhận những gì vốn gửi cho nó. Tính năng này dùng một chương trình nhỏ của nhân (BPF), cần systemd 249 trở lên (Ubuntu 22.04, Debian 12 và mới hơn), và không có chương trình nào phải chạy liên tục cho nó. Kiểm tra bảo mật cho biết khi nó không hoạt động được trên một máy chủ. Xem [Mã website và cổng của chương trình khác](./docs/security-check#bind-filter).
+- **Chương trình nền** có ô **Cổng chương trình lắng nghe**. Website ứng dụng và chương trình nền không còn dùng được cổng của MariaDB, MySQL, PostgreSQL, Redis và Memcached.
+- **Ứng dụng Docker:** file Compose không còn được tham gia vào namespace của một container khác hay vào mạng host.
+- **Kiểm tra bảo mật:** thêm bốn mục kiểm tra, tổng cộng 28: bộ lọc cổng, các cổng dưới 1024 mà chương trình nào cũng chiếm được (`net.ipv4.ip_unprivileged_port_start`), chặn quốc gia đang bật nhưng chưa được nạp, và chuyển tiếp cổng tới database, bộ nhớ đệm hoặc dịch vụ tương tự. Xem [Kiểm tra bảo mật xem những gì](./docs/security-check#what-is-checked).
+
+**Thay đổi**
+
+- `DELETE /api/databases/{id}` và `DELETE /api/postgres/databases/{id}` giờ trả về `202` kèm một tác vụ lưu bản sao trước. Thêm `"skip_copy": true` để xóa ngay, không lưu bản sao (`200`). Xóa một website cùng các database của nó cũng trả về `202` kèm một tác vụ.
+- **Cài đặt** → **Cloudflare** giờ là **Cài đặt** → **Nhà cung cấp DNS**, và token Cloudflare bạn đã lưu là tài khoản đầu tiên ở đó.
+- **Cần xử lý** trên trang chủ báo về ổ đĩa từ khi đầy 85% (một cảnh báo, nghiêm trọng từ 90%), và dẫn tới **Hệ thống** → **Dung lượng đĩa**.
+- Bấm vào file ảnh, video hoặc âm thanh trong **Tệp tin** sẽ mở bản xem trước thay vì trình soạn thảo.
+- Lịch sử CPU giờ là giá trị trung bình của từng phút, không phải một lần đo mỗi phút: biểu đồ mượt hơn, và các đỉnh ngắn trông thấp hơn trước.
+- Nginx và Apache đặt `X-Forwarded-For` chỉ gồm địa chỉ của khách, thay vì thêm nó vào danh sách có sẵn trong request. Nếu máy chủ này nằm sau một proxy hay bộ cân bằng tải khác (ngoài Cloudflare khi bật cài đặt đó), ứng dụng sẽ thấy địa chỉ của proxy đó.
+- Vaultwarden cài từ phiên bản này đọc địa chỉ của khách từ `X-Forwarded-For`, nên ghi log đúng địa chỉ cả trên OpenLiteSpeed. Gotify cài từ phiên bản này tin các header chuyển tiếp của web server. Các bản cài trước đó giữ nguyên thiết lập cho tới lần cập nhật ứng dụng tiếp theo.
+- Trong lúc một chứng chỉ được xác thực qua DNS, các thao tác khác trên website không còn phải chờ nó nữa.
+- Sao lưu theo lịch cho tất cả website, database hoặc ứng dụng bắt đầu vài phút sau đầu giờ, rải từ :05 đến :25.
+- Cài fail2ban giờ cũng cài nftables: việc chặn của các jail cho website và tính năng chặn quốc gia đều dùng nó.
+
+**Đã sửa**
+
+- Trên Nginx, không tạo được website có tên dài hơn 46 ký tự, tính cả `www.`: bước kiểm tra cấu hình thất bại. Giờ thiết lập Nginx của panel có đủ chỗ cho mọi tên miền.
+- Xóa một website làm mất log của các website khác có tên bắt đầu bằng tên của nó, chẳng hạn `example.com.br` khi xóa `example.com`.
+- Mật khẩu MariaDB hoặc MySQL có ký tự `#` làm hỏng kết nối của chính panel bằng user đó, ví dụ trong lúc nâng cấp.
+- Việc sửa một bảng bị hỏng có thể bị bỏ qua mà không báo lỗi, và việc chuyển bảng sang InnoDB bỏ qua các bảng bị hỏng mà không báo gì.
+- Ngay sau khi một tác vụ kết thúc, việc bắt đầu tác vụ khác có thể bị từ chối trong chốc lát vì đang bận.
+- Trên máy chủ không có lệnh `iptables`, như Debian 12 không có ufw, việc chặn của fail2ban thất bại mà không báo gì: hành động chặn mặc định của nó cần lệnh đó. Giờ panel cho fail2ban chặn qua nftables trên những máy chủ như vậy.
+
+**Trước khi cập nhật**
+
+- v0.27.0 đổi định dạng cơ sở dữ liệu của panel (xem cảnh báo ở trên).
+- Token Cloudflare của bạn trở thành tài khoản đầu tiên trong **Cài đặt** → **Nhà cung cấp DNS**. Bạn không cần làm gì.
+- Script xóa database qua API giờ nhận `202` và một tác vụ, và việc xóa bị từ chối khi ổ đĩa không đủ chỗ cho bản sao. Thêm `"skip_copy": true` để xóa ngay, như trước.
+- Ở lần chạy đầu tiên, v0.27.0 viết lại cấu hình web server của các website cho các header chuyển tiếp, và tải lại web server một lần. Trên Nginx, `/etc/nginx/conf.d/panel.conf` được thêm `server_names_hash_bucket_size 512;`, trừ khi các file `nginx.conf`, `conf.d` hoặc `sites-enabled` của riêng bạn đã đặt giá trị này.
+- Ứng dụng đứng sau Cloudflare mà đọc `CF-Connecting-IP`, như Umami, chỉ thấy địa chỉ của khách khi bật **Khách vào qua proxy của Cloudflare**.
+- Cron job của website, và những gì user của website giao cho `at`, không còn lắng nghe được trên cổng nào. Một job khởi động máy chủ, như `@reboot node server.js`, sẽ thất bại sau khi cập nhật: hãy chạy chương trình đó thành một **Chương trình nền** kèm các cổng của nó, hoặc thành một website ứng dụng.
+- Ở lần chạy đầu tiên, v0.27.0 thêm bộ lọc cổng cho PHP-FPM, cron và at (một drop-in, `/etc/systemd/system/<unit>.d/nefo-bind.conf`) và gắn bộ lọc vào các dịch vụ đang chạy mà không khởi động lại chúng. Một chương trình nền tạo trước v0.27.0 vẫn có thể lắng nghe trên mọi cổng cho đến khi panel thấy nó chạy và biết được các cổng của nó, hoặc cho đến khi bạn điền **Cổng chương trình lắng nghe** rồi lưu.
 
 ## v0.26.0
 

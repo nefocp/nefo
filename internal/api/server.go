@@ -20,6 +20,7 @@ import (
 	"github.com/nefocp/nefo/internal/config"
 	"github.com/nefocp/nefo/internal/cron"
 	"github.com/nefocp/nefo/internal/database"
+	"github.com/nefocp/nefo/internal/dbtrash"
 	"github.com/nefocp/nefo/internal/docker"
 	"github.com/nefocp/nefo/internal/files"
 	"github.com/nefocp/nefo/internal/gitdeploy"
@@ -48,6 +49,7 @@ type Server struct {
 	hosting  *hosting.Manager
 	db       *database.Manager
 	pg       *postgres.Manager
+	dbTrash  *dbtrash.Trash // deleted databases of both engines (dbtrash.go)
 	files    *files.Manager
 	backup   *backup.Manager
 	cron     *cron.Manager
@@ -104,6 +106,9 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger) *Server {
 	s.db.SetFirewall(s.security)    // remote database access opens and closes port 3306
 	s.db.SetDumpFixer(dbNamesFixer) // backups from before a switch restore (dbserver.go)
 	s.pg.SetFirewall(s.security)    // and PostgreSQL's port, see postgres.go
+	s.dbTrash = dbtrash.New()       // both keep the databases they delete there (dbtrash.go)
+	s.db.SetTrash(s.dbTrash)
+	s.pg.SetTrash(s.dbTrash)
 	s.security.SetWebPorts(s.hosting.FirewallPorts)
 	s.docker = docker.New(run.System{})
 	s.mail = mailrelay.New(run.System{}, st)
@@ -111,9 +116,17 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger) *Server {
 	s.monitor = monitor.New(st, s.sys, log, s.watchedServices)
 	// SSH sign-in alerts read the journal once a minute (monitor/logins.go).
 	s.monitor.SetSSHSource(s.procsManager().SSHJournal, s.procsManager().SSHSignIns)
+	// CPU and memory alerts name the busiest processes; the daily report
+	// gets its facts from the panel (dailyreport.go).
+	s.monitor.SetTopSource(s.procsManager().List)
+	s.monitor.SetReportSource(s.reportFacts)
 	s.uptime = uptime.New(st, s.monitor.Notify, log)
 	s.software = software.New(run.System{}, st, func(ctx context.Context) string { return s.hosting.Status(ctx).DefaultPHP })
 	s.systools = systools.New(run.System{}, st)
+	if cfg.DataDir != "" {
+		s.systools.SetDiskUsageFile(cfg.DataDir + "/diskusage.json")
+	}
+	s.guardStartup() // website jails, country blocking, port forwarding (guard.go)
 	return s
 }
 
@@ -215,7 +228,14 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("POST /api/mail-relay/test", s.requireAuth(s.handleMailRelayTest))
 	mux.Handle("DELETE /api/mail-relay", s.requireAuth(s.handleMailRelayRemove))
 	mux.Handle("PUT /api/settings/cloudflare", s.requireAuth(s.handleSetCloudflare))
-	// The DNS page and "point DNS here" through the Cloudflare token (dns.go).
+	// DNS provider accounts (agent dns2: dns_providers.go).
+	mux.Handle("GET /api/settings/dns-providers", s.requireAuth(s.handleDNSProviders))
+	mux.Handle("POST /api/settings/dns-providers", s.requireAuth(s.handleAddDNSProvider))
+	mux.Handle("PUT /api/settings/dns-providers/{id}", s.requireAuth(s.handleUpdateDNSProvider))
+	mux.Handle("DELETE /api/settings/dns-providers/{id}", s.requireAuth(s.handleDeleteDNSProvider))
+	mux.Handle("POST /api/settings/dns-providers/{id}/test", s.requireAuth(s.handleTestDNSProvider))
+	mux.Handle("GET /api/sites/{id}/dns-provider", s.requireAuth(s.handleSiteDNSProvider))
+	// The DNS page and "point DNS here" through the DNS provider accounts (dns.go).
 	mux.Handle("GET /api/dns/zones", s.requireAuth(s.handleDNSZones))
 	mux.Handle("GET /api/dns/zones/{zone}/records", s.requireAuth(s.handleDNSRecords))
 	mux.Handle("POST /api/dns/zones/{zone}/records", s.requireAuth(s.handleCreateDNSRecord))
@@ -262,6 +282,20 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("POST /api/wordpress/{id}/staging", s.requireAuth(s.handleWPStaging))
 	mux.Handle("GET /api/wordpress/{id}/push", s.requireAuth(s.handleWPPushInfo))
 	mux.Handle("POST /api/wordpress/{id}/push", s.requireAuth(s.handleWPPush))
+	// One-time sign-in, file checks, plugins and themes, search engines
+	// (wordpress_tools.go).
+	mux.Handle("GET /api/wordpress/signin", s.sessionOnly(s.handleWPSigninPage))
+	mux.Handle("POST /api/wordpress/{id}/login", s.sessionOnly(s.handleWPLogin))
+	mux.Handle("PUT /api/wordpress/{id}/login-plugin", s.requireAuth(s.handleWPLoginPlugin))
+	mux.Handle("PUT /api/wordpress/{id}/search-engines", s.requireAuth(s.handleWPSearchEngines))
+	mux.Handle("GET /api/wordpress/{id}/integrity", s.requireAuth(s.handleWPIntegrityGet))
+	mux.Handle("POST /api/wordpress/{id}/integrity", s.requireAuth(s.handleWPIntegrity))
+	mux.Handle("POST /api/wordpress/{id}/reinstall-core", s.requireAuth(s.handleWPReinstallCore))
+	mux.Handle("GET /api/wordpress/{id}/extensions", s.requireAuth(s.handleWPExtensions))
+	mux.Handle("POST /api/wordpress/{id}/extensions", s.requireAuth(s.handleWPExtensionInstall))
+	mux.Handle("POST /api/wordpress/{id}/extensions/upload", s.requireAuth(s.handleWPExtensionUpload))
+	mux.Handle("PUT /api/wordpress/{id}/extensions/{kind}/{name}", s.requireAuth(s.handleWPExtensionSet))
+	mux.Handle("DELETE /api/wordpress/{id}/extensions/{kind}/{name}", s.requireAuth(s.handleWPExtensionDelete))
 
 	mux.Handle("GET /api/db/status", s.requireAuth(s.handleDBStatus))
 	mux.Handle("POST /api/db/install", s.requireAuth(s.handleDBInstall))
@@ -287,6 +321,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("DELETE /api/db/slowlog", s.requireAuth(s.handleClearDBSlowLog))
 
 	s.postgresRoutes(mux) // PostgreSQL and Memcached (postgres.go)
+	s.dbTrashRoutes(mux)  // deleted databases, table maintenance (dbtrash.go)
+	s.phpSlowRoutes(mux)  // a website's PHP slow log and time limit (phpslow.go)
 
 	mux.Handle("GET /api/redis", s.requireAuth(s.handleRedisInfo))
 	mux.Handle("GET /api/redis/keys", s.requireAuth(s.handleRedisScan))
@@ -319,6 +355,12 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("POST /api/files/trash/restore", s.requireAuth(s.handleRestoreTrash))
 	mux.Handle("POST /api/files/trash/delete", s.requireAuth(s.handleDeleteTrash))
 	mux.Handle("POST /api/files/trash/empty", s.requireAuth(s.handleEmptyTrash))
+	// Folder sizes, copy and move, owners, fixing a website's permissions, preview.
+	mux.Handle("GET /api/files/size", s.requireAuth(s.handleFolderSize))
+	mux.Handle("POST /api/files/paste", s.requireAuth(s.handlePaste))
+	mux.Handle("POST /api/files/chown", s.requireAuth(s.handleChown))
+	mux.Handle("POST /api/files/fix-permissions", s.requireAuth(s.handleFixPermissions))
+	mux.Handle("GET /api/files/preview", s.requireAuth(s.handlePreview))
 
 	mux.Handle("GET /api/backups", s.requireAuth(s.handleListBackups))
 	mux.Handle("POST /api/backups", s.requireAuth(s.handleCreateBackup))
@@ -329,6 +371,9 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("DELETE /api/backups/{id}", s.requireAuth(s.handleDeleteBackup))
 	mux.Handle("POST /api/backups/schedules", s.requireAuth(s.handleCreateSchedule))
 	mux.Handle("DELETE /api/backups/schedules/{id}", s.requireAuth(s.handleDeleteSchedule))
+	// The panel's own backup and moving a whole server (panelbackup.go).
+	mux.Handle("POST /api/backups/{id}/panel-preview", s.requireAuth(s.handlePanelPreview))
+	mux.Handle("POST /api/backups/{id}/panel-restore", s.requireAuth(s.handlePanelRestore))
 	mux.Handle("PUT /api/backups/storage", s.requireAuth(s.handleSaveStorage))
 	mux.Handle("DELETE /api/backups/storage", s.requireAuth(s.handleRemoveStorage))
 	mux.Handle("PUT /api/backups/sftp", s.requireAuth(s.handleSaveSFTP))
@@ -375,6 +420,9 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("POST /api/security/ssh/keys/delete", s.requireAuth(s.handleRemoveSSHKey))
 	mux.Handle("POST /api/security/fail2ban/install", s.requireAuth(s.handleInstallFail2ban))
 	mux.Handle("POST /api/security/fail2ban/unban", s.requireAuth(s.handleUnban))
+	// Website jails, server-wide country blocking, port forwarding and the
+	// malware scan schedule (guard.go).
+	s.guardRoutes(mux)
 	// The security check (seccheck.go).
 	mux.Handle("GET /api/security/check", s.requireAuth(s.handleSecurityCheck))
 	mux.Handle("POST /api/security/check", s.requireAuth(s.handleRunSecurityCheck))
@@ -403,6 +451,11 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("GET /api/alerts", s.requireAuth(s.handleGetAlerts))
 	mux.Handle("PUT /api/alerts", s.requireAuth(s.handleSaveAlerts))
 	mux.Handle("POST /api/alerts/test", s.requireAuth(s.handleTestAlerts))
+	// History retention, the daily report and domain expiry (monitor.go).
+	mux.Handle("PUT /api/system/history/retention", s.requireAuth(s.handleSetRetention))
+	mux.Handle("POST /api/alerts/report/test", s.requireAuth(s.handleTestReport))
+	mux.Handle("GET /api/sites/{id}/domain-expiry", s.requireAuth(s.handleSiteDomains))
+	mux.Handle("PUT /api/sites/{id}/domain-expiry", s.requireAuth(s.handleSetSiteDomains))
 
 	mux.Handle("POST /api/sites/{id}/app/{action}", s.requireAuth(s.handleAppAction))
 	mux.Handle("GET /api/sites/{id}/app/logs", s.requireAuth(s.handleAppLogs))
@@ -450,6 +503,9 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("PUT /api/system/network/bbr", s.requireAuth(s.handleSetBBR))
 	mux.Handle("GET /api/system/cleanup", s.requireAuth(s.handleCleanup))
 	mux.Handle("POST /api/system/cleanup/{item}", s.requireAuth(s.handleClean))
+	mux.Handle("GET /api/system/disk-usage", s.requireAuth(s.handleDiskUsage))
+	mux.Handle("POST /api/system/disk-usage", s.requireAuth(s.handleDiskUsageScan))
+	mux.Handle("POST /api/system/disk-usage/stop", s.requireAuth(s.handleDiskUsageStop))
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
@@ -468,6 +524,9 @@ func (s *Server) WaitJobs(ctx context.Context) { s.jobs.Wait(ctx) }
 // RefreshConfig brings the web server configuration up to date with this
 // version's templates. It is called once at start-up.
 func (s *Server) RefreshConfig(ctx context.Context) {
+	// Website code may not listen on other programs' ports (bindfilter.go):
+	// first, so the units the panel writes from now on have the filter.
+	s.refreshBindFilter(ctx, true)
 	n, err := s.hosting.Refresh(ctx)
 	if err != nil {
 		s.log.Error("refresh web server configuration", "err", err)
@@ -480,8 +539,12 @@ func (s *Server) RefreshConfig(ctx context.Context) {
 	} else if changed {
 		s.log.Info("updated the fail2ban jails")
 	}
+	// Country blocking and port forwarding follow the ports (guard.go).
+	s.guardRefresh(ctx)
 	// Redis's users file follows the websites and the Redis version (redis.go).
 	s.syncRedisUsers(ctx)
+	// WordPress sign-in plugins written by an older version (wordpress_tools.go).
+	s.refreshWPLoginPlugins(ctx)
 	// Ubuntu servers still on the frozen ppa:ondrej/php move to
 	// packages.sury.org/php (once; no apt-get update here).
 	if msg, err := s.software.MigratePHPRepository(ctx, s.cfg.DataDir+"/apt-backup"); err != nil {
@@ -516,7 +579,10 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 		s.expireSites(ctx)
 		s.checkLockedFiles(ctx) // protect.go
 		s.refreshGeo(ctx)
+		// Website jails' logs and country data (guard.go).
+		s.guardMaintenance(ctx)
 		s.cron.TrimLogs()
+		s.pruneDBTrash(ctx) // copies of deleted databases (dbtrash.go)
 		if n, err := s.files.PurgeTrash(ctx, files.TrashMaxAge); err != nil && ctx.Err() == nil {
 			s.log.Warn("purge trash", "err", err)
 		} else if n > 0 {
@@ -525,6 +591,8 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 		s.renewPanelCertificate(ctx)
 		s.refreshCatalog(ctx, false)
 		s.checkOSUpdates(ctx) // apt-get update at most every few hours (ostools.go)
+		// The bind filter: units installed since, background programs' ports (bindfilter.go).
+		s.refreshBindFilter(ctx, false)
 		// The security check, in the background when due (seccheck.go).
 		s.dailySecurityCheck(ctx)
 		if err := s.db.RefreshMySQLKey(ctx); err != nil && ctx.Err() == nil {

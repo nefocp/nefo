@@ -1,13 +1,15 @@
 ---
 title: Restaurar en un servidor nuevo
-description: Encuentra las copias de seguridad de tu almacenamiento S3, SFTP o Google Drive desde un servidor Nefo nuevo, restaura con sus bases de datos los sitios web que todavía no existen en él y descifra a mano una copia de seguridad.
+description: Encuentra las copias de seguridad de tu almacenamiento S3, SFTP o Google Drive desde un servidor Nefo nuevo, restaura con sus bases de datos los sitios web que todavía no existen en él, traslada un servidor entero con los ajustes del panel y descifra a mano una copia de seguridad.
 ---
 
 # Restaurar en un servidor nuevo
 
 Si pierdes un servidor, un servidor nuevo con Nefo puede encontrar las copias de seguridad de tu almacenamiento remoto (compatible con S3, SFTP o Google Drive) con **Buscar copias de seguridad** y restaurarlas. Un sitio web que no existe en el servidor nuevo se vuelve a crear a partir de su copia de seguridad, con su dominio, sus alias, su versión de PHP, sus archivos y sus bases de datos. Esto funciona a partir de v0.24.0.
 
-Esta página trata de cómo encontrar las copias de seguridad, qué crea una restauración y qué no, los demás tipos de copias de seguridad y cómo descifrar una copia a mano. Para las copias de seguridad en general, consulta [Copias de seguridad](./backups).
+Con una copia de seguridad de los **Ajustes del panel** junto a las de los sitios web, el servidor nuevo también recibe los ajustes y certificados de los sitios web, las tareas cron, los programas en segundo plano, las claves SFTP, las reglas del firewall y lo demás, en una sola tarea: consulta [Trasladar un servidor entero](#move-a-whole-server).
+
+Esta página trata de cómo encontrar las copias de seguridad, cómo trasladar un servidor entero, qué crea una restauración y qué no, los demás tipos de copias de seguridad y cómo descifrar una copia a mano. Para las copias de seguridad en general, consulta [Copias de seguridad](./backups).
 
 ## Qué necesitas {#what-you-need}
 
@@ -27,6 +29,89 @@ Esta página trata de cómo encontrar las copias de seguridad, qué crea una res
 Una copia de seguridad que el panel no puede leer se queda en la lista con el motivo, como una frase de contraseña incorrecta, un archivo dañado o un manifiesto que nombra un sitio web distinto de la carpeta en la que está. **Volver a buscar** lee de nuevo el almacenamiento.
 
 Las copias de seguridad encontradas en un almacenamiento no tienen ninguna suma de verificación registrada en la lista, ni la tendrán nunca: cada restauración lee todo el archivo comprimido una vez antes de cambiar nada, así que un archivo dañado se rechaza. El panel no puede saber quién las hizo, así que las restaura con menos permisos que sus propias copias: consulta [Copias de seguridad encontradas en un almacenamiento](#found-backups).
+
+## Trasladar un servidor entero {#move-a-whole-server}
+
+La copia de seguridad de un sitio web recupera el sitio, sus archivos y sus bases de datos. Una copia de seguridad de los **Ajustes del panel** (consulta [Ajustes del panel](./backups#panel-settings)) recupera lo que el panel configuró a su alrededor: el software, los ajustes y certificados de los sitios web, las claves SFTP, el despliegue con Git, las tareas cron, los programas en segundo plano, las reglas del firewall, las alertas, los almacenamientos y las programaciones de copias de seguridad. Con ambas en el mismo almacenamiento, un servidor nuevo toma el relevo del anterior en una sola tarea, a partir de v0.27.0.
+
+### En el servidor anterior {#on-the-old-server}
+
+1. Configura un almacenamiento remoto con **Cifrar las copias de seguridad antes de subirlas** (consulta [Almacenamiento remoto](./backups#remote-storage)).
+2. Agrega una programación para **Todos los sitios web** con **Subir también al almacenamiento remoto**, y otra para **Ajustes del panel**, que también se suba (consulta [Copias de seguridad automáticas](./backups#automatic-backups)). Las bases de datos vinculadas a un sitio web están en su copia de seguridad; agrega **Todas las bases de datos** para las que no pertenecen a ningún sitio web.
+3. Justo antes de un traslado planificado, selecciona **Hacer copia ahora** para **Ajustes del panel** y para los sitios web que cambiaron desde su última copia, con **Subir también al almacenamiento remoto**.
+
+### En el servidor nuevo {#on-the-new-server}
+
+1. Instala Nefo (consulta [Instalar](./install)). El servidor web, PHP y el resto del software pueden venir de la copia de seguridad.
+2. Ve a **Copias de seguridad** → **Almacenamiento remoto** y configura el mismo almacenamiento, con la frase de contraseña anterior si las copias están cifradas.
+3. Selecciona **Buscar copias de seguridad** en su fila. La copia de los ajustes del panel aparece con el nombre de host del servidor anterior y el texto **Los ajustes del panel de ese servidor: restáuralos para trasladar ese servidor aquí.** También aparecen las copias de los sitios web; no hace falta agregarlas.
+4. Selecciona **Restaurar** en la copia de los ajustes del panel. El diálogo **Trasladar (servidor anterior) a este servidor** la lee y muestra lo que configuraría aquí, grupo por grupo, en el orden en que la restauración lo aplica.
+5. Revisa las marcas (consulta [Qué muestra el diálogo](#what-the-dialog-lists)). Los elementos señalados con **Revísalo** ejecutan comandos, cambian el firewall o deciden adónde van los datos y las alertas: léelos antes de marcarlos.
+6. Escribe el nombre de host del servidor anterior y selecciona **Trasladar aquí**.
+
+El traslado se ejecuta como una sola tarea, con su progreso en el registro. Primero instala el software marcado, luego restaura cada sitio web marcado desde su copia más reciente en el almacenamiento y después aplica los ajustes de los sitios web, las tareas cron, los programas en segundo plano, el firewall, los servicios del panel y las programaciones. Un elemento que falla se anota en el registro y los demás siguen; la última línea dice cuántos elementos se aplicaron y cuáles fallaron. Instalar software y restaurar sitios web grandes tarda lo mismo que hacerlo a mano.
+
+Volver a restaurar más adelante la copia de los ajustes del panel es seguro: lo que ya se aplicó aparece como **Ya está aquí**, y puedes marcar lo que dejaste fuera la primera vez.
+
+La cuenta de administrador no está en la copia de seguridad: el servidor nuevo conserva su propio administrador, su contraseña, su clave de dos factores, sus claves de API, su puerto y su ruta de entrada.
+
+### Qué muestra el diálogo {#what-the-dialog-lists}
+
+Cada elemento tiene un estado. Solo se pueden marcar los elementos con el estado **Nuevo**:
+
+| Estado | Significado |
+|---|---|
+| **Nuevo** | Todavía no está en este servidor. Viene marcado, salvo los elementos señalados con **Revísalo** en una copia encontrada en un almacenamiento y los ajustes de un sitio web que ya existe aquí |
+| **Ya está aquí** | Este servidor ya lo tiene, así que el traslado lo omite |
+| **El sitio no está aquí** | Pertenece a un sitio web que no está en este servidor y que este traslado no restaura |
+| **Sin copia** | No hay ninguna copia de seguridad del sitio web en el almacenamiento. Selecciona **Buscar copias de seguridad** en el almacenamiento y vuelve a abrir el diálogo |
+| **Rechazado** | El traslado nunca lo aplica; la línea de abajo dice por qué |
+| **A mano** | El panel no puede configurarlo a partir de la copia de seguridad; la línea de abajo dice qué hacer |
+| **No disponible aquí** | Este servidor no puede tenerlo, como un software que su sistema no ofrece |
+
+Qué hace cada grupo en el servidor nuevo:
+
+| Grupo | Qué hace el traslado |
+|---|---|
+| **Software** | Instala el servidor web, las versiones de PHP, las bases de datos, Redis, las versiones de Node.js y Docker como en la página **Software**. Un servidor con otro servidor web lo conserva, y sus sitios web se configuran para ese servidor web |
+| **Sitios web** | Restaura cada sitio web desde su copia más reciente en el almacenamiento que guarda la copia de los ajustes del panel, como se describe en [Restaurar un sitio web que no existe aquí](#restoring-a-website-that-doesn-t-exist-here). Un sitio web que ya existe aquí se omite. El sitio web de una aplicación Docker aparece como **A mano**: instala la aplicación desde la tienda de aplicaciones y luego restaura su copia de seguridad de aplicación |
+| **Certificados** | Instala cada certificado con su clave privada, antes de los ajustes que lo necesitan (la redirección a HTTPS y HSTS). Este servidor renueva un certificado de Let's Encrypt desde 30 días antes de que caduque, una vez que el DNS del sitio web apunta aquí. Un certificado caducado aparece como **Rechazado** |
+| **Ajustes de los sitios** | Los límites de PHP, el registro de PHP lento y el límite de tiempo, la protección con contraseña, las redirecciones, HTTPS, la caché de páginas, la protección, las direcciones bloqueadas y la comprobación de caducidad del dominio cuando dejaba fuera el sitio. Para un sitio web que ya existe aquí, empiezan sin marcar, así que sus ajustes actuales se mantienen salvo que los marques |
+| **Cuentas SFTP** | Activa SFTP con las mismas claves, así que las mismas claves privadas pueden iniciar sesión. Las contraseñas no se trasladan: una cuenta que solo iniciaba sesión con contraseña aparece como **Rechazado**; pon una contraseña nueva en la pestaña **SFTP** del sitio web |
+| **Despliegue con Git** | El mismo repositorio, la misma rama, carpeta y script y el mismo secreto del webhook, así que el webhook del repositorio sigue funcionando. La clave de despliegue es nueva: el registro la muestra; agrégala al repositorio |
+| **Monitorización** | Como en el servidor anterior |
+| **Accesos a Redis** | El mismo nombre de usuario, contraseña y base de datos, así que la configuración del sitio web sigue funcionando. Cuando eso no es posible aquí, un acceso nuevo con una contraseña nueva, y un aviso en el registro. Redis debe estar instalado |
+| **Tareas cron** | Como el usuario del sitio web, o como root. Se omiten las tareas que ya existen aquí con la misma programación y el mismo comando |
+| **Programas en segundo plano** | Se inician como el usuario del sitio web, con el mismo comando, carpeta y entorno |
+| **Firewall** | Agrega a ufw las reglas que el panel puede agregar (permitir o denegar un puerto, desde cualquier lugar o desde una dirección). **Activar el firewall** mantiene abiertos SSH, el puerto del panel y los puertos de los sitios web. Las reglas del puerto del panel anterior no están en la copia: este servidor abre el suyo. Si este servidor no tiene ufw (Debian no lo trae), primero va **Instalar ufw**: queda apagado hasta que se active el firewall. Las redirecciones de puertos se comprueban en este servidor como lo hace la página **Firewall y SSH**, antes de agregarlas: la que rechaza falla, con el motivo en el registro. |
+| **Seguridad** | Instala fail2ban y luego las jails de los sitios web, con las direcciones que nunca bloquean. El bloqueo por país lo comprueba primero la protección contra bloqueos de este servidor, con tu dirección y las sesiones abiertas, y se rechaza si te dejaría fuera. La programación del análisis de todos los sitios web |
+| **Alertas** | Los canales de alerta, con sus direcciones y sus tokens, las alertas activadas y el informe diario |
+| **Almacenamiento remoto** | Los almacenamientos, que se guardan solo después de que pase su prueba de conexión. Un servidor SFTP debe presentar la clave de host en la que confiaba el servidor anterior |
+| **DNS** | Las cuentas de proveedores de DNS, con sus credenciales. Cada una se comprueba con su proveedor antes de guardarse, como cuando la agregas en **Configuración** → **Proveedores de DNS**. Una cuenta con las mismas credenciales aquí aparece como **Ya está aquí** |
+| **Correo** | El relé de correo |
+| **Otros ajustes** | Cuánto tiempo se guardan el historial de monitorización y las bases de datos eliminadas, cuando el servidor anterior no usaba el valor predeterminado. Un servidor que eligió su propio valor lo conserva salvo que marques el elemento |
+| **Copias automáticas** | Las programaciones, con sus horas, el número de copias que se conservan, los archivos que no se copian y los destinos omitidos |
+
+### Lo que el traslado nunca hace {#what-the-move-never-does}
+
+- Una regla del firewall que deniega SSH, el puerto del panel o un rango de puertos aparece como **Rechazado**: un traslado nunca te deja fuera. Las reglas con una forma que el panel no agrega (perfiles de aplicación, límites, reglas de salida) aparecen como **A mano**.
+- Una tarea cron de un usuario de Linux que no es root ni el usuario de un sitio web aparece como **Rechazado**.
+- No sobrescribe lo que este servidor ya tiene: se omite un sitio web, una tarea cron, un programa, una regla o una programación que ya existe aquí, y los ajustes de un sitio web que ya existe aquí solo se aplican si los marcas.
+- Solo aplica lo que mostró el diálogo. Cada elemento lleva una suma de verificación de lo que hace; el traslado vuelve a leer la copia de seguridad y omite un elemento cuyo contenido cambió desde que el diálogo lo mostró, con "the backup says something else now" en el registro.
+
+### Una copia de los ajustes del panel encontrada en un almacenamiento {#found-panel-backup}
+
+Cualquiera que pueda escribir en el almacenamiento podría poner ahí una copia de los ajustes del panel, o cambiar una. Una copia que encontró **Buscar copias de seguridad** no tiene suma de verificación registrada, así que el panel no puede saber quién la hizo (consulta [Copias de seguridad encontradas en un almacenamiento](#found-backups)). Por eso el diálogo avisa de ello, y cada elemento señalado con **Revísalo** empieza sin marcar y muestra exactamente lo que configuraría:
+
+- las tareas cron de root, con su programación y su comando;
+- las tareas cron y los programas en segundo plano de un sitio web que ya existe aquí;
+- los programas en segundo plano, con su comando, su carpeta y su entorno;
+- los scripts de despliegue con Git;
+- cada regla del firewall, y la activación del firewall;
+- los canales de alerta, los almacenamientos remotos y el relé de correo, que deciden adónde van las alertas, las copias de seguridad y el correo del servidor;
+- las directivas propias del servidor web de un sitio y un proxy inverso hacia una dirección de este servidor, tomados de la copia de seguridad del sitio web, como **Directivas propias del servidor web de (sitio)** y **Proxy inverso de (sitio) hacia este servidor**. Sin la marca, el sitio web se restaura sin sus directivas, y un sitio web cuyo proxy no se aprueba no se crea.
+
+Marca solo lo que reconozcas. Los sitios web en sí se restauran con las reglas de [Copias de seguridad encontradas en un almacenamiento](#found-backups): sus archivos nunca traen enlaces simbólicos, y sus bases de datos deben ser las suyas.
 
 ## Copias de seguridad encontradas en un almacenamiento {#found-backups}
 
@@ -51,7 +136,7 @@ Cuando el sitio web de una copia de seguridad no existe en este servidor, el cua
 - con sus archivos, que pertenecen al usuario del sitio web nuevo;
 - con sus bases de datos y sus usuarios. Las copias de seguridad hechas con v0.24.0 y posteriores guardan la contraseña de cada usuario de base de datos, así que la configuración propia del sitio web (`wp-config.php` y similares) sigue funcionando. Con una copia de seguridad más antigua, el usuario recibe una contraseña nueva: WordPress la recibe automáticamente en `wp-config.php`; para otro software, cópiala desde **Bases de datos**.
 
-Lo que no está en una copia de seguridad y por eso no se vuelve a crear: el certificado SSL (obtén uno nuevo en la pestaña **SSL / HTTPS** del sitio web cuando su DNS apunte al servidor nuevo), las tareas cron, las cuentas SFTP, los programas en segundo plano, las redirecciones, la protección con contraseña y los demás ajustes del sitio web.
+Lo que no está en la copia de seguridad de un sitio web y por eso no se vuelve a crear: el certificado SSL (obtén uno nuevo en la pestaña **SSL / HTTPS** del sitio web cuando su DNS apunte al servidor nuevo), las tareas cron, las cuentas SFTP, los programas en segundo plano, las redirecciones, la protección con contraseña y los demás ajustes del sitio web. Una copia de seguridad de los **Ajustes del panel** sí los tiene: consulta [Trasladar un servidor entero](#move-a-whole-server).
 
 Las copias de seguridad hechas con Nefo 0.24.1 o posterior registran el tipo de cada sitio web: un sitio web de aplicación (Node.js, Python, Java) se vuelve a crear con su entorno de ejecución, su comando de inicio, su puerto y su límite de memoria, y un sitio web de proxy inverso, con su dirección y sus opciones. Primero instala el entorno de ejecución de la aplicación en la página **Software**; si falta, la restauración se detiene y lo indica. Las copias hechas con versiones anteriores solo registran la versión de PHP, y un sitio web así se vuelve a crear como sitio web estático: créalo primero con el mismo dominio y el mismo tipo (consulta [Sitios web](./websites#create-a-website)) y luego restaura; la restauración solo reemplaza entonces sus archivos y sus bases de datos.
 
@@ -68,6 +153,7 @@ Una copia de seguridad de un sitio web contiene las contraseñas de los usuarios
 | **Base de datos** | Se vuelve a crear si falta, con la contraseña de su usuario guardada en la copia de seguridad cuando la copia la tiene |
 | **Carpeta** | Se vuelve a crear si falta |
 | **Aplicación** | Instala primero la aplicación desde la Tienda de aplicaciones (sus imágenes se vuelven a descargar) y luego restaura |
+| **Ajustes del panel** | Muestra lo que configuraría aquí y aplica lo que marques: consulta [Trasladar un servidor entero](#move-a-whole-server) |
 
 ## Descifrar una copia a mano {#decrypt-a-copy-by-hand}
 

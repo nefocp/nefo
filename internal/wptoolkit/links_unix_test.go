@@ -97,3 +97,94 @@ func TestWriteMaintenanceReplacesLink(t *testing.T) {
 		t.Fatalf("%v %v", fi, err)
 	}
 }
+
+// The sign-in plugin, uploads and the core reinstall write or delete as
+// root inside a site: a link the site's user put on the way must not lead
+// them into another site.
+func TestLoginPluginRefusesLinks(t *testing.T) {
+	k, _ := newKit(t, &fakeRunner{})
+	victim := newSite(t, k, "victim.example", "victim_example")
+	victimMU := filepath.Join(k.public(victim), "wp-content", "mu-plugins")
+	if err := os.MkdirAll(victimMU, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	site := newSite(t, k, "example.com", "example_com")
+	if err := os.MkdirAll(filepath.Join(k.public(site), "wp-content"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mu := filepath.Join(k.public(site), "wp-content", "mu-plugins")
+	if err := os.Symlink(victimMU, mu); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.InstallLoginPlugin(site); err == nil {
+		t.Fatal("installed through a linked mu-plugins folder")
+	}
+	if _, err := os.Stat(filepath.Join(victimMU, loginPluginFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("wrote into the other site")
+	}
+	// The plugin of the other site is neither reported nor removed.
+	writeFile(t, filepath.Join(victimMU, loginPluginFile), "<?php // victim's")
+	if inst, _ := k.LoginPluginState(site); inst {
+		t.Error("state read through the link")
+	}
+	k.RemoveLoginPlugin(context.Background(), site)
+	if _, err := os.Stat(filepath.Join(victimMU, loginPluginFile)); err != nil {
+		t.Error("removed the other site's file")
+	}
+	// wp-content as a link.
+	os.Remove(mu)
+	wpc := filepath.Join(k.public(site), "wp-content")
+	os.RemoveAll(wpc)
+	if err := os.Symlink(filepath.Join(k.public(victim), "wp-content"), wpc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.InstallLoginPlugin(site); err == nil {
+		t.Fatal("installed through a linked wp-content folder")
+	}
+}
+
+func TestUploadRefusesLinkedTmp(t *testing.T) {
+	k, _ := newKit(t, &fakeRunner{})
+	victim := newSite(t, k, "victim.example", "victim_example")
+	site := newSite(t, k, "example.com", "example_com")
+	os.RemoveAll(k.tmp(site))
+	if err := os.Symlink(k.tmp(victim), k.tmp(site)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.SaveUpload(site, strings.NewReader("PK\x03\x04zip")); err == nil {
+		t.Fatal("saved an upload through a linked tmp folder")
+	}
+	if names, _ := os.ReadDir(k.tmp(victim)); len(names) != 0 {
+		t.Fatal("wrote into the other site")
+	}
+}
+
+func TestRemoveAddedRemovesLinksNotTargets(t *testing.T) {
+	k, _ := newKit(t, &fakeRunner{})
+	victim := newSite(t, k, "victim.example", "victim_example")
+	target := filepath.Join(k.public(victim), "wp-includes", "keep.php")
+	writeFile(t, target, "<?php // victim")
+	site := newSite(t, k, "example.com", "example_com")
+	writeFile(t, filepath.Join(k.public(site), "wp-includes", "evil.php"), "<?php // malware")
+	if err := os.Symlink(target, filepath.Join(k.public(site), "wp-includes", "link.php")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(k.public(victim), "wp-includes"), filepath.Join(k.public(site), "wp-admin")); err != nil {
+		t.Fatal(err)
+	}
+	lg := &testLog{}
+	err := k.removeAdded(site, []FileIssue{
+		{"wp-includes/evil.php", "added"}, {"wp-includes/link.php", "added"}, {"wp-admin/keep.php", "added"},
+	}, lg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatal("the other site's file was deleted")
+	}
+	for _, p := range []string{"evil.php", "link.php"} {
+		if _, err := os.Lstat(filepath.Join(k.public(site), "wp-includes", p)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s still there", p)
+		}
+	}
+}

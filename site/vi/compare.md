@@ -48,24 +48,25 @@ Phần so sánh được đối chiếu với trang web chính thức của các
 
 - Trình cài đặt chọn một cổng ngẫu nhiên từ 20000 đến 49999 và một đường dẫn bí mật gồm 12 chữ cái và chữ số. Mọi địa chỉ khác trên cổng đó đều trả về `404`.
 - Panel dùng HTTPS ngay từ lần chạy đầu. Đăng nhập hỗ trợ xác thực hai lớp, và sai 5 lần trong 15 phút thì địa chỉ đó bị khóa 15 phút. Các lần đăng nhập và thay đổi đều được ghi vào nhật ký hoạt động.
-- Khóa API dùng cho script có thể đặt chỉ đọc, chỉ nhận các địa chỉ IP bạn liệt kê, và có hạn dùng. Ngay cả khóa toàn quyền cũng không mở được terminal, công cụ cơ sở dữ liệu hay phần cài đặt tài khoản.
+- Khóa API dùng cho script có thể đặt chỉ đọc, chỉ nhận các địa chỉ IP bạn liệt kê, và có hạn dùng. Ngay cả khóa toàn quyền cũng không mở được terminal, công cụ cơ sở dữ liệu hay phần cài đặt tài khoản, và không đăng nhập được vào WP Admin.
 
 Xem [Bảo mật](./docs/security) và [Khóa API](./docs/api).
 
 ### Từ chối thay đổi làm bạn mất quyền truy cập hoặc gây hỏng {#it-refuses-changes-that-would-lock-you-out-or-break-things}
 
 - **Tường lửa:** không xóa được quy tắc cuối cùng cho phép địa chỉ của bạn vào SSH hoặc panel.
+- **Chặn quốc gia:** từ chối thiết lập sẽ chặn mất địa chỉ của chính bạn, hoặc một phiên SSH hay panel đang mở.
 - **SSH:** từ chối cài đặt khiến không ai đăng nhập được nữa, ví dụ tắt đăng nhập bằng mật khẩu trong khi chưa tài khoản nào có khóa SSH.
 - **Phần mềm:** không gỡ được web server, phiên bản PHP hay máy chủ cơ sở dữ liệu đang được dùng.
 - **Docker:** dự án Compose được kiểm tra trước khi lưu hoặc chạy. Container đặc quyền (privileged), cổng mở ra Internet và việc gắn thư mục hệ thống vào container đều bị từ chối.
 
 ### Tự kiểm tra máy chủ của mình {#it-checks-its-own-server}
 
-[Kiểm tra bảo mật](./docs/security-check) chạy 22 mục kiểm tra nhanh máy chủ khi bạn yêu cầu hoặc mỗi ngày một lần, chẳng hạn đăng nhập SSH bằng mật khẩu, tường lửa, bản cập nhật bảo mật đang chờ, cơ sở dữ liệu mở ra Internet, cổng Docker đi vòng qua ufw và tệp mà website vô tình để lộ ra ngoài, rồi gắn mỗi phát hiện với trang dùng để khắc phục nó. Tính năng này không gửi gì ra ngoài máy chủ.
+[Kiểm tra bảo mật](./docs/security-check) chạy 28 mục kiểm tra nhanh máy chủ khi bạn yêu cầu hoặc mỗi ngày một lần, chẳng hạn đăng nhập SSH bằng mật khẩu, tường lửa, bản cập nhật bảo mật đang chờ, cơ sở dữ liệu mở ra Internet, cổng Docker đi vòng qua ufw và tệp mà website vô tình để lộ ra ngoài, rồi gắn mỗi phát hiện với trang dùng để khắc phục nó. Tính năng này không gửi gì ra ngoài máy chủ.
 
 ### Bản sao lưu vẫn còn khi máy chủ mất {#backups-survive-the-server}
 
-Bản sao lưu được lưu trên chính máy chủ và gửi tới kho tương thích S3, một máy chủ SFTP hoặc Google Drive, có mã hóa bằng passphrase nếu bạn muốn. Một máy chủ mới tìm thấy chúng trên kho lưu trữ và khôi phục các website, cùng cơ sở dữ liệu của chúng. Xem [Khôi phục trên máy chủ mới](./docs/restore-new-server).
+Bản sao lưu được lưu trên chính máy chủ và gửi tới kho tương thích S3, một máy chủ SFTP hoặc Google Drive, có mã hóa bằng passphrase nếu bạn muốn. Một máy chủ mới tìm thấy chúng trên kho lưu trữ và khôi phục các website, cùng cơ sở dữ liệu của chúng, còn bản sao lưu thiết lập panel mang theo phần còn lại trong cùng một tác vụ: chứng chỉ, cron job, quy tắc tường lửa, cảnh báo, lịch sao lưu và tài khoản DNS. Xem [Khôi phục trên máy chủ mới](./docs/restore-new-server).
 
 ### Bản phát hành có chữ ký {#releases-are-signed}
 
@@ -80,7 +81,7 @@ Nefo nhập được website từ bản sao lưu của các panel khác: tệp t
 Nefo cố ý bỏ qua một số thứ (lý do có ở trang [lộ trình](./roadmap#not-planned-and-why)). Hãy chọn panel khác nếu bạn cần một trong những điều sau:
 
 - **Mail trên cùng máy chủ.** Nefo không có máy chủ mail: không hộp thư, không webmail, không lọc thư rác. Website và cảnh báo gửi mail qua SMTP relay của nhà cung cấp mail. Phần lớn các panel khác có kèm máy chủ mail.
-- **Máy chủ DNS của riêng bạn.** Nefo không chạy name server. Nefo quản lý bản ghi DNS của tên miền trên Cloudflare.
+- **Máy chủ DNS của riêng bạn.** Nefo không chạy name server. Nefo quản lý bản ghi DNS của tên miền ở nhà cung cấp DNS của bạn: Cloudflare, DigitalOcean, Hetzner, Vultr, Akamai (Linode), Amazon Route 53, Porkbun, Namecheap hoặc Gandi.
 - **FTP.** Nefo không có máy chủ FTP. Mỗi website có thể có một tài khoản SFTP, chỉ vào được thư mục của website đó.
 - **Quản lý nhiều máy chủ ở một chỗ.** Mỗi máy chủ chạy một Nefo riêng, và bạn đăng nhập vào từng máy.
 - **Kinh doanh hosting.** Mỗi máy chủ Nefo chỉ có một tài khoản quản trị. Không có đại lý, không có tài khoản cho khách hàng, không có gói hosting hay hạn mức dung lượng (quota).

@@ -48,24 +48,25 @@ La comparación se comprobó con los sitios web de los propios paneles en noviem
 
 - El instalador elige un puerto aleatorio entre 20000 y 49999 y una ruta secreta de 12 letras y dígitos. Cualquier otra dirección en ese puerto devuelve `404`.
 - El panel usa HTTPS desde el primer arranque. El inicio de sesión admite autenticación de dos factores, y 5 intentos fallidos en 15 minutos bloquean una dirección durante 15 minutos. Los inicios de sesión y los cambios se anotan en un registro de actividad.
-- Las claves de API para scripts pueden ser de solo lectura, limitarse a las direcciones que indiques y caducar. Ni siquiera una clave de acceso completo puede abrir la terminal, las herramientas de bases de datos ni los ajustes de la cuenta.
+- Las claves de API para scripts pueden ser de solo lectura, limitarse a las direcciones que indiques y caducar. Ni siquiera una clave de acceso completo puede abrir la terminal, las herramientas de bases de datos ni los ajustes de la cuenta, ni iniciar sesión en WP Admin.
 
 Consulta [Seguridad](./docs/security) y [Claves de API](./docs/api).
 
 ### Rechaza los cambios que te dejarían fuera o romperían algo {#it-refuses-changes-that-would-lock-you-out-or-break-things}
 
 - **Firewall:** no se puede eliminar la última regla que deja llegar tu propia dirección a SSH o al panel.
+- **Bloqueo por país:** se rechazan los ajustes que dejarían fuera tu propia dirección o una sesión de SSH o del panel que está abierta.
 - **SSH:** se rechazan los ajustes con los que nadie podría iniciar sesión, como desactivar el inicio de sesión con contraseña mientras ninguna cuenta tiene una clave.
 - **Software:** no se puede desinstalar un servidor web, una versión de PHP o un servidor de bases de datos que todavía se usa.
 - **Docker:** los proyectos de Compose se comprueban antes de guardarse o iniciarse. Se rechazan los contenedores privilegiados, los puertos abiertos a internet y los montajes de carpetas del sistema.
 
 ### Revisa su propio servidor {#it-checks-its-own-server}
 
-La [revisión de seguridad](./docs/security-check) ejecuta 22 comprobaciones rápidas del servidor cuando la pides o una vez al día, como el inicio de sesión SSH con contraseña, el firewall, las actualizaciones de seguridad pendientes, las bases de datos abiertas a internet, los puertos de Docker que se saltan ufw y los archivos que un sitio web sirve por error, y enlaza cada hallazgo a la página donde se corrige. No envía nada fuera del servidor.
+La [revisión de seguridad](./docs/security-check) ejecuta 28 comprobaciones rápidas del servidor cuando la pides o una vez al día, como el inicio de sesión SSH con contraseña, el firewall, las actualizaciones de seguridad pendientes, las bases de datos abiertas a internet, los puertos de Docker que se saltan ufw y los archivos que un sitio web sirve por error, y enlaza cada hallazgo a la página donde se corrige. No envía nada fuera del servidor.
 
 ### Las copias de seguridad sobreviven al servidor {#backups-survive-the-server}
 
-Las copias de seguridad van al propio servidor y a un almacenamiento compatible con S3, un servidor SFTP o Google Drive, cifradas con una frase de contraseña si quieres. Un servidor nuevo las encuentra en el almacenamiento y restaura los sitios web, con sus bases de datos. Consulta [Restaurar en un servidor nuevo](./docs/restore-new-server).
+Las copias de seguridad van al propio servidor y a un almacenamiento compatible con S3, un servidor SFTP o Google Drive, cifradas con una frase de contraseña si quieres. Un servidor nuevo las encuentra en el almacenamiento y restaura los sitios web, con sus bases de datos, y una copia de los ajustes del panel trae el resto en la misma tarea: certificados, tareas cron, reglas del firewall, alertas, programaciones y cuentas de DNS. Consulta [Restaurar en un servidor nuevo](./docs/restore-new-server).
 
 ### Las versiones están firmadas {#releases-are-signed}
 
@@ -80,7 +81,7 @@ Nefo importa sitios web desde las copias de seguridad de otros paneles: archivos
 Nefo deja fuera algunas cosas a propósito (consulta en la [hoja de ruta](./roadmap#not-planned-and-why) por qué). Elige otro panel si necesitas alguna de estas:
 
 - **Correo en el mismo servidor.** Nefo no tiene servidor de correo: ni buzones, ni webmail, ni filtro de spam. Los sitios web y las alertas envían correo a través del relay SMTP de tu proveedor. La mayoría de los demás paneles incluyen un servidor de correo.
-- **Tu propio servidor DNS.** Nefo no ejecuta servidores de nombres. Administra los registros DNS de tus dominios en Cloudflare.
+- **Tu propio servidor DNS.** Nefo no ejecuta servidores de nombres. Administra los registros DNS de tus dominios en tu proveedor de DNS: Cloudflare, DigitalOcean, Hetzner, Vultr, Akamai (Linode), Amazon Route 53, Porkbun, Namecheap o Gandi.
 - **FTP.** Nefo no tiene servidor FTP. Cada sitio web puede tener una cuenta SFTP, limitada a la carpeta del sitio web.
 - **Muchos servidores desde un solo lugar.** Cada servidor ejecuta su propio Nefo, y en cada uno inicias sesión por separado.
 - **Vender hosting.** Nefo tiene una sola cuenta de administrador por servidor. No tiene revendedores, ni accesos para clientes, ni planes de hosting, ni cuotas.

@@ -28,6 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nefocp/nefo/internal/dbtrash"
 	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/meminfo"
 	"github.com/nefocp/nefo/internal/run"
@@ -83,6 +84,12 @@ type Manager struct {
 
 	fix DumpFixer // adapts imports from the other engine, see SetDumpFixer
 
+	// trash keeps deleted databases for a while (trash.go); free returns
+	// the space available at a path in MB, -1 when unknown (tests replace
+	// it).
+	trash *dbtrash.Trash
+	free  func(path string) int64
+
 	clientMu   sync.Mutex // guards clientOpts
 	clientOpts map[Engine]clientOption
 
@@ -101,7 +108,7 @@ func (m *Manager) SetDumpFixer(f DumpFixer) { m.fix = f }
 func New(r run.Runner, st *store.Store, log *slog.Logger) *Manager {
 	return &Manager{run: r, store: st, log: log, supported: supported, repo: defaultMySQLRepo(),
 		mariaKeyURLs: []string{mariadbKeyURL, mariadbKeyserverURL}, mariaKeyring: mariadbKeyring, mariaList: mariadbRepoList,
-		dumpsDir: DefaultDumpsDir}
+		dumpsDir: DefaultDumpsDir, trash: dbtrash.New(), free: freeDiskMB}
 }
 
 // Status describes the database server.
@@ -496,6 +503,12 @@ func (m *Manager) Delete(ctx context.Context, id int64, confirm string) error {
 	if strings.TrimSpace(confirm) != d.Name {
 		return usererr.New("confirm_mismatch")
 	}
+	return m.deleteLocked(ctx, d)
+}
+
+// deleteLocked is Delete for a caller holding m.mu. DeleteKept uses it
+// once the database is exported (trash.go).
+func (m *Manager) deleteLocked(ctx context.Context, d *store.Database) error {
 	running := m.Status(ctx).Running
 	twins, err := m.remoteTwins(ctx, d, running)
 	if err != nil {
@@ -702,16 +715,23 @@ func (m *Manager) dropImportUser(ctx context.Context, name, user string) {
 	m.log.Info("kept the import user, as objects in the database run as it", "user", user, "db", name)
 }
 
-// writeClientConf writes a client option file with the import account's
-// credentials, readable by root only, and returns its path. The password
-// is never on the command line or in the environment, where other users of
-// the server could read it.
+// writeClientConf writes a client option file with an account's
+// credentials (the import account's, a database user's), readable by root
+// only, and returns its path. The password is never on the command line or
+// in the environment, where other users of the server could read it.
 func writeClientConf(user, password, socket string) (string, error) {
+	// The password goes in double quotes: unquoted, a # starts a comment
+	// anywhere on the line, and validate.DBPassword allows #. The panel's
+	// passwords hold no quote, backslash or line break, which the quotes
+	// would not keep as they are.
+	if strings.ContainsAny(password, "\"\\\r\n") || strings.ContainsAny(user, "\"\\\r\n#' ") {
+		return "", errors.New("the account's name or password can't be written to a client option file")
+	}
 	f, err := os.CreateTemp("", "nefo-import-*.cnf") // mode 0600
 	if err != nil {
 		return "", err
 	}
-	s := fmt.Sprintf("[client]\nuser=%s\npassword=%s\n", user, password)
+	s := fmt.Sprintf("[client]\nuser=%s\npassword=\"%s\"\n", user, password)
 	// With --defaults-file the client reads no other option file, such as
 	// the client settings in /etc/mysql, so this one names the socket the
 	// server really uses.

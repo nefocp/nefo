@@ -5,14 +5,14 @@ description: Kiểm tra bảo mật của Nefo tìm các cài đặt khiến má
 
 # Kiểm tra bảo mật
 
-Kiểm tra bảo mật, có từ v0.24.0, chạy 24 bước kiểm tra nhanh trên máy chủ: SSH còn nhận mật khẩu, tường lửa đang tắt, bản cập nhật bảo mật đang chờ, cơ sở dữ liệu hoặc Redis mở ra Internet, cổng Docker đi vòng qua ufw, file website mà ai cũng tải được, chứng chỉ sắp hết hạn và cài đặt PHP. Mỗi phát hiện có mức độ nghiêm trọng và một nút dẫn tới trang để sửa nó.
+Kiểm tra bảo mật, có từ v0.24.0, chạy 28 bước kiểm tra nhanh trên máy chủ: SSH còn nhận mật khẩu, tường lửa đang tắt, bản cập nhật bảo mật đang chờ, cơ sở dữ liệu hoặc Redis mở ra Internet, cổng Docker đi vòng qua ufw, file website mà ai cũng tải được, chứng chỉ sắp hết hạn và cài đặt PHP. Mỗi phát hiện có mức độ nghiêm trọng và một nút dẫn tới trang để sửa nó.
 
 Việc kiểm tra chạy khi bạn bắt đầu, và mặc định mỗi ngày một lần. Nó không gửi gì ra ngoài máy chủ của bạn. Mở **Kiểm tra bảo mật** trong nhóm **Bảo mật** ở menu bên trái.
 
 ## Chạy kiểm tra {#run-the-check}
 
 1. Bấm **Chạy kiểm tra**. Việc kiểm tra mất vài giây.
-2. Đọc các phát hiện ở tab **Cần sửa**. Mỗi phát hiện có một mức độ:
+2. Đọc các phát hiện ở tab **Chưa xử lý**. Mỗi phát hiện có một mức độ:
    - **Nghiêm trọng**: sửa ngay. Ví dụ: root đăng nhập SSH được bằng mật khẩu, hoặc một website để lộ bản dump cơ sở dữ liệu.
    - **Cảnh báo**: sửa sớm. Ví dụ: tường lửa đang tắt, hoặc có bản cập nhật bảo mật đang chờ.
    - **Lưu ý**: nên biết, thường để nguyên cũng được. Ví dụ: SSH dùng cổng 22.
@@ -29,6 +29,8 @@ Các bộ đếm ở đầu trang cho biết số vấn đề **Nghiêm trọng*
 | SSH dùng cổng 22 | Lưu ý | **Tường lửa & SSH** → SSH |
 | Tường lửa (ufw) chưa cài, hoặc đang tắt | Cảnh báo | **Tường lửa & SSH** |
 | fail2ban chưa cài, không chạy, hoặc không theo dõi SSH (không có jail `sshd`) | Cảnh báo | **Tường lửa & SSH** → fail2ban, hoặc **Dịch vụ** |
+| Chặn quốc gia đang bật nhưng các quy tắc chưa được nạp vào kernel | Cảnh báo | **Tường lửa & SSH** → Chặn quốc gia: lưu lại thiết lập |
+| Một chuyển tiếp cổng dẫn tới cơ sở dữ liệu, bộ nhớ đệm hoặc dịch vụ tương tự, như MySQL/MariaDB, PostgreSQL, Redis, Memcached, MongoDB, Elasticsearch hay PHP-FPM | Cảnh báo | **Tường lửa & SSH** → Chuyển tiếp cổng |
 | Panel được truy cập không qua HTTPS | Nghiêm trọng | `/etc/nefo/config.json` (xem bên dưới) |
 | Panel dùng chứng chỉ tự ký của nó | Lưu ý | **Cài đặt** |
 | Một tài khoản panel chưa bật xác thực hai lớp | Nghiêm trọng | **Tài khoản** |
@@ -42,6 +44,10 @@ Các bộ đếm ở đầu trang cho biết số vấn đề **Nghiêm trọng*
 | Redis không có mật khẩu | Nghiêm trọng trên địa chỉ công khai mà tường lửa cho qua, Cảnh báo trên địa chỉ công khai khác hoặc khi có từ hai website chạy mã trở lên trên máy chủ này, còn lại là Lưu ý | **Cơ sở dữ liệu** → Redis |
 | Memcached đang chạy trong khi có từ hai website chạy mã trở lên | Cảnh báo | **Cơ sở dữ liệu** → Memcached |
 | Một container Docker mở cổng trên mọi địa chỉ | Cảnh báo | **Docker** |
+| Mã của website có thể lắng nghe trên cổng của chương trình khác: [bộ lọc cổng](#bind-filter) không hoạt động trên máy chủ này | Cảnh báo | Xem [bên dưới](#bind-filter) |
+| Một dịch vụ chạy mã website (PHP-FPM, cron, at, một ứng dụng) đang chạy mà không có bộ lọc cổng | Cảnh báo | **Dịch vụ**: khởi động lại dịch vụ đó |
+| Một chương trình nền tạo từ trước khi có bộ lọc cổng vẫn được lắng nghe mọi cổng | Lưu ý | **Chương trình nền** |
+| Các chương trình không chạy bằng root được lắng nghe trên cổng dưới 1024 (`net.ipv4.ip_unprivileged_port_start`) | Cảnh báo, hoặc Lưu ý khi bộ lọc cổng giữ website tránh xa các cổng đó | **Terminal** (xem [bên dưới](#unprivileged-ports)) |
 | Chương trình lưu trữ hoặc view của một cơ sở dữ liệu chạy dưới tài khoản khác, ví dụ `root@localhost` ([chi tiết](#db-definers)) | Cảnh báo | **Cơ sở dữ liệu** |
 | Một website chưa có HTTPS | Cảnh báo | **Website** → (website) → **SSL / HTTPS** |
 | Một website có chứng chỉ nhưng không chuyển hướng sang HTTPS | Lưu ý | **Website** → (website) → **SSL / HTTPS** |
@@ -64,6 +70,50 @@ Một vài chi tiết:
 - **PHP**: việc kiểm tra đọc file `php.ini` và `conf.d` của từng phiên bản PHP, và đọc các pool PHP-FPM để tìm `display_errors` được bật cho riêng một website.
 - **WordPress**: các bản cập nhật lấy từ lần kiểm tra gần nhất ở trang **WordPress** (hoặc tab **WordPress** của website). Kiểm tra bảo mật không bao giờ tự chạy wp-cli. Sau khi bạn cập nhật một website, lần kiểm tra tiếp theo ở đó sẽ cho biết còn lại gì.
 - **Panel không có HTTPS**: Nefo bật HTTPS ngay khi cài. Nếu HTTPS đang tắt, hãy đặt `"enabled": true` trong phần `"tls"` của `/etc/nefo/config.json` rồi chạy `systemctl restart nefo`. Panel chỉ lắng nghe trên 127.0.0.1 thì không bị báo.
+
+## Mã website và cổng của chương trình khác {#bind-filter}
+
+Trên máy chủ Linux, chương trình nào cũng được lắng nghe trên một cổng trống từ 1024 trở lên. Redis, MariaDB, PostgreSQL, Memcached và các website ứng dụng lắng nghe trên những cổng như vậy, tại 127.0.0.1. Trong lúc một chương trình trong số đó khởi động lại, mã của một website (ví dụ một plugin bị hack) có thể chiếm cổng của nó và nhận những gì vốn gửi cho nó: mật khẩu, phiên đăng nhập, truy vấn cơ sở dữ liệu.
+
+Từ 0.27.0, bộ lọc cổng của Nefo giữ mã website tránh xa các cổng đó. Đây là một chương trình rất nhỏ mà kernel chạy mỗi khi một tiến trình xin một cổng:
+
+- PHP-FPM (mọi phiên bản PHP, kể cả phiên bản cài sau này), cron và at (cron job của các website, và những gì user của một website giao cho `at`) không được lắng nghe trên cổng nào.
+- Website ứng dụng chỉ được lắng nghe trên cổng của chính nó, còn chương trình nền chỉ trên các cổng ghi trong **Cổng chương trình lắng nghe** của nó.
+- Các lệnh Nefo chạy bằng user của một website, như **Chạy ngay** của một cron job, wp-cli, Composer, npm và script Git deploy, cũng chịu bộ lọc.
+- Root không bao giờ bị lọc: tiến trình chính của PHP-FPM mở socket của các pool bằng root, cron job của root được phép khởi động máy chủ, còn panel, terminal của panel và shell của chính root vẫn hoạt động như trước.
+- Phía client không bị ảnh hưởng: kết nối đi ra (tới cơ sở dữ liệu, Redis, API, email), DNS và ping vẫn hoạt động như trước.
+
+Các unit này được thêm một drop-in, `/etc/systemd/system/<unit>.d/nefo-bind.conf` (website ứng dụng và chương trình nền có dòng này ngay trong unit của chúng), để gắn bộ lọc khi unit khởi động. Khi panel khởi động, nó gắn bộ lọc vào các unit đang chạy mà không khởi động lại chúng. Mỗi giờ panel lại xem một lần, ví dụ để thấy `at` vừa được cài bằng apt. Bộ lọc không tốn gì khi không có tiến trình nào xin cổng, và không có chương trình nào phải chạy riêng cho nó.
+
+**Khi bộ lọc không hoạt động trên máy chủ này**, việc kiểm tra hiện một cảnh báo kèm lý do:
+
+| Lý do | Cách xử lý |
+|---|---|
+| Bộ lọc cổng cần systemd 249 trở lên | Nefo hỗ trợ systemd 249 trở lên (Ubuntu 22.04, Debian 12 và mới hơn). Hãy nâng cấp bản phân phối |
+| Bộ lọc cổng cần hệ thống control group hợp nhất (cgroup v2) | Xoá `systemd.unified_cgroup_hierarchy=0` khỏi dòng lệnh của kernel (`GRUB_CMDLINE_LINUX` trong `/etc/default/grub`), chạy `update-grub` rồi khởi động lại máy chủ |
+| Kernel từ chối chương trình của bộ lọc cổng | Kernel cũ, hoặc một container (LXC, OpenVZ, Docker) không cho phép chương trình BPF. Hãy dùng máy ảo, hoặc hỏi nhà cung cấp máy chủ |
+| Bộ lọc cổng cần hệ thống tệp BPF tại `/sys/fs/bpf`, nhưng nó chưa được mount | systemd mount nó khi máy chủ khởi động, nên đây thường là một container (LXC, OpenVZ, Docker) không có nó. Hãy dùng máy ảo, hoặc nhờ nhà cung cấp máy chủ mount nó |
+| Kernel đã nhận bộ lọc cổng, nhưng một chương trình thử vẫn lắng nghe được trên một cổng | Hãy báo lỗi kèm các chi tiết mà phát hiện hiển thị |
+| Lần thử bộ lọc cổng của panel đã thất bại | Khởi động lại panel bằng `systemctl restart nefo`. Nếu phát hiện vẫn còn, hãy báo lỗi kèm các chi tiết của nó |
+
+Không có bộ lọc thì mọi thứ vẫn hoạt động như trước, và Nefo vẫn không cấp cho một website ứng dụng hay một chương trình nền cổng của một website ứng dụng hay chương trình nền khác, của panel, hoặc của MariaDB, PostgreSQL, Redis hay Memcached.
+
+**Một dịch vụ không có bộ lọc** đã khởi động trước khi có bộ lọc (được cài bên ngoài panel; panel tìm những dịch vụ như vậy mỗi giờ), hoặc không gắn được bộ lọc vào nó. Hãy khởi động lại dịch vụ đó ở trang **Dịch vụ**.
+
+**Một chương trình nền tạo trước 0.27.0** vẫn được lắng nghe mọi cổng: Nefo không biết nó cần những cổng nào. Khi chương trình chạy, panel kiểm tra nó mỗi giờ và gắn bộ lọc cho nó với các cổng nó đang lắng nghe lúc đó (một queue worker sẽ không có cổng nào). Hoặc mở chương trình ở trang **Chương trình nền**, điền **Cổng chương trình lắng nghe** rồi bấm **Lưu**.
+
+## Cổng dưới 1024 {#unprivileged-ports}
+
+Các cổng dưới 1024, như 80, 443 và 25, bình thường chỉ dành cho root. Khi thiết lập kernel `net.ipv4.ip_unprivileged_port_start` nhỏ hơn 1024, chương trình nào cũng được lắng nghe trên các cổng này: trong lúc web server hay máy chủ mail khởi động lại, một chương trình như vậy có thể chiếm cổng 80 hoặc 443 để nhận yêu cầu của khách truy cập, hoặc xin cấp chứng chỉ cho tên miền của bạn. Bộ lọc cổng giữ mã của các website tránh xa các cổng này, nên khi đó việc kiểm tra hiện một lưu ý thay vì cảnh báo.
+
+Một số chương trình cần giá trị thấp hơn, ví dụ Docker rootless. Nếu không, hãy đặt lại trong terminal với quyền root:
+
+```sh
+grep -r ip_unprivileged_port_start /etc/sysctl.conf /etc/sysctl.d/
+sysctl -w net.ipv4.ip_unprivileged_port_start=1024
+```
+
+Sau đó xoá hoặc sửa dòng mà lệnh đầu tiên tìm thấy, để thiết lập vẫn giữ nguyên sau khi khởi động lại.
 
 ## Chương trình lưu trữ chạy dưới tài khoản khác {#db-definers}
 

@@ -1,24 +1,24 @@
 ---
 title: Security
-description: How Nefo protects its own sign-in, and how to use the security check, the firewall, fail2ban, SSH settings, the web application firewall, country blocking, the file lock and the malware scanner.
+description: How Nefo protects its own sign-in, and how to use the security check, the firewall, fail2ban and its website jails, SSH settings, country blocking for the whole server, port forwarding, the web application firewall, the file lock and the malware scanner.
 ---
 
 # Security
 
-Nefo runs as root, so it protects its own sign-in first: a secret address on a random port, HTTPS from the first start, two-factor authentication, sign-in limits and an activity log. It also manages the server's firewall (ufw), fail2ban and SSH settings with lock-out guards, and protects websites with a web application firewall, rate limits, blocked addresses and a malware scanner.
+Nefo runs as root, so it protects its own sign-in first: a secret address on a random port, HTTPS from the first start, two-factor authentication, sign-in limits and an activity log. It also manages the server's firewall (ufw), fail2ban, SSH settings, country blocking for the whole server and port forwarding with lock-out guards, and protects websites with fail2ban jails, a web application firewall, rate limits, blocked addresses and a malware scanner that can run on a schedule.
 
 This page covers:
 
 - the panel's own protection: the hidden address, HTTPS, sign-in limits, two-factor authentication, sessions and the activity log;
 - the [security check](./security-check), which lists the settings that leave the server open and where to fix each one;
-- the server's firewall (ufw), fail2ban and SSH settings, on the **Firewall & SSH** page;
-- website security: the web application firewall, rate limits, blocked addresses, country blocking, the file lock and the malware scanner.
+- the server's firewall (ufw), fail2ban with its website jails, SSH settings, country blocking for the whole server and port forwarding, on the **Firewall & SSH** page;
+- website security: the web application firewall, rate limits, blocked addresses, country blocking, the file lock and the malware scanner, by hand or on a schedule.
 
 To report a vulnerability, see the [security policy](../security-policy).
 
 ## Security check
 
-**Security check**, in the **Security** group of the left menu, runs 24 quick checks of the server, such as SSH password sign-in, the firewall, waiting security updates, databases open to the internet, Docker ports, files a website serves by mistake and certificates. Each finding links to the page that fixes it. It runs on demand and once a day. See [Security check](./security-check).
+**Security check**, in the **Security** group of the left menu, runs 28 quick checks of the server, such as SSH password sign-in, the firewall, waiting security updates, databases open to the internet, Docker ports, files a website serves by mistake and certificates. Each finding links to the page that fixes it. It runs on demand and once a day. See [Security check](./security-check).
 
 ## The panel's own protection
 
@@ -198,7 +198,7 @@ Rules for remote database access (port 3306 for MariaDB and MySQL, the cluster's
 
 ## Brute-force protection (fail2ban) {#brute-force-protection-fail2ban}
 
-fail2ban blocks addresses that keep failing to sign in, to SSH and to the panel.
+fail2ban blocks addresses that keep failing to sign in, to SSH and to the panel. Its [website jails](#website-jails) can also block addresses that attack your websites.
 
 ### Install fail2ban
 
@@ -216,6 +216,8 @@ A blocked address can't reach the port that the jail protects. The panel's own s
 
 The panel rewrites this file, and its filter in `/etc/fail2ban/filter.d/panel.conf`, so don't edit them by hand. When you change the SSH port, the `sshd` jail follows it.
 
+On a server without the `iptables` command, such as Debian 12 without ufw, fail2ban's default way of blocking would fail without a word. Nefo then makes the jails block with nftables (`banaction = nftables-multiport` in this file), and leaves the system's choice alone where `iptables` exists. It checks this each time it writes the file: when the panel starts (also after an update), every hour, and when you change the SSH port or the website jails.
+
 ### See and unblock addresses
 
 The table lists each **Protected service**, its **Recent failures** and the addresses **Blocked now**, with the number of blocks in total. To unblock an address, select **Unblock** next to it.
@@ -225,6 +227,45 @@ If fail2ban is installed but stopped, start it on the **Services** page.
 ::: tip
 If you blocked yourself from SSH, sign in to the panel from your current network and select **Unblock**. You can also run `fail2ban-client set sshd unbanip 203.0.113.10` from the panel's **Terminal**.
 :::
+
+### Website jails {#website-jails}
+
+The **Website jails** card, below the table, adds three jails that read your websites' access logs and block the addresses that attack them, on ports 80 and 443 only, over TCP and UDP (HTTP/3). A blocked address can still reach SSH and the panel. Every jail is off until you turn it on.
+
+| Jail | What it counts | Default |
+|---|---|---|
+| **WordPress sign-in** (`nefo-wordpress`) | POST requests to `wp-login.php` and `xmlrpc.php` answered with 200. WordPress shows the form again (200) after a wrong password and redirects (302) after a right one, which isn't counted. One `xmlrpc.php` request can try hundreds of passwords. | 10 attempts within 10 minutes, blocked for 60 minutes |
+| **Vulnerability scanners** (`nefo-scan`) | Requests for files only an attacker looks for, whatever the answer: `.env`, `.git/`, `.svn/`, `.hg/`, `.DS_Store`, `.aws/`, `.ssh/`, `.htpasswd`, copies of `wp-config.php`, backup archives such as `backup.zip` or `database.sql`, `eval-stdin.php` and `phpunit/`. Also requests for PHP files that don't exist (404). Other 404s, such as a missing image, aren't counted. | 8 within 10 minutes, 60 minutes |
+| **Password protection** (`nefo-auth`) | Wrong user names or passwords on a website with [password protection](./websites#suspend-redirect-or-password-protect-a-website), or on a folder that an `.htaccess` file protects (HTTP 401 with a user name). The browser's first request carries no user name and isn't counted. | 10 within 10 minutes, 60 minutes |
+
+To turn them on:
+
+1. Go to **Firewall & SSH** → **Brute-force protection (fail2ban)**. fail2ban must be installed.
+2. In **Website jails**, turn on the jails you want.
+3. For each one, set **Attempts**, **Within (minutes)** and **Block for (minutes)**, or select **Default values**. Attempts go from 1 to 1000, the time window from 1 to 1440 minutes, and the block time from 1 to 43200 minutes (30 days).
+4. For **WordPress sign-in**, **Count requests to xmlrpc.php** is ticked. Untick it if you use Jetpack or the WordPress mobile app: they sign in through `xmlrpc.php`. The jail then counts only `wp-login.php`.
+5. Optionally, list addresses in **Never block** (see below).
+6. Select **Save**.
+
+The jails read the access log of every website, such as `example.com.access.log`, on Nginx, Apache and OpenLiteSpeed alike. When you add or delete a website, the jails follow within a minute. When a jail blocks an address, it appears in the table above under the jail's name, and **Unblock** works as for the other jails.
+
+If fail2ban came from an older version of the panel without the `nft` command, the panel installs nftables when you save, with a live log, since fail2ban needs it to block on current Debian and Ubuntu releases.
+
+Nefo writes the jails in `/etc/fail2ban/jail.d/nefo-web.conf` and their filters in `/etc/fail2ban/filter.d/nefo-wordpress.conf`, `nefo-scan.conf` and `nefo-auth.conf`, and removes them when every jail is off. Don't edit them by hand.
+
+#### Never block {#never-block}
+
+**Never block** takes up to 50 addresses or networks, one per line, such as `203.0.113.7` or `198.51.100.0/24`, none wider than a /8 for IPv4 or a /16 for IPv6. No jail blocks them, `sshd` and `panel` included: the panel writes them as fail2ban's `ignoreip` in both files. The server's own addresses, loopback and Cloudflare's addresses are never blocked either.
+
+The card shows your own address. When it is not on the list, it says so: select **Add my address (…)** to add it. Do this if you test your websites with a scanner, or if other people share your network: a jail never blocks the address you list, so your own tests can't lock you out of your websites.
+
+#### Websites behind Cloudflare {#website-jails-behind-cloudflare}
+
+When a website's visitors come through Cloudflare's proxy, the requests reach the server from Cloudflare's addresses, which are never blocked, so the server's firewall can't stop those visitors. The card lists these websites: the ones with **Visitors come through Cloudflare's proxy** turned on, and the ones whose access log ends with requests from Cloudflare's addresses. Use Cloudflare's own firewall rules for them.
+
+#### What the website jails cost {#website-jails-cost}
+
+No extra program runs: the jails run inside fail2ban, which is already running. fail2ban checks each access log once a second and reads only the new lines. In a test with 61 access logs and quiet websites, fail2ban as a whole used about 1.2% of one CPU core (0.8% with one log), and its memory grew by less than 1 MB. A busy website makes fail2ban read more lines.
 
 ## SSH settings
 
@@ -312,9 +353,91 @@ The SFTP accounts of your websites keep their own sign-in method, password or ke
 
 While root can sign in with a password, the panel lists "Root can sign in over SSH with a password" as a serious problem.
 
+## Country blocking for the whole server {#server-country-blocking}
+
+Country blocking on the **Firewall & SSH** page refuses new connections from the countries you choose, on all ports or on the ones you choose, for the whole server. The kernel's firewall (nftables) drops them before they reach any program: SSH, the panel, mail, Docker's published ports, a game server. To block countries on one website only, use that website's own [country blocking](./website-protection) instead.
+
+1. Go to **Firewall & SSH** → **Country blocking**.
+2. Choose **Block the countries below** or **Let in only the countries below**.
+3. Add the countries: type a country's name or its two-letter code, and click it. You can choose up to 100.
+4. Choose the **Ports**: **All ports**, or any of **SSH (port …)**, **The panel and the database tools (ports …)**, **Websites (ports 80 and 443)** and **Other ports**, such as `8080, 3000-3010, 51820/udp` (TCP unless you add `/udp`).
+5. Optionally, list addresses in **Never blocked**, one per line, such as your office's network.
+6. Select **Check**. The first time, the panel downloads the country database (about 5 MB) from db-ip.com. The result shows how many address ranges the rules hold and how much of the kernel's memory they take, your address and its country, and who is connected now (see below).
+7. Select **Save** and confirm.
+
+**All ports** covers every TCP port and the UDP ports below the server's ephemeral range (usually below 32768): the higher UDP ports carry the answers to the server's own requests, such as DNS. **Websites (ports 80 and 443)** covers TCP and UDP (HTTP/3). A [port forward](#port-forwarding) to a port you chose is covered on its outside port too.
+
+To turn it off, choose **Off** and select **Save**.
+
+### What country blocking refuses {#what-country-blocking-refuses}
+
+- Settings that would refuse your own address on SSH, the panel or the database tools are refused, so you can't lock yourself out. Add your address under **Never blocked** first (**Add my address (…)**), or leave those ports out.
+- Before you save, **Check** lists, under **Connected now**, every address connected to SSH, the panel or the database tools, with its country and whether its next connection would be **refused** or **let in**. Connections that are open stay open.
+- At most 200,000 address ranges. Blocking many large countries can go over: choose fewer, or let in only the countries you need.
+
+### What is never blocked {#server-country-never-blocked}
+
+- Connections that are already open: only new ones are refused (a TCP connection's first packet, and UDP to ports below the ephemeral range).
+- The server's own connections to these countries, such as updates, webhooks and backups, and their answers.
+- Loopback, private and other reserved addresses (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` and so on).
+- The addresses and networks under **Never blocked**.
+
+Visitors who come through Cloudflare or another proxy connect from the proxy's addresses. For those websites, block countries in Cloudflare or in the website's own country blocking.
+
+### How it works and what it costs {#server-country-cost}
+
+The rules are an nftables table of their own, `inet nefo_country`, with the countries' address ranges in sets for IPv4 and IPv6, checked before Docker and ufw. They take about 150 bytes of the kernel's memory per address range: under 1 MB for most countries, about 15 MB for the United States, which has the most ranges. Checking a connection against the sets takes no noticeable CPU, and no program runs at rest.
+
+Nefo keeps the rules in `/var/lib/nefo/firewall/country-block.nft`. A small systemd unit, `nefo-country-block.service`, loads them at each boot before the network starts, and exits. ufw reloads don't touch them. The country data comes from the same DB-IP database as the websites' country blocking, refreshed every month: the panel loads the rules again when a new edition arrives, and when you change the SSH port. The tab shows **On** and how many connections it refused since the rules were loaded.
+
+## Port forwarding {#port-forwarding}
+
+Port forwarding passes the connections to a port of this server on to another port of this server (for example 2222 to 22), or to a port of another host (for example 8443 to 10.0.0.5:443). It needs ufw.
+
+1. Go to **Firewall & SSH** → **Port forwarding**.
+2. Select **Add forward**.
+3. Choose the **Protocol**: TCP or UDP.
+4. In **Port on this server**, enter the port that receives the connections.
+5. In **Goes to**, choose **A port of this server**, or **Another host** and enter the **Host's IPv4 address**.
+6. In **Its port**, enter the target port.
+7. Optionally, add a **Comment** of up to 60 characters, without quotes.
+8. Select **Add**. If the panel shows warnings, read them and select **Add anyway** to go ahead.
+
+The forwards take effect while the firewall is on. If it is off, the page says so: they start when you turn it on.
+
+The target port stays closed to direct connections: only the connections that come through the forward are let in. Forwards to this server work over IPv4 and IPv6, forwards to another host over IPv4. To remove a forward, select the bin icon on its row and confirm.
+
+### What port forwarding refuses {#what-port-forwarding-refuses}
+
+- SSH's, the panel's and the database tools' own ports can't be forwarded, and the panel's and the database tools' ports can't be a target: only the firewall decides who reaches them.
+- A port that a program on the server already uses, or one that is already forwarded.
+- A program that listens on `127.0.0.1` only: a forward can't reach it. Make it listen on all addresses (`0.0.0.0`) instead.
+- Another host by an IPv6 address, or by a loopback, link-local or multicast address.
+- More than 50 forwards.
+
+The panel warns, and asks you to confirm with **Add anyway**, when:
+
+- the firewall doesn't let everyone reach the target port, but through the forward everyone can;
+- the target is a service that should rarely face the internet, such as MySQL/MariaDB (3306), PostgreSQL (5432), Redis (6379), Memcached (11211), MongoDB (27017), Elasticsearch (9200) or PHP-FPM (9000);
+- the target is SSH, which opens SSH on one more port (fail2ban and country blocking still apply to it);
+- no program listens on the target port now;
+- the target is another host: IPv4 forwarding is turned on, and the host sees every connection coming from this server's address.
+
+### How it works {#how-port-forwarding-works}
+
+The rules live in ufw. Nefo adds a marked block to `/etc/ufw/after.init`, which ufw runs each time it starts or stops. The block runs `/etc/ufw/nefo-forward.init`, which loads the rules from `/etc/ufw/nefo-forward.rules` and `/etc/ufw/nefo-forward6.rules`. So the forwards stay through `ufw reload` and reboots, and go away while ufw is off. Don't edit these files by hand.
+
+For a forward to another host, Nefo turns on IPv4 forwarding in `/etc/sysctl.d/60-nefo-forward.conf`. When the last such forward goes, it turns it off again if it was off before and Docker, which needs it too, isn't running. When the last forward goes, `after.init` is left exactly as it was.
+
+fail2ban's bans and country blocking still apply to forwarded connections. Port forwarding costs nothing at rest: the rules are part of the firewall.
+
 ## Website security
 
 Each website has its own security settings. Go to **Websites**, open the website by selecting its name or **Settings**, and use the tabs under **Security**.
+
+### Ports a website can't take {#bind-filter}
+
+Each website's code runs as its own Linux user, but any program may listen on a free port from 1024 up. Since 0.27.0, Nefo's bind filter keeps website code off the ports of Redis, the databases and the other websites' apps, which a hacked website could otherwise take while they restart. PHP, cron jobs, `at` jobs and the commands Nefo runs as a website's user may not listen on any port; an app website may listen on its own port, and a background program on the ports it was given. Outgoing connections are not affected, and root is never filtered. The [security check](./security-check#bind-filter) tells when the filter doesn't work on the server.
 
 ### Web application firewall
 
@@ -373,7 +496,7 @@ The scanner reads the website's folder, such as `/var/www/example.com`. It skips
 
 Each finding shows the file, the line and a short excerpt. A PHP file in an uploads folder that holds only a comment, like WordPress's "Silence is golden" `index.php`, is not reported.
 
-The panel keeps the latest scan of each website. It doesn't scan on a schedule: start a scan when you want one.
+The panel keeps the latest scan of each website. To scan every website on a schedule, see [Scheduled scan of every website](#scheduled-malware-scan).
 
 ### Quarantine and restore
 
@@ -398,6 +521,30 @@ ClamAV is an optional, extra scan engine.
 2. On **Malware scan**, tick **Also scan with ClamAV (slower, needs about 1.4 GB of free memory)** and select **Scan now**.
 
 ClamAV needs about 1.4 GB of free memory while it scans, so it suits servers with 2 GB or more. If less memory is free, the panel skips ClamAV and says so in the report. ClamAV runs at the lowest CPU priority and skips files over 25 MB. Its findings are marked high.
+
+### Scheduled scan of every website {#scheduled-malware-scan}
+
+The panel can scan all websites on a schedule and send an alert when it finds new suspicious files. It is off until you turn it on.
+
+1. Go to **Websites** → (any site) → **Malware scan**. The **Scheduled scan of every website** card is the same on every website.
+2. Turn on **Scan every website on a schedule**.
+3. Choose **How often**: **Every day** or **Every week**, the **Day** for a weekly scan, and the **Time (server time)**. The default is every week, on Sunday at 03:00.
+4. Leave **Send an alert when new suspicious files are found (through the channels of Settings → Alerts)** ticked to get an alert. Set up the channels in [Alerts](./mail-alerts).
+5. If ClamAV is installed, you can tick **Also scan with ClamAV (it needs about 1.4 GB of free memory)**.
+6. Select **Save**.
+
+A new schedule starts at its next time, not at the one just past. **Scan every website now** starts a round at once.
+
+How a round runs:
+
+- It scans the websites one after the other, at the lowest CPU and disk priority (like `nice -n 19 ionice -c 3`), and updates each website's scan report.
+- Before each website, it checks whether the server is busy: a load average over the last minute of at least one per CPU, or less than 150 MB of memory available. It then waits, checking every minute. After 15 minutes it pauses, and tries again every hour, on the same day, with the websites it hasn't scanned yet. If the server is still busy when the day ends, the round stops: the alert lists what it found so far, and the next round starts at the next scheduled time.
+- A round that a panel restart cuts goes on shortly after, on the same day.
+- New findings are the ones the website's previous scan didn't report: a new file, or a file changed since. At the end of the round, one alert lists them (up to 30 files). Nothing is quarantined on its own: review the findings on each website's **Malware scan** tab and decide.
+
+The card shows the next scan, the progress of a round that is running, a pause and why, and the result of the last round with its new findings. Each round is also recorded in the [activity log](#activity-log).
+
+The scan costs disk reads and CPU time while it runs, at the lowest priority, and nothing at rest. With ClamAV, it also needs about 1.4 GB of free memory while ClamAV scans.
 
 ### Country blocking and file lock
 

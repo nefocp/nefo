@@ -55,6 +55,16 @@ type Settings struct {
 	SSHLogins   string `json:"ssh_logins"`
 	SSHFailed   int    `json:"ssh_failed"` // failed SSH attempts in 10 minutes that send an alert; 0 = off
 	PanelLogins string `json:"panel_logins"`
+
+	// Domain expiry alerts (domains.go). Off by default: the lookups send
+	// the websites' domain names to their registries.
+	DomainExpiry bool `json:"domain_expiry"`
+
+	// The daily report (report.go): at ReportHour (0-23, server time),
+	// through ReportChannels (every configured channel when empty).
+	Report         bool     `json:"report"`
+	ReportHour     int      `json:"report_hour"`
+	ReportChannels []string `json:"report_channels"`
 }
 
 // HasTelegram and HasEmail report which channels are configured.
@@ -88,6 +98,9 @@ func (s *Settings) Validate() error {
 	if err := s.validateLogins(); err != nil {
 		return err
 	}
+	if err := s.validateReport(); err != nil {
+		return err
+	}
 	for _, p := range []int{s.CPUPercent, s.MemPercent, s.DiskPercent} {
 		if p != 0 && (p < 10 || p > 100) {
 			return usererr.New("invalid_threshold")
@@ -111,13 +124,24 @@ type Monitor struct {
 	active map[string]time.Time // alert key -> last sent
 
 	logins *loginWatch // sign-in alerts (logins.go)
+
+	top     TopSource    // the busiest processes, for CPU and memory alerts (top.go)
+	read    counters     // the kernel's counters, read once a minute; tests replace them
+	domains *domainWatch // domain expiry (domains.go)
+	report  ReportSource // the daily report's facts from the rest of the panel (report.go)
+	slow    sync.Mutex   // held by the minute's slow work (lookups, the report), see Run
+	now     func() time.Time
+	zone    *zoneCache // the server's time zone for the daily report (report.go)
+
+	compactor compactor // the history's compaction, in the background (history.go)
 }
 
 // New returns a Monitor. services reports the state of the units to watch.
 func New(st *store.Store, sys *system.Collector, log *slog.Logger, services func(context.Context) map[string]string) *Monitor {
 	return &Monitor{store: st, sys: sys, log: log, services: services,
 		http: &http.Client{Timeout: 20 * time.Second}, hooks: newHookClient(defaultHookNet()), active: map[string]time.Time{},
-		logins: &loginWatch{now: time.Now}}
+		logins: &loginWatch{now: time.Now}, read: systemCounters(), domains: newDomainWatch(defaultHookNet()), now: time.Now,
+		zone: &zoneCache{path: "/etc/localtime"}}
 }
 
 // Settings returns the alert settings without secrets.
@@ -136,7 +160,8 @@ func mask(s string) string {
 }
 
 func (m *Monitor) settings(ctx context.Context) (Settings, error) {
-	s := Settings{SMTPPort: 587, CPUPercent: 90, MemPercent: 90, DiskPercent: 90, Services: true, Events: true}
+	s := Settings{SMTPPort: 587, CPUPercent: 90, MemPercent: 90, DiskPercent: 90, Services: true, Events: true,
+		ReportHour: defaultReportHour, ReportChannels: []string{}}
 	v, err := m.store.Setting(ctx, settingsKey)
 	if err != nil || v == "" {
 		return s, err
@@ -171,12 +196,17 @@ func (m *Monitor) Save(ctx context.Context, s Settings) error {
 // ---- collecting ----
 
 // Run samples the server every minute, checks the alert rules and keeps
-// seven days of history, until ctx is done.
+// the history as long as the retention setting says (history.go), until
+// ctx is done. The domain lookups and the daily report run beside it, one
+// minute's worth at a time, so a slow registry never delays a sample.
 func (m *Monitor) Run(ctx context.Context) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
-	purged := time.Time{}
-	net, netAt := system.NetCounters(), time.Now()
+	m.compactor.mu.Lock()
+	m.compactor.ctx = ctx
+	m.compactor.mu.Unlock()
+	compacted := time.Time{}
+	smp := m.newSampler(time.Now())
 	for {
 		select {
 		case <-ctx.Done():
@@ -189,22 +219,22 @@ func (m *Monitor) Run(ctx context.Context) {
 			continue
 		}
 		now := time.Now()
-		mt := store.Metric{Time: now, CPU: st.CPUPercent, Mem: pct(st.MemUsed, st.MemTotal), Disk: pct(st.DiskUsed, st.DiskTotal), Load1: st.Load1}
-		if cur := system.NetCounters(); cur != nil {
-			if net != nil {
-				rx, tx := system.NetRate(net, cur, now.Sub(netAt))
-				mt.NetRx, mt.NetTx = &rx, &tx
-			}
-			net, netAt = cur, now
-		}
+		mt := smp.sample(st, now)
 		if err := m.store.AddMetric(ctx, mt); err != nil {
 			m.log.Warn("store metric", "err", err)
 		}
-		if now.Sub(purged) > time.Hour {
-			m.store.PurgeMetricsBefore(ctx, now.Add(-7*24*time.Hour))
-			purged = now
+		if now.Sub(compacted) > time.Hour {
+			m.requestCompact() // history.go
+			compacted = now
 		}
 		m.check(ctx, mt)
+		if m.slow.TryLock() {
+			go func() {
+				defer m.slow.Unlock()
+				m.watchDomains(ctx, now) // domains.go
+				m.dailyReport(ctx, now)  // report.go
+			}()
+		}
 	}
 }
 
@@ -250,22 +280,28 @@ func (m *Monitor) check(ctx context.Context, mt store.Metric) {
 	}
 
 	m.mu.Lock()
-	var send []string
+	var send, keys []string
 	now := time.Now()
 	for key, text := range problems {
 		if last, ok := m.active[key]; !ok || now.Sub(last) > 6*time.Hour {
 			m.active[key] = now
 			send = append(send, "⚠️ "+text)
+			keys = append(keys, key)
 		}
 	}
 	for key := range m.active {
 		if _, still := problems[key]; !still && !strings.HasPrefix(key, "event:") {
 			delete(m.active, key)
 			send = append(send, "✅ Resolved: "+describe(key))
+			keys = append(keys, "")
 		}
 	}
 	m.mu.Unlock()
-	for _, text := range send {
+	for i, text := range send {
+		// A CPU or memory alert names the busiest processes of the moment.
+		if lines := m.topText(ctx, keys[i]); lines != "" {
+			text += "\n" + lines
+		}
 		m.send(ctx, s, text)
 	}
 }

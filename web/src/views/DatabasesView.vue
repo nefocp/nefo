@@ -20,6 +20,9 @@ import DbSlowLog from '../components/DbSlowLog.vue'
 import DbPostgres from '../components/DbPostgres.vue'
 import DbMemcached from '../components/DbMemcached.vue'
 import DbDefiners from '../components/DbDefiners.vue'
+import DbDeleteModal from '../components/DbDeleteModal.vue'
+import DbTrash from '../components/DbTrash.vue'
+import DbTables from '../components/DbTables.vue'
 import { useJob } from '../composables/useJob.js'
 import DbToolBlocked from '../components/DbToolBlocked.vue'
 import { openDBTool } from '../dbtools.js'
@@ -41,7 +44,9 @@ const error = ref('')
 const notice = ref('')
 const creds = ref(null) // credentials being shown
 
-const { job, running: jobRunning, watch: watchJob, resume, clear: clearJob } = useJob(() => Promise.all([load(), refreshFeatures(true)])) // the engine's name follows an install
+const trash = ref(null) // DbTrash: deleted databases
+const trashDays = ref(7)
+const { job, running: jobRunning, watch: watchJob, resume, clear: clearJob } = useJob(() => Promise.all([load(), refreshFeatures(true), trash.value?.load()])) // the engine's name follows an install
 
 async function load() {
   try {
@@ -184,32 +189,30 @@ async function setPassword() {
   }
 }
 
-// ---- delete ----
+// ---- delete (a copy is kept first: DbDeleteModal, DbTrash) ----
 const deleting = ref(null)
-const confirmText = ref('')
 
 function askDelete(d) {
   clearMessages()
   deleting.value = d
-  confirmText.value = ''
 }
 
-async function remove() {
+async function deleted({ job: j }) {
   const d = deleting.value
-  busy.value = true
-  try {
-    const res = await api('DELETE', `api/databases/${d.id}`, { confirm: confirmText.value.trim() })
-    // MariaDB restarts when the last database with remote access goes.
-    if (res?.job) watchJob(res.job)
-    notice.value = t('databases.deleted', { name: d.name })
-    deleting.value = null
-    if (creds.value?.id === d.id) creds.value = null
-    await load()
-  } catch (e) {
-    error.value = errorMessage(e)
-  } finally {
-    busy.value = false
-  }
+  deleting.value = null
+  if (creds.value?.id === d.id) creds.value = null
+  // With a copy, a job exports and drops it; without, MariaDB may restart
+  // when the last database with remote access goes.
+  if (j) watchJob(j)
+  if (!j || j.status !== 'running') notice.value = t('databases.deleted', { name: d.name })
+  await load()
+}
+
+// ---- tables: check, repair, optimize, analyze, convert ----
+const tablesOf = ref(null)
+function tablesStarted(j) {
+  tablesOf.value = null
+  watchJob(j)
 }
 
 // ---- import ----
@@ -306,9 +309,10 @@ function actions(d) {
     { label: t('databases.export'), icon: 'download', href: `api/databases/${d.id}/export` },
     ...(phpmyadmin.value ? [{ label: t('databases.open_phpmyadmin'), icon: 'external', onClick: () => openTool('phpmyadmin', pmaPath(d.name)) }] : []),
     { label: t('databases.import'), icon: 'upload', onClick: () => openImport(d) },
+    { label: t('databases.tables.action'), icon: 'grid', disabled: jobRunning.value, onClick: () => { clearMessages(); tablesOf.value = d } },
     { label: t('databases.change_password'), icon: 'refresh', onClick: () => newPassword(d) },
     { label: t('databases.remote'), icon: 'globe', disabled: jobRunning.value, onClick: () => openRemote(d) },
-    { label: t('websites.delete'), icon: 'trash', danger: true, onClick: () => askDelete(d) },
+    { label: t('websites.delete'), icon: 'trash', danger: true, disabled: jobRunning.value, onClick: () => askDelete(d) },
   ]
 }
 
@@ -328,7 +332,7 @@ function definersStarted(j) {
 
 onMounted(async () => {
   await load()
-  resume(['install_db', 'db_restart', 'fix_db_definers'])
+  resume(['install_db', 'db_restart', 'fix_db_definers', 'db_delete', 'db_restore', 'db_tables'])
 })
 </script>
 
@@ -494,6 +498,7 @@ onMounted(async () => {
               </table>
             </div>
           </section>
+          <DbTrash ref="trash" engine="mysql" :disabled="jobRunning" @job="watchJob" @days="(n) => (trashDays = n)" />
         </template>
       </template>
 
@@ -530,19 +535,8 @@ onMounted(async () => {
       </form>
     </Modal>
 
-    <Modal v-if="deleting" danger :title="t('databases.delete_title', { name: deleting.name })" @close="deleting = null">
-      <p>{{ t('databases.delete_body') }}</p>
-      <form class="stack" @submit.prevent="remove">
-        <label class="field">
-          <span>{{ t('websites.delete_confirm', { domain: deleting.name }) }}</span>
-          <input v-model="confirmText" class="input mono" autocomplete="off" spellcheck="false" required />
-        </label>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" @click="deleting = null">{{ t('common.cancel') }}</button>
-          <button class="btn btn-danger btn-solid" :disabled="busy || confirmText.trim() !== deleting.name"><Icon name="trash" />{{ t('websites.delete') }}</button>
-        </div>
-      </form>
-    </Modal>
+    <DbDeleteModal v-if="deleting" :db="deleting" :url="`api/databases/${deleting.id}`" :body="t('databases.delete_body')" :days="trashDays" @close="deleting = null" @deleted="deleted" />
+    <DbTables v-if="tablesOf" :db="tablesOf" :engine="engineName" @close="tablesOf = null" @started="tablesStarted" />
 
     <Modal v-if="pwFor" :title="t('databases.password_title', { name: pwFor.name })" @close="pwFor = null">
       <p v-if="pwError" class="alert alert-crit pre-wrap" role="alert">{{ pwError }}</p>

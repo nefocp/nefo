@@ -19,7 +19,13 @@ import (
 // poolData check them again before rendering, so a bug elsewhere can never
 // inject directives into Nginx or PHP configuration.
 
-var funcs = template.FuncMap{"app": func() string { return version.AppName }, "dir": path.Dir}
+var funcs = template.FuncMap{
+	"app": func() string { return version.AppName },
+	"dir": path.Dir,
+	// proxyclear: the forwarding headers removed from proxied requests
+	// (see proxyheaders.go).
+	"proxyclear": func() []string { return proxyClearHeaders },
+}
 
 func mustTemplate(name, text string) *template.Template {
 	return template.Must(template.New(name).Funcs(funcs).Option("missingkey=error").Parse(text))
@@ -96,6 +102,13 @@ map $http_upgrade $panel_connection_upgrade {
     default upgrade;
     ''      close;
 }
+{{- if .NamesHash}}
+
+# Room for long website names: Nginx's default bucket (64 bytes on most
+# machines) holds names of up to 46 characters, and a longer one fails the
+# configuration test. 512 holds any domain name (253 characters at most).
+server_names_hash_bucket_size {{.NamesHashSize}};
+{{- end}}
 {{- if .Gzip}}
 
 # Compression for CSS, JavaScript, JSON, SVG and fonts too: Debian and
@@ -121,7 +134,17 @@ type hookData struct {
 	SnippetDir string
 	WAF        bool
 	Gzip       []string // compression directives, see gzipDirectives
+	// NamesHash sets server_names_hash_bucket_size, unless another file of
+	// the http block sets it (a directive set twice is an error).
+	NamesHash bool
 }
+
+// NamesHashSize is the hook's server_names_hash_bucket_size. Nginx (64-bit)
+// needs a bucket of 16 bytes plus the name's length + 2 rounded up to 8:
+// 272 for the longest domain name, 253 characters.
+func (hookData) NamesHashSize() int { return namesHashBucket }
+
+const namesHashBucket = 512
 
 // gzipSettings are the compression directives the panel wants in the http
 // block. text/html is always compressed once gzip is on, and nginx warns
@@ -137,17 +160,24 @@ var gzipSettings = []struct{ name, line string }{
 		"application/wasm image/svg+xml image/x-icon font/ttf font/otf application/vnd.ms-fontobject;"},
 }
 
-// gzipDirectives returns the compression directives that the other files
-// of the http block (nginx.conf and the rest of conf.d, given as their
-// text) don't set already. Commented-out lines don't count.
-func gzipDirectives(httpConf string) []string {
+// httpDirectives returns the names of the directives a configuration text
+// sets (the first word of each line). Commented-out lines don't count.
+func httpDirectives(conf string) map[string]bool {
 	set := map[string]bool{}
-	for _, line := range strings.Split(httpConf, "\n") {
+	for _, line := range strings.Split(conf, "\n") {
 		line, _, _ = strings.Cut(line, "#")
 		if f := strings.Fields(strings.TrimSpace(line)); len(f) > 0 {
 			set[f[0]] = true
 		}
 	}
+	return set
+}
+
+// gzipDirectives returns the compression directives that the other files
+// of the http block (nginx.conf and the rest of conf.d, given as their
+// text) don't set already. Commented-out lines don't count.
+func gzipDirectives(httpConf string) []string {
+	set := httpDirectives(httpConf)
 	var out []string
 	for _, g := range gzipSettings {
 		if !set[g.name] {
@@ -169,6 +199,7 @@ var vhostTmpl = func() *template.Template {
 	template.Must(t.New("geo").Parse(vhostGeo))
 	template.Must(t.New("upstream").Parse(vhostUpstream))
 	template.Must(t.New("realip").Parse(vhostRealIP))
+	template.Must(t.New("proxyheaders").Parse(vhostProxyHeaders))
 	return t
 }()
 
@@ -320,9 +351,7 @@ const vhostBody = `
         proxy_pass http://127.0.0.1:{{.ProxyPort}};
         proxy_http_version 1.1;
         proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+{{- template "proxyheaders" .}}
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $panel_connection_upgrade;
         proxy_read_timeout 300s;
@@ -503,8 +532,12 @@ type vhostData struct {
 	// Nginx includes CFInclude, the shared file that trusts CF-Connecting-IP
 	// from Cloudflare's addresses; Apache trusts it from CFTrusted
 	// (Cloudflare's prefixes), for the setting and for country blocking.
+	// CFRealIP is the setting itself (Nginx and Apache): only then does a
+	// backend get CF-Connecting-IP, set to the visitor's address (see
+	// proxyheaders.go).
 	CFInclude string
 	CFTrusted []string
+	CFRealIP  bool
 }
 
 func (d *vhostData) check() error {
@@ -612,6 +645,13 @@ pm.max_requests = 500
 
 chdir = /
 security.limit_extensions = .php
+{{- if .SlowSec}}
+slowlog = {{.SlowLog}}
+request_slowlog_timeout = {{.SlowSec}}s
+{{- end}}
+{{- if .TerminateSec}}
+request_terminate_timeout = {{.TerminateSec}}s
+{{- end}}
 env[TMPDIR] = {{.Root}}/tmp
 
 php_admin_value[open_basedir] = {{.Root}}/
@@ -656,6 +696,12 @@ type poolData struct {
 	// PHP is the pool's PHP version: every directive must be one its
 	// PHP-FPM knows (see poolDirectiveSince). "" checks the names only.
 	PHP string
+	// SlowSec, when set, writes the stack trace of requests that run
+	// longer than that many seconds to SlowLog, a root-only file
+	// (phpslow.go). TerminateSec, when set, ends requests that run longer.
+	SlowSec      int
+	SlowLog      string
+	TerminateSec int
 }
 
 // poolDirectiveSince lists the PHP-FPM pool directives, with the first PHP
@@ -774,6 +820,10 @@ func renderPool(d poolData) ([]byte, error) {
 		return nil, fmt.Errorf("refusing to render pool settings %q %d %q", d.PM, d.Workers, d.Disabled)
 	}
 	d.Start, d.Spare = min(2, d.Workers), max(1, d.Workers/2)
+	if d.SlowSec < 0 || d.SlowSec > MaxPHPSlowLog || d.TerminateSec < 0 || d.TerminateSec > MaxPHPTerminate ||
+		(d.SlowSec > 0 && (d.SlowLog == "" || !safePath(d.SlowLog))) {
+		return nil, fmt.Errorf("refusing to render the slow log %q (%d s) or the time limit %d s", d.SlowLog, d.SlowSec, d.TerminateSec)
+	}
 	if d.PHP != "" && validate.PHPVersion(d.PHP) != nil {
 		return nil, fmt.Errorf("refusing to render a pool for PHP %q", d.PHP)
 	}

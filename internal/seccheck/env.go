@@ -18,6 +18,8 @@ type Env struct {
 	Shadow    string // /etc/shadow
 	PHPDir    string // /etc/php: <version>/fpm/php.ini, conf.d and pool.d
 	RedisConf string // /etc/redis/redis.conf
+	// UnprivPorts is the kernel's lowest port any program may listen on.
+	UnprivPorts string // /proc/sys/net/ipv4/ip_unprivileged_port_start
 	// Probe asks this server's own web server for a path of a website and
 	// returns the status code of the answer (see LocalProbe).
 	Probe func(ctx context.Context, domain, path string) (int, error)
@@ -32,7 +34,8 @@ type Env struct {
 
 // DefaultEnv is the real server.
 func DefaultEnv() Env {
-	return Env{Passwd: "/etc/passwd", Shadow: "/etc/shadow", PHPDir: "/etc/php", RedisConf: "/etc/redis/redis.conf", Probe: LocalProbe}
+	return Env{Passwd: "/etc/passwd", Shadow: "/etc/shadow", PHPDir: "/etc/php", RedisConf: "/etc/redis/redis.conf",
+		UnprivPorts: "/proc/sys/net/ipv4/ip_unprivileged_port_start", Probe: LocalProbe}
 }
 
 func (e Env) withDefaults() Env {

@@ -31,10 +31,10 @@ Setiap server punya satu akun panel, `admin`. Nefo tidak punya login terpisah un
 ### Situs web {#websites}
 
 - Jalankan situs web PHP, statis, dan aplikasi (Node.js, Python, atau Java) di Nginx, Apache, atau OpenLiteSpeed, serta situs web reverse proxy yang meneruskan ke alamat lain. Setiap situs web mendapat pengguna Linux sendiri, dan bisa juga akun SFTP yang terkunci di foldernya. Kloning situs web ke domain baru, dan hapus situs web dengan mencadangkannya lebih dulu. Lihat [Situs web](./websites).
-- Aktifkan HTTPS dengan sertifikat Let's Encrypt gratis yang diperpanjang otomatis, sertifikat wildcard lewat DNS Cloudflare, atau sertifikat Anda sendiri. Lihat [Sertifikat SSL](./ssl).
+- Aktifkan HTTPS dengan sertifikat Let's Encrypt gratis yang diperpanjang otomatis, sertifikat wildcard lewat penyedia DNS Anda, atau sertifikat Anda sendiri. Lihat [Sertifikat SSL](./ssl).
 - Blokir atau izinkan pengunjung berdasarkan negara, dan kunci kode situs web agar hanya bisa dibaca oleh PHP-nya. Lihat [Pemblokiran negara dan penguncian file](./website-protection).
 - Deploy dari GitHub, GitLab, Gitea, atau server Git apa pun, sesuai permintaan atau pada setiap push. Lihat [Deploy dari Git](./git-deploy).
-- Jaga situs WordPress tetap mutakhir, dengan cadangan basis data sebelum setiap pembaruan, mode pemeliharaan, dan salinan staging. Lihat [Toolkit WordPress](./wordpress).
+- Jaga situs WordPress tetap mutakhir, dengan cadangan basis data sebelum setiap pembaruan, mode pemeliharaan, dan salinan staging, masuk ke WP Admin dari panel, dan periksa file dengan checksum WordPress.org. Lihat [Toolkit WordPress](./wordpress).
 - Instal 42 aplikasi dengan satu klik: aplikasi PHP seperti WordPress, Joomla, Nextcloud, dan Laravel, serta aplikasi Docker seperti Ghost, Uptime Kuma, n8n, Gitea, Grafana, dan Jellyfin. Lihat [Toko aplikasi](./apps).
 
 ### Data {#data}
@@ -49,12 +49,12 @@ Setiap server punya satu akun panel, `admin`. Nefo tidak punya login terpisah un
 
 - Instal dan copot setiap komponen (server web, versi PHP dan ionCube Loader, MariaDB atau MySQL, PostgreSQL, Redis, Node.js, Python, Java, Docker, dan lainnya). Nefo menolak menghapus komponen yang masih dipakai situs web, basis data, atau kontainer. Lihat [Perangkat lunak](./software).
 - Jalankan kontainer Docker dan proyek Compose. Nefo memeriksa file Compose untuk pengaturan yang tidak aman, seperti kontainer privileged atau port yang terbuka ke internet. Lihat [Docker](./docker).
-- Kendalikan firewall (ufw), fail2ban, pengaturan SSH, firewall aplikasi web per situs web, dan pemindai malware. Lihat [Keamanan](./security).
-- Jalankan pemeriksaan keamanan: 24 pemeriksaan cepat atas server, masing-masing dengan tautan ke perbaikannya, sesuai permintaan atau setiap hari. Lihat [Pemeriksaan keamanan](./security-check).
+- Kendalikan firewall (ufw) dengan penerusan port, fail2ban dengan jail untuk situs web, pemblokiran negara untuk seluruh server, pengaturan SSH, firewall aplikasi web per situs web, dan pemindai malware dengan pemindaian terjadwal. Lihat [Keamanan](./security).
+- Jalankan pemeriksaan keamanan: 28 pemeriksaan cepat atas server, masing-masing dengan tautan ke perbaikannya, sesuai permintaan atau setiap hari. Lihat [Pemeriksaan keamanan](./security-check).
 - Gunakan terminal di browser, dan kelola layanan, proses, program latar belakang, serta tugas cron. Lihat [Alat sistem](./system).
 - Pantau apakah setiap situs web merespons, lengkap dengan uptime dan waktu responsnya. Lihat [Pemantauan](./websites#monitoring).
 - Biarkan situs web mengirim email lewat relay SMTP, dan terima peringatan lewat Telegram, email, Discord, Slack, atau webhook, juga saat seseorang masuk. Lihat [Email dan peringatan](./mail-alerts).
-- Kelola record DNS zona Cloudflare Anda, arahkan domain situs web ke server ini, dan tambahkan record MX, SPF, dan DMARC dari penyedia email Anda. Lihat [DNS (Cloudflare)](./dns).
+- Kelola record DNS zona Anda di Cloudflare dan penyedia DNS lain, arahkan domain situs web ke server ini, dan tambahkan record MX, SPF, dan DMARC dari penyedia email Anda. Lihat [DNS](./dns).
 
 ## Keamanan panel itu sendiri {#security-of-the-panel-itself}
 
@@ -68,7 +68,7 @@ Nefo berjalan sebagai root, jadi ia melindungi halaman masuknya sendiri:
 ## Apa yang tidak dilakukan Nefo {#what-nefo-doesn-t-do}
 
 - **Tidak ada server email.** Nefo tidak menerima email dan tidak menyediakan kotak surat. Situs web dan peringatan mengirim email lewat relay SMTP di penyedia email. Gunakan penyedia email untuk kotak surat Anda.
-- **Tidak ada server DNS atau FTP.** Nefo mengelola record DNS domain Anda di Cloudflare, dan setiap situs web bisa punya akun SFTP sebagai pengganti FTP.
+- **Tidak ada server DNS atau FTP.** Nefo mengelola record DNS domain Anda di penyedia DNS Anda (Cloudflare, DigitalOcean, Hetzner, Vultr, Akamai, Route 53, Porkbun, Namecheap, atau Gandi), dan setiap situs web bisa punya akun SFTP sebagai pengganti FTP.
 - **Satu server per panel.** Setiap server menjalankan Nefo-nya sendiri. Mengelola beberapa server dari satu panel tidak direncanakan (lihat [peta jalan](../roadmap#not-planned-and-why)).
 - **Tidak ada akun untuk pelanggan.** Hanya ada satu akun administrator per server.
 - **Tidak ada akun email, DNS, atau FTP saat mengimpor.** Impor dari cPanel membawa situs web, basis data, sertifikat, dan tugas cron. Lihat [Apa yang tidak diimpor](./import#what-is-not-imported).
@@ -102,7 +102,7 @@ Atas inisiatifnya sendiri, panel hanya terhubung ke server lain untuk tugas-tuga
 Semua hal lain hanya terjadi karena Anda memintanya:
 
 - **Pembaruan:** Nefo memeriksa versi baru hanya saat Anda mengklik **Periksa pembaruan** atau menjalankan `nefo update`. Nefo tidak pernah memperbarui dirinya sendiri. Lihat [Pembaruan](./update).
-- **Hal yang Anda siapkan:** peringatan (Telegram, server SMTP Anda, Discord, Slack, atau webhook Anda), pemantauan situs web (situs web Anda, lewat domainnya, seperti pengunjung), cadangan jarak jauh (penyimpanan S3 atau SFTP Anda, atau Google Drive), validasi DNS dan halaman DNS (API Cloudflare), relay email (penyedia email Anda), dan pemblokiran negara, yang mengunduh basis data negara DB-IP dan daftar alamat Cloudflare sebulan sekali selama ada situs web yang memakainya (daftar Cloudflare juga selama ada situs web yang mengaktifkan **Pengunjung datang lewat proxy Cloudflare**).
+- **Hal yang Anda siapkan:** peringatan (Telegram, server SMTP Anda, Discord, Slack, atau webhook Anda), pemantauan situs web (situs web Anda, lewat domainnya, seperti pengunjung), cadangan jarak jauh (penyimpanan S3 atau SFTP Anda, atau Google Drive), validasi DNS dan halaman DNS (API penyedia DNS Anda), relay email (penyedia email Anda), dan pemblokiran negara, yang mengunduh basis data negara DB-IP dan daftar alamat Cloudflare sebulan sekali selama ada situs web yang memakainya (daftar Cloudflare juga selama ada situs web yang mengaktifkan **Pengunjung datang lewat proxy Cloudflare**).
 - **Perangkat lunak yang Anda instal:** paket berasal dari distribusi Anda lewat apt, dan beberapa komponen berasal dari proyeknya masing-masing, seperti Node.js dari nodejs.org, versi PHP tambahan dari repositori packages.sury.org, OpenLiteSpeed dari repositori LiteSpeed, versi MariaDB dan PostgreSQL dari repositori proyeknya jika Anda memilihnya, dan ionCube Loader dari ionCube. Sebagian perangkat lunak yang terinstal terhubung keluar dengan sendirinya: misalnya, ClamAV mengunduh basis data virusnya.
 
 Pemeriksaan keamanan tidak mengirim apa pun ke luar server. Sebagian besar permintaan dari panel mengidentifikasi dirinya sebagai `Nefo/<version>`. Permintaan itu tidak menyertakan informasi tentang server atau situs web Anda selain yang dibutuhkan tugas tersebut, seperti nama domain dalam permintaan sertifikat.

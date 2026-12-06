@@ -147,3 +147,29 @@ func TestLogFromFollowsALongJob(t *testing.T) {
 		t.Fatalf("state %s %q", st, e)
 	}
 }
+
+// slowHandler makes each log line slow, as on a loaded server.
+type slowHandler struct{ slog.Handler }
+
+func (h slowHandler) Handle(context.Context, slog.Record) error {
+	time.Sleep(50 * time.Millisecond)
+	return nil
+}
+
+// A job that is seen finished has left the manager: the next one starts at
+// once, even while its last log line is written (TestSetupWizardAPI got
+// "busy" on a retry right after the first try had failed).
+func TestFinishedJobFreesManager(t *testing.T) {
+	m := NewManager(slog.New(slowHandler{slog.NewTextHandler(io.Discard, nil)}))
+	for i, want := range []error{errors.New("failed"), nil} {
+		j, err := m.Start("test", "x", time.Minute, func(context.Context, *Job) error { return want })
+		if err != nil {
+			t.Fatalf("start %d: %v", i, err)
+		}
+		waitDone(t, j)
+		if m.Busy() {
+			t.Fatalf("job %d finished, yet the manager is busy", i)
+		}
+	}
+	m.Wait(context.Background())
+}

@@ -1,9 +1,10 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RowActions from '../components/RowActions.vue'
 import Modal from '../components/Modal.vue'
 import BackupStorage from '../components/BackupStorage.vue'
+import PanelRestore from '../components/PanelRestore.vue'
 import { api } from '../api.js'
 import { errorMessage } from '../errors.js'
 import { formatBytes, relativeTime } from '../format.js'
@@ -48,9 +49,14 @@ function clearMessages() {
 }
 
 // Folders are typed in (with earlier ones suggested); sites and databases are picked.
+// A schedule starts with all websites, databases or apps.
 function pickDefaultTarget(form) {
-  form.target = form.kind === 'folder' ? '' : data.value?.targets[form.kind]?.[0] ?? ''
+  const all = form === sched.value && allKinds.includes(form.kind)
+  form.target = form.kind === 'folder' ? '' : all ? '*' : data.value?.targets[form.kind]?.[0] ?? ''
+  if (form.skip) form.skip = []
 }
+// Kinds a schedule can back up all of.
+const allKinds = ['site', 'database', 'app']
 
 const hasStorage = computed(() => (data.value?.remotes ?? []).length > 0)
 const kindLabel = (kind) => t(`backups.kind_${kind}`)
@@ -93,6 +99,11 @@ async function startJob(path, body) {
 
 function askRestore(b) {
   clearMessages()
+  // A panel backup moves a server: its own dialog lists what it would do.
+  if (b.kind === 'panel') {
+    moving.value = b
+    return
+  }
   restoring.value = b
   confirmText.value = ''
   restorePassphrase.value = ''
@@ -188,16 +199,30 @@ async function remove(b) {
   }
 }
 
+// A panel backup being restored ("move this server").
+const moving = ref(null)
+function moveStarted(j) {
+  moving.value = null
+  watchJob(j)
+}
+
 // ---- schedules ----
 const showSched = ref(false)
-const sched = ref({ kind: 'site', target: '', frequency: 'daily', hour: 3, weekday: 0, keep: 7, remote: false })
+const sched = ref({ kind: 'site', target: '', frequency: 'daily', hour: 3, weekday: 0, every_hours: 6, keep: 7, remote: false, exclude: '', skip: [] })
+const lines = (s) => s.split('\n').map((l) => l.trim()).filter(Boolean)
+// Every few hours: the first run of the day is in the first interval.
+const hourChoices = computed(() => (sched.value.frequency === 'hourly' ? Number(sched.value.every_hours) : 24))
+watch(hourChoices, (n) => (sched.value.hour = Number(sched.value.hour) % n))
 
 async function addSchedule() {
   clearMessages()
+  const sc = sched.value
   try {
     await api('POST', 'api/backups/schedules', {
-      ...sched.value, target: sched.value.target.trim(),
-      hour: Number(sched.value.hour), weekday: Number(sched.value.weekday), keep: Number(sched.value.keep),
+      kind: sc.kind, target: sc.target.trim(), frequency: sc.frequency, remote: sc.remote,
+      hour: Number(sc.hour) % hourChoices.value, weekday: sc.frequency === 'weekly' ? Number(sc.weekday) : 0,
+      every_hours: sc.frequency === 'hourly' ? Number(sc.every_hours) : 0, keep: Number(sc.keep),
+      exclude: sc.kind === 'site' ? lines(sc.exclude) : [], skip: sc.target === '*' ? sc.skip : [],
     })
     showSched.value = false
     notice.value = t('backups.schedule_added')
@@ -209,7 +234,7 @@ async function addSchedule() {
 
 async function removeSchedule(sc) {
   clearMessages()
-  if (!window.confirm(t('backups.schedule_delete_confirm', { target: sc.target }))) return
+  if (!window.confirm(t('backups.schedule_delete_confirm', { target: schedTarget(sc) }))) return
   try {
     await api('DELETE', `api/backups/schedules/${sc.id}`)
     await load()
@@ -222,11 +247,15 @@ async function removeSchedule(sc) {
 const weekdays = computed(() =>
   [0, 1, 2, 3, 4, 5, 6].map((d) => new Date(2026, 10, 1 + d).toLocaleDateString(locale.value, { weekday: 'long' })),
 )
-const hh = (h) => String(h).padStart(2, '0') + ':00'
+const hh = (h, m = 0) => String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0')
 const describe = (sc) =>
-  sc.frequency === 'daily'
-    ? t('backups.every_day', { time: hh(sc.hour) })
-    : t('backups.every_week', { day: weekdays.value[sc.weekday], time: hh(sc.hour) })
+  sc.frequency === 'hourly'
+    ? t('backups.every_hours', { n: sc.every_hours, time: hh(sc.hour, sc.minute) }, sc.every_hours)
+    : sc.frequency === 'daily'
+      ? t('backups.every_day', { time: hh(sc.hour, sc.minute) })
+      : t('backups.every_week', { day: weekdays.value[sc.weekday], time: hh(sc.hour, sc.minute) })
+// What a schedule backs up: one target, all of a kind, or the panel.
+const schedTarget = (sc) => (sc.kind === 'panel' ? t('backups.kind_panel') : sc.target === '*' ? t(`backups.all_${sc.kind}`) : sc.target)
 const formatDate = (v) => new Date(v).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
 // ---- page layout: tabs, filters, KPIs ----
 const route = useRoute()
@@ -241,10 +270,10 @@ const shown = computed(() => {
   const f = q.value.trim().toLowerCase()
   return backups.value.filter((b) => (kind.value === 'all' || b.kind === kind.value) && (!f || `${b.target} ${b.name}`.toLowerCase().includes(f)))
 })
-const kindIcon = (k) => ({ site: 'globe', database: 'database', folder: 'folder', app: 'package' })[k] || 'archive'
-const kinds = computed(() => ['all', 'site', 'database', 'folder', ...(backups.value.some((b) => b.kind === 'app') ? ['app'] : [])])
-// What the forms can back up: apps once some are installed.
-const formKinds = computed(() => ['site', 'database', 'folder', ...((data.value?.targets?.app || []).length ? ['app'] : [])])
+const kindIcon = (k) => ({ site: 'globe', database: 'database', folder: 'folder', app: 'package', panel: 'server' })[k] || 'archive'
+const kinds = computed(() => ['all', 'site', 'database', 'folder', ...['app', 'panel'].filter((k) => backups.value.some((b) => b.kind === k))])
+// What the forms can back up: apps once some are installed, and the panel's own settings.
+const formKinds = computed(() => ['site', 'database', 'folder', ...((data.value?.targets?.app || []).length ? ['app'] : []), 'panel'])
 const showNow = ref(false)
 function openNow() {
   clearMessages()
@@ -278,7 +307,7 @@ const utcOffset = computed(() => {
 
 onMounted(async () => {
   await load()
-  resume(['backup', 'restore', 'upload_backup'])
+  resume(['backup', 'restore', 'upload_backup', 'move_server'])
 })
 // The app store's list names the apps of app backups, schedules and the
 // forms (asked after each load of the backups while some app is not named yet).
@@ -384,7 +413,7 @@ function nameApps() {
                   <div v-else class="name-ico">
                     <span class="tile" :class="'k-' + b.kind"><Icon :name="kindIcon(b.kind)" :size="16" /></span>
                     <div class="name-ico-text">
-                      <div :class="{ mono: b.kind === 'folder' }" class="bk-target">{{ b.target }}</div>
+                      <div :class="{ mono: b.kind === 'folder' }" class="bk-target">{{ b.target }} <span v-if="b.kind === 'panel'" class="tag bk-kind">{{ kindLabel('panel') }}</span></div>
                       <div class="name-ico-sub mono bk-file">{{ b.name }}</div>
                     </div>
                   </div>
@@ -400,7 +429,7 @@ function nameApps() {
                 </td>
                 <td class="actions">
                   <RowActions :actions="[
-                    { label: t('backups.restore'), icon: 'refresh', inline: true, disabled: jobRunning, onClick: () => askRestore(b) },
+                    { label: b.kind === 'panel' ? t('backups.move_action') : t('backups.restore'), icon: b.kind === 'panel' ? 'server' : 'refresh', inline: true, disabled: jobRunning, onClick: () => askRestore(b) },
                     b.local ? { label: t('files.download'), icon: 'download', href: `api/backups/${b.id}/download` } : null,
                     b.local && missingRemote(b) ? { label: t('backups.upload'), icon: 'upload', disabled: jobRunning, onClick: () => startJob(`api/backups/${b.id}/upload`, {}) } : null,
                     { label: t('websites.delete'), icon: 'trash', danger: true, onClick: () => remove(b) },
@@ -437,7 +466,7 @@ function nameApps() {
             <tbody>
               <tr v-for="sc in schedules" :key="sc.id">
                 <td>
-                  <div v-if="sc.kind === 'app'" class="name-ico">
+                  <div v-if="sc.kind === 'app' && sc.target !== '*'" class="name-ico">
                     <AppLogo :src="appOf(sc).logo" size="sm" />
                     <div class="name-ico-text">
                       <div>{{ appOf(sc).name || sc.target }}</div>
@@ -447,8 +476,10 @@ function nameApps() {
                   <div v-else class="name-ico">
                     <span class="tile" :class="'k-' + sc.kind"><Icon :name="kindIcon(sc.kind)" :size="16" /></span>
                     <div class="name-ico-text">
-                      <div :class="{ mono: sc.kind === 'folder' }">{{ sc.target }}</div>
-                      <div class="name-ico-sub">{{ kindLabel(sc.kind) }}</div>
+                      <div :class="{ mono: sc.kind === 'folder' && sc.target !== '*' }">{{ schedTarget(sc) }}</div>
+                      <div class="name-ico-sub">{{ sc.kind === 'panel' ? data.targets.panel?.[0] : kindLabel(sc.kind) }}</div>
+                      <div v-if="sc.skip?.length" class="name-ico-sub bk-file">{{ t('backups.skips', { list: sc.skip.join(', ') }) }}</div>
+                      <div v-if="sc.exclude?.length" class="name-ico-sub mono bk-file">{{ t('backups.excludes', { list: sc.exclude.join('  ') }) }}</div>
                     </div>
                   </div>
                 </td>
@@ -488,7 +519,7 @@ function nameApps() {
             <select v-else v-model="now.target" class="input" required>
               <option v-for="x in data.targets[now.kind] || []" :key="x" :value="x">{{ targetLabel(now.kind, x) }}</option>
             </select>
-            <small class="muted">{{ now.kind === 'folder' ? t('backups.folder_hint') : t('backups.now_hint') }}</small>
+            <small class="muted">{{ now.kind === 'folder' ? t('backups.folder_hint') : now.kind === 'panel' ? t('backups.panel_hint') : t('backups.now_hint') }}</small>
           </label>
           <label v-if="hasStorage" class="check"><input v-model="now.remote" type="checkbox" /><span>{{ t('backups.upload_too') }}</span></label>
           <div class="modal-actions">
@@ -509,16 +540,37 @@ function nameApps() {
           <label class="field">
             <span>{{ sched.kind === 'folder' ? t('backups.folder_path') : t('backups.col_target') }}</span>
             <input v-if="sched.kind === 'folder'" v-model="sched.target" class="input mono" list="backup-folders" placeholder="/etc/nginx" spellcheck="false" autocapitalize="off" required />
-            <select v-else v-model="sched.target" class="input" required>
+            <select v-else v-model="sched.target" class="input" required @change="sched.skip = []">
+              <option v-if="allKinds.includes(sched.kind)" value="*">{{ t(`backups.all_${sched.kind}`) }}</option>
               <option v-for="x in data.targets[sched.kind] || []" :key="x" :value="x">{{ targetLabel(sched.kind, x) }}</option>
             </select>
+            <small v-if="sched.kind === 'panel'" class="muted">{{ t('backups.panel_hint') }}</small>
+            <small v-else-if="sched.target === '*'" class="muted">{{ t('backups.all_hint') }}</small>
+          </label>
+          <fieldset v-if="sched.target === '*' && (data.targets[sched.kind] || []).length" class="field bk-skip">
+            <legend>{{ t('backups.skip') }}</legend>
+            <div class="bk-skip-list">
+              <label v-for="x in data.targets[sched.kind]" :key="x" class="check"><input v-model="sched.skip" type="checkbox" :value="x" /><span :class="{ mono: sched.kind !== 'app' }">{{ targetLabel(sched.kind, x) }}</span></label>
+            </div>
+          </fieldset>
+          <label v-if="sched.kind === 'site'" class="field">
+            <span>{{ t('backups.exclude') }}</span>
+            <textarea v-model="sched.exclude" class="input mono bk-exclude" rows="3" spellcheck="false" autocapitalize="off" placeholder="wp-content/cache/&#10;node_modules/&#10;*.log"></textarea>
+            <small class="muted">{{ t('backups.exclude_hint') }}</small>
           </label>
           <div class="row">
             <label class="field grow">
               <span>{{ t('pg.bk_when') }}</span>
               <select v-model="sched.frequency" class="input">
+                <option value="hourly">{{ t('backups.hourly') }}</option>
                 <option value="daily">{{ t('backups.daily') }}</option>
                 <option value="weekly">{{ t('backups.weekly') }}</option>
+              </select>
+            </label>
+            <label v-if="sched.frequency === 'hourly'" class="field grow">
+              <span>{{ t('backups.every_label') }}</span>
+              <select v-model="sched.every_hours" class="input">
+                <option v-for="n in data.every_hours || [1, 2, 3, 4, 6, 8, 12]" :key="n" :value="n">{{ t('backups.hours_n', { n }, n) }}</option>
               </select>
             </label>
             <label v-if="sched.frequency === 'weekly'" class="field grow">
@@ -528,9 +580,9 @@ function nameApps() {
               </select>
             </label>
             <label class="field grow">
-              <span>{{ t('pg.bk_hour') }}</span>
+              <span>{{ sched.frequency === 'hourly' ? t('backups.first_hour') : t('pg.bk_hour') }}</span>
               <select v-model="sched.hour" class="input">
-                <option v-for="h in 24" :key="h" :value="h - 1">{{ hh(h - 1) }}</option>
+                <option v-for="h in hourChoices" :key="h" :value="h - 1">{{ hh(h - 1) }}</option>
               </select>
             </label>
           </div>
@@ -546,6 +598,9 @@ function nameApps() {
           </div>
         </form>
       </Modal>
+
+      <!-- restoring a panel backup: moving a server here -->
+      <PanelRestore v-if="moving" :backup="moving" :busy="jobRunning" @close="moving = null" @started="moveStarted" />
 
       <!-- restore confirmation -->
       <Modal v-if="restoring" danger :title="t('backups.restore_title', { name: restoring.name })" @close="restoring = null">
@@ -607,6 +662,12 @@ function nameApps() {
 .tile.k-site { background: rgb(47 107 219 / 0.12); color: #2f6bdb; }
 .tile.k-database { background: rgb(116 84 224 / 0.12); color: #7454e0; }
 .tile.k-folder { background: rgb(217 154 11 / 0.14); color: #b7800a; }
+.tile.k-panel { background: rgb(20 150 140 / 0.13); color: #0f8a80; }
+.bk-skip { border: 0; padding: 0; margin: 0; min-width: 0; }
+.bk-skip legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: 13px; }
+.bk-skip-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; max-height: 150px; overflow: auto; }
+.bk-skip-list span { overflow-wrap: anywhere; }
+.bk-exclude { resize: vertical; min-height: 70px; }
 .bk-target { font-weight: 600; overflow-wrap: anywhere; }
 .bk-kind { min-height: 20px; font-size: 11px; margin-left: 4px; vertical-align: 1px; }
 .bk-file { overflow-wrap: anywhere; font-size: 11.5px; }

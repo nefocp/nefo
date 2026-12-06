@@ -527,6 +527,10 @@ type composeConfig struct {
 	Volumes map[string]struct {
 		DriverOpts map[string]string `json:"driver_opts"`
 	} `json:"volumes"`
+	Networks map[string]struct {
+		Name   string `json:"name"`
+		Driver string `json:"driver"`
+	} `json:"networks"`
 	Secrets map[string]struct {
 		File string `json:"file"`
 	} `json:"secrets"`
@@ -619,6 +623,12 @@ func CheckConfig(data []byte) error {
 			if ns.value == "host" {
 				return usererr.New("compose_host_namespace", name+": "+ns.key+": host")
 			}
+			// Another container's namespace: one outside the project, which
+			// may have the server's network, or another app's ports to take.
+			// A service of the same project is "service:<name>".
+			if strings.HasPrefix(ns.value, "container:") && ns.key != "userns_mode" && ns.key != "cgroup" {
+				return usererr.New("compose_container_namespace", name+": "+ns.key+": "+ns.value)
+			}
 		}
 		if len(svc.CapAdd) > 0 {
 			return usererr.New("compose_capability", name+": "+svc.CapAdd[0])
@@ -650,6 +660,13 @@ func CheckConfig(data []byte) error {
 			if v.Type == "bind" && forbiddenMount(v.Source, v.ReadOnly) {
 				return usererr.New("compose_forbidden_mount", name+": "+v.Source)
 			}
+		}
+	}
+	// The server's own network as a network of the project ("external:
+	// true, name: host") is network_mode: host by another name.
+	for _, name := range sortedKeys(c.Networks) {
+		if n := c.Networks[name]; n.Name == "host" || n.Driver == "host" {
+			return usererr.New("compose_host_namespace", "network "+name+": host")
 		}
 	}
 	// A named volume can mount a host folder too, and file-based secrets

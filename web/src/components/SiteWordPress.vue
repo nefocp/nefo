@@ -8,6 +8,9 @@ import Icon from './Icon.vue'
 import WpPasswordModal from './WpPasswordModal.vue'
 import WpStagingModal from './WpStagingModal.vue'
 import WpPushModal from './WpPushModal.vue'
+import WpLoginModal from './WpLoginModal.vue'
+import WpExtensions from './WpExtensions.vue'
+import WpIntegrity from './WpIntegrity.vue'
 
 // SiteWordPress is the WordPress tab of the site drawer: the same checks
 // and switches as the WordPress page, for one site. Jobs (updates,
@@ -23,6 +26,9 @@ const pw = ref(false)
 const staging = ref(false)
 const live = ref(null) // the live site, when this site is a staging copy
 const push = ref(false)
+const login = ref(false)
+const ext = ref(false)
+const integrity = ref(false)
 const url = () => `${props.site.ssl ? 'https' : 'http'}://${props.site.domain}`
 
 async function load() {
@@ -43,7 +49,9 @@ onMounted(() => {
 
 async function toggle(what, on) {
   if (what === 'maintenance' && on && !window.confirm(t('wp.maintenance_confirm', { domain: props.site.domain }))) return
-  const path = { maintenance: 'maintenance', debug: 'debug', auto_updates: 'auto-updates' }[what]
+  if (what === 'search_engines' && !on && !live.value && !window.confirm(t('wp.noindex_confirm', { domain: props.site.domain }))) return
+  if (what === 'login_plugin' && !on && !window.confirm(t('wp.login_off_confirm', { domain: props.site.domain }))) return
+  const path = { maintenance: 'maintenance', debug: 'debug', auto_updates: 'auto-updates', search_engines: 'search-engines', login_plugin: 'login-plugin' }[what]
   try {
     await api('PUT', `api/wordpress/${props.site.id}/${path}`, { on })
     toast(t(`wp.done_${what}_${on ? 'on' : 'off'}`, { domain: props.site.domain }))
@@ -63,6 +71,16 @@ async function update() {
   }
 }
 const updatesOf = () => st.value?.updates || []
+// The switches: the setting's value in the status, and whether "on" means
+// the opposite (search engines: the status says noindex).
+const switches = [
+  { key: 'maintenance', on: (s) => s.maintenance },
+  { key: 'debug', on: (s) => s.debug },
+  { key: 'auto_updates', on: (s) => s.auto_updates },
+  { key: 'search_engines', on: (s) => !s.noindex },
+  { key: 'login_plugin', on: (s) => s.login_plugin },
+]
+const isOn = (o) => !!st.value && o.on(st.value)
 </script>
 
 <template>
@@ -88,8 +106,8 @@ const updatesOf = () => st.value?.updates || []
           </div>
         </div>
         <div class="row">
-          <a class="btn" :href="url() + '/wp-admin/'" target="_blank" rel="noopener noreferrer"><Icon name="external" :size="15" />WP Admin</a>
-          <button type="button" class="btn btn-primary" :disabled="busy || !st || !!st.error" @click="update"><Icon name="download" :size="15" />{{ t('wp.update') }}</button>
+          <button type="button" class="btn" :disabled="site.disabled || !!st?.maintenance" @click="login = true"><Icon name="wordpress" :size="15" />WP Admin</button>
+          <button type="button" class="btn btn-primary" :disabled="busy || !st || !!st.error || !updatesOf().length" @click="update"><Icon name="download" :size="15" />{{ t('wp.update') }}</button>
         </div>
       </div>
       <ul v-if="updatesOf().length" class="wp-list">
@@ -100,26 +118,32 @@ const updatesOf = () => st.value?.updates || []
       </ul>
     </section>
 
+    <p v-if="st?.noindex && !live" class="alert alert-warn" role="status"><Icon name="eyeOff" :size="15" /> {{ t('wp.noindex_warn', { domain: site.domain }) }}</p>
+
     <div class="opts">
-      <div v-for="o in ['maintenance', 'debug', 'auto_updates']" :key="o" class="opt">
+      <div v-for="o in switches" :key="o.key" class="opt">
         <div class="opt-text">
-          <div class="opt-title">{{ t(`drawer.wp_${o}`) }}</div>
-          <div class="opt-hint">{{ t(`drawer.wp_${o}_hint`) }}</div>
+          <div class="opt-title">{{ t(`drawer.wp_${o.key}`) }}</div>
+          <div class="opt-hint">{{ t(`drawer.wp_${o.key}_hint`) }}</div>
         </div>
+        <span v-if="!st && loading" class="skel switch-skel" aria-hidden="true"></span>
         <button
+          v-else
           type="button"
           class="switch"
           role="switch"
-          :aria-checked="!!st?.[o]"
-          :aria-label="t(`drawer.wp_${o}`)"
+          :aria-checked="isOn(o)"
+          :aria-label="t(`drawer.wp_${o.key}`)"
           :disabled="!st || !!st.error"
-          @click="toggle(o, !st[o])"
+          @click="toggle(o.key, !isOn(o))"
         ></button>
       </div>
     </div>
 
     <section class="card">
       <div class="row wp-more">
+        <button type="button" class="btn" @click="ext = true"><Icon name="package" :size="15" />{{ t('wp.ext_open') }}</button>
+        <button type="button" class="btn" @click="integrity = true"><Icon name="shieldCheck" :size="15" />{{ t('wp.int_open') }}</button>
         <button type="button" class="btn" @click="pw = true"><Icon name="key" :size="15" />{{ t('wp.reset_password') }}</button>
         <button type="button" class="btn" :disabled="busy" @click="staging = true"><Icon name="copy" :size="15" />{{ t('wp.clone') }}</button>
         <button v-if="live" type="button" class="btn" :disabled="busy" @click="push = true"><Icon name="upload" :size="15" />{{ t('wp.push') }}</button>
@@ -130,6 +154,9 @@ const updatesOf = () => st.value?.updates || []
     </section>
 
     <WpPasswordModal v-if="pw" :site="site" @close="pw = false" />
+    <WpLoginModal v-if="login" :site="{ id: site.id, domain: site.domain, url: url() }" @close="login = false" />
+    <WpExtensions v-if="ext" :site="site" @close="ext = false" @changed="load" />
+    <WpIntegrity v-if="integrity" :site="site" @close="integrity = false" />
     <WpStagingModal v-if="staging" :site="site" @close="staging = false" @started="(j) => { staging = false; emit('job', j) }" />
     <WpPushModal v-if="push && live" :site="site" :live="live" @close="push = false" @started="(j) => { push = false; emit('job', j) }" />
   </div>
@@ -142,4 +169,10 @@ const updatesOf = () => st.value?.updates || []
 .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .wp-more { gap: 8px; }
 .wp-staging { margin: 10px 0 0; }
+/* In place of a switch until the first status is in, so no switch shows a
+   value it doesn't have yet. */
+.switch-skel { width: 38px; height: 22px; border-radius: 999px; flex: none; min-height: 0; }
+@media (max-width: 640px) {
+  .switch-skel { width: 44px; height: 26px; }
+}
 </style>

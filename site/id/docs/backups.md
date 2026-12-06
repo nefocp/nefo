@@ -1,13 +1,13 @@
 ---
 title: Pencadangan
-description: Cadangkan situs web, basis data, folder, dan aplikasi sesuai jadwal dengan retensi, ke server ini, penyimpanan yang kompatibel dengan S3, server SFTP, atau Google Drive, terenkripsi jika Anda mau, lalu pulihkan dengan satu klik, juga di server baru.
+description: Cadangkan situs web, basis data, folder, aplikasi, dan pengaturan panel itu sendiri setiap beberapa jam, setiap hari, atau setiap minggu dengan retensi, ke server ini, penyimpanan yang kompatibel dengan S3, server SFTP, atau Google Drive, terenkripsi jika Anda mau, lalu pulihkan dengan satu klik, juga di server baru.
 ---
 
 # Pencadangan
 
-Nefo mencadangkan situs web, basis data, folder, dan aplikasi dari Toko aplikasi sebagai arsip `.tar.gz`, secara manual atau sesuai jadwal harian atau mingguan dengan retensi. Setiap cadangan disimpan di server, dan salinannya bisa diunggah ke penyimpanan yang kompatibel dengan S3, server SFTP, atau Google Drive, terenkripsi dengan passphrase jika Anda mau. Untuk memulihkan, Anda hanya butuh cadangannya dan mengetik namanya sebagai konfirmasi, juga di server baru.
+Nefo mencadangkan situs web, basis data, folder, aplikasi dari Toko aplikasi, dan pengaturannya sendiri sebagai arsip `.tar.gz`, secara manual atau sesuai jadwal dengan retensi: setiap beberapa jam, setiap hari, atau setiap minggu, untuk satu situs web atau untuk semuanya. Setiap cadangan disimpan di server, dan salinannya bisa diunggah ke penyimpanan yang kompatibel dengan S3, server SFTP, atau Google Drive, terenkripsi dengan passphrase jika Anda mau. Untuk memulihkan, Anda hanya butuh cadangannya dan mengetik namanya sebagai konfirmasi, juga di server baru.
 
-Halaman ini membahas isi cadangan, pencadangan manual dan terjadwal, penyimpanan jarak jauh dan enkripsinya, pemulihan, serta peringatan saat pencadangan gagal. Untuk memulihkan di server lain, lihat [Memulihkan di server baru](./restore-new-server).
+Halaman ini membahas isi cadangan, pencadangan manual dan terjadwal, pengaturan panel itu sendiri, penyimpanan jarak jauh dan enkripsinya, pemulihan, serta peringatan saat pencadangan gagal. Untuk memulihkan di server lain, atau untuk memindahkan seluruh server, lihat [Memulihkan di server baru](./restore-new-server).
 
 ## Isi cadangan {#what-a-backup-contains}
 
@@ -17,6 +17,7 @@ Halaman ini membahas isi cadangan, pencadangan manual dan terjadwal, penyimpanan
 | **Basis data** | Dump SQL dari satu basis data |
 | **Folder** | Folder mana pun di server, seperti `/etc/nginx` atau `/opt/app`, beserta pemilik, izin, dan tautan simbolik |
 | **Aplikasi** | Aplikasi Docker dari Toko aplikasi: foldernya di `/var/lib/panel-apps`, kata sandinya yang tersimpan, data kontainernya, dan dump basis datanya (lihat [Cadangan aplikasi](#app-backups)) |
+| **Pengaturan panel** | Apa yang disiapkan panel di server ini di luar cadangan situs web itu sendiri: pengaturan dan sertifikat situs web, tugas cron, program latar belakang, kunci SFTP, aturan firewall, peringatan, penyimpanan, dan jadwal (lihat [Pengaturan panel](#panel-settings)) |
 
 Tautkan basis data ke situs webnya saat Anda membuatnya (lihat [Basis data](./databases#create-a-database)), agar cadangan situs web menyertakannya. Cadangan situs web tidak menyertakan tautan simbolik dan file khusus.
 
@@ -34,6 +35,7 @@ Setiap cadangan disimpan lebih dulu di server ini, di `/var/backups/panel`:
 /var/backups/panel/site/example.com/example.com_20261126-030000.tar.gz
 /var/backups/panel/database/shop/shop_20261126-030000.tar.gz
 /var/backups/panel/folder/etc_nginx-1a2b3c4d/etc_nginx_20261126-030000.tar.gz
+/var/backups/panel/panel/web1/web1_20261126-030500.tar.gz
 ```
 
 Folder-foldernya punya mode `0700` dan file-filenya `0600`. Panel juga mencatat checksum SHA-256 dari setiap arsip. Cadangan lokal memakan ruang disk, jadi pantau disk dan berapa banyak cadangan yang disimpan jadwal Anda.
@@ -43,8 +45,8 @@ Untuk menyalin cadangan ke komputer Anda, buka menunya dan pilih **Unduh**.
 ## Mencadangkan sekarang {#back-up-now}
 
 1. Buka **Pencadangan** dan pilih **Cadangkan sekarang**.
-2. Pilih **Situs web**, **Basis data**, **Folder**, atau **Aplikasi**. **Aplikasi** muncul setelah ada aplikasi dari Toko aplikasi yang terinstal.
-3. Pilih situs web, basis data, atau aplikasi di **Cadangan dari**, atau ketik **Path folder** seperti `/etc/nginx`. Folder yang pernah dicadangkan akan disarankan.
+2. Pilih **Situs web**, **Basis data**, **Folder**, **Aplikasi**, atau **Pengaturan panel**. **Aplikasi** muncul setelah ada aplikasi dari Toko aplikasi yang terinstal.
+3. Pilih situs web, basis data, atau aplikasi di **Cadangan dari**, atau ketik **Path folder** seperti `/etc/nginx`. Folder yang pernah dicadangkan akan disarankan. Untuk **Pengaturan panel**, **Cadangan dari** berisi nama host server ini.
 4. Jika penyimpanan jarak jauh sudah disiapkan, Anda bisa mencentang **Unggah juga ke penyimpanan jarak jauh**.
 5. Pilih **Cadangkan sekarang**.
 
@@ -61,19 +63,21 @@ Panel menolak folder-folder ini, folder apa pun di dalamnya, dan folder apa pun 
 - data panel, `/var/lib/nefo`, dan cadangannya, `/var/backups/panel`;
 - `/var/lib/panel-sftp`, `/var/lib/panel-acme`, dan `/var/lib/panel-quarantine`.
 
-Jadi `/var` dan `/var/lib` tidak bisa dicadangkan secara keseluruhan, tetapi `/var/www` atau `/etc` bisa.
+Jadi `/var` dan `/var/lib` tidak bisa dicadangkan secara keseluruhan, tetapi `/var/www` atau `/etc` bisa. Pengaturan panel itu sendiri punya jenis cadangan tersendiri, **Pengaturan panel** (lihat [Pengaturan panel](#panel-settings)): jenis ini menyimpan apa yang dibutuhkan server baru, tanpa data login panel dan tanpa kunci-kunci yang menjadi milik mesin ini.
 
 Folder yang path-nya melewati symbolic link yang bisa dibuat atau diubah oleh pengguna selain root juga ditolak, baik untuk pencadangan maupun pemulihan: jika tidak, pengguna sebuah situs web bisa menaruh link sebagai pengganti folder di dalam situs web, lalu pemulihan akan mengosongkan dan mengisi folder yang ditunjuk link itu, seperti `/etc/profile.d`. Link yang hanya bisa diubah root, seperti `/lib` → `/usr/lib`, tetap diikuti. Gunakan path asli folder tersebut.
 
 ## Pencadangan otomatis {#automatic-backups}
 
 1. Buka **Pencadangan** dan pilih **Tambah jadwal**.
-2. Pilih **Situs web**, **Basis data**, **Folder**, atau **Aplikasi**, serta targetnya.
-3. Di **Kapan**, pilih **Setiap hari** atau **Setiap minggu**. Untuk pencadangan mingguan, pilih **Hari**.
-4. Pilih **Jam**. Ini waktu server, dan formulir menampilkan selisih UTC-nya.
-5. Masukkan **Jumlah cadangan yang disimpan**, dari 1 sampai 365.
-6. Opsional: centang **Unggah juga ke penyimpanan jarak jauh**.
-7. Pilih **Simpan jadwal**.
+2. Pilih **Situs web**, **Basis data**, **Folder**, **Aplikasi**, atau **Pengaturan panel**.
+3. Di **Cadangan dari**, pilih targetnya, atau **Semua situs web**, **Semua basis data**, atau **Semua aplikasi** (lihat [Semua situs web, basis data, atau aplikasi](#all-websites-databases-or-apps)).
+4. Untuk situs web, opsional: tulis daftar **File yang tidak dicadangkan** (lihat [Mengecualikan file](#leave-files-out)).
+5. Di **Kapan**, pilih **Setiap beberapa jam**, **Setiap hari**, atau **Setiap minggu**. Untuk setiap beberapa jam: pilih intervalnya di **Setiap**. Untuk setiap minggu: pilih **Hari**.
+6. Pilih **Jam**, atau, untuk pencadangan setiap beberapa jam, jam eksekusi pertama dalam sehari di **Pertama kali pukul**. Ini waktu server, dan formulir menampilkan selisih UTC-nya.
+7. Masukkan **Jumlah cadangan yang disimpan**, dari 1 sampai 365.
+8. Opsional: centang **Unggah juga ke penyimpanan jarak jauh**.
+9. Pilih **Simpan jadwal**.
 
 Untuk situs web ada jalan pintas: **Situs web** → (situs) → **Pencadangan** → **Setiap hari pukul 03:00**. Jalan pintas ini menyimpan 7 cadangan.
 
@@ -81,17 +85,70 @@ Tab **Cadangan otomatis** menampilkan jadwal beserta eksekusi terakhirnya, **Sel
 
 Cara jadwal berjalan:
 
-- Panel memeriksa setiap menit. Jika ada tugas lain yang sedang berjalan, pencadangan menunggu menit berikutnya.
+- Panel memeriksa setiap menit. Jika ada tugas lain yang sedang berjalan, pencadangan menunggu menit berikutnya. Dua jadwal tidak pernah berjalan bersamaan.
 - Jika server mati pada jam yang direncanakan, pencadangan berjalan setelah panel berjalan lagi.
 - Jadwal baru menunggu jam pertama yang direncanakan. Untuk langsung mendapatkan cadangan, gunakan juga **Cadangkan sekarang**.
+- Jadwal untuk satu target dimulai tepat di awal jam. Jadwal untuk semua situs web, basis data, atau aplikasi, dan jadwal untuk pengaturan panel, dimulai 5 sampai 25 menit setelah awal jam, jadi dua jadwal seperti itu yang diatur pada jam yang sama tidak saling menunggu.
+- Pencadangan terjadwal berjalan dengan prioritas lebih rendah (`nice` 10, dan prioritas disk terendah dari kelas best-effort `ionice`), jadi situs web tetap cepat selama arsip dikemas. Cadangan yang dibuat dengan **Cadangkan sekarang** berjalan dengan prioritas normal.
+
+### Setiap beberapa jam {#every-few-hours}
+
+**Setiap beberapa jam** menjalankan pencadangan setiap 1, 2, 3, 4, 6, 8, atau 12 jam, pada jam-jam yang sama setiap hari: setiap 6 jam mulai pukul 03:00 berarti berjalan pukul 03:00, 09:00, 15:00, dan 21:00. **Pertama kali pukul** hanya menawarkan jam sebelum interval pertama berakhir, karena jam-jam lainnya menghasilkan jadwal yang sama.
+
+Setiap eksekusi adalah cadangan penuh, dengan ukuran cadangan penuh. Dengan **Jumlah cadangan yang disimpan** sebanyak 24 dan pencadangan setiap jam, cadangan satu hari terakhir yang disimpan. Pantau disk, juga ruang di penyimpanan jika salinannya diunggah.
+
+### Semua situs web, basis data, atau aplikasi {#all-websites-databases-or-apps}
+
+**Semua situs web**, **Semua basis data**, dan **Semua aplikasi** di **Cadangan dari** mencadangkan setiap situs web, setiap basis data (MariaDB atau MySQL, dan PostgreSQL), atau setiap aplikasi Toko aplikasi di server, masing-masing dalam cadangan tersendiri, satu per satu dalam satu tugas. Yang ditambahkan belakangan ikut dicadangkan pada eksekusi berikutnya, tanpa perlu mengubah jadwal.
+
+- Centang yang harus dilewati jadwal di **Lewati**. Tab **Cadangan otomatis** mencantumkannya setelah **Tidak dicadangkan:**.
+- Jumlah cadangan yang disimpan berlaku untuk masing-masing: jadwal untuk semua situs web yang menyimpan 7 akan menyimpan 7 cadangan terbaru dari setiap situs web.
+- Jika pencadangan salah satunya gagal, yang lain tetap berjalan, dan jadwal menampilkan **Gagal** beserta kesalahan dari setiap yang gagal.
+- Situs web yang menjalankan aplikasi Docker juga mendapat cadangan aplikasinya, sama seperti pada jadwal khusus untuk situs web itu.
+
+### Mengecualikan file {#leave-files-out}
+
+Jadwal situs web bisa mengecualikan file yang tidak perlu dikembalikan ke situs web setelah pemulihan: cache, `node_modules`, log. Masukkan satu pola per baris di **File yang tidak dicadangkan**. Pola bersifat relatif terhadap folder situs web, seperti `.gitignore` versi singkat:
+
+| Pola | Yang dikecualikan |
+|---|---|
+| `wp-content/cache/` | Setiap folder `wp-content/cache` di kedalaman berapa pun, seperti `public/wp-content/cache`, beserta seluruh isinya. Nama yang berakhiran `/` hanya cocok dengan folder |
+| `node_modules/` | Setiap folder bernama `node_modules`, di kedalaman berapa pun |
+| `*.log` | Setiap file yang namanya berakhiran `.log`, di mana saja |
+| `/error_log` | `error_log` hanya di folder situs web: `/` di awal hanya cocok di tingkat teratas |
+| `/public/storage/` | Hanya folder `public/storage` di folder situs web: `/` di awal mengikat seluruh pola ke tingkat teratas |
+
+`*` mewakili nama apa saja dan `?` satu karakter apa saja, selalu di dalam satu nama, sedangkan `[…]` mewakili satu karakter dari sekumpulan karakter. Tidak ada `**`. Satu jadwal bisa punya hingga 50 pola, masing-masing hingga 200 karakter. Tab **Cadangan otomatis** mencantumkannya setelah **Dilewati:**, dan log pencadangan menyebutkan apa saja yang dikecualikan.
+
+Cadangan mencatat pola yang dipakainya. Saat Anda memulihkannya, file situs web saat ini yang cocok dengan pola itu dibiarkan apa adanya, alih-alih ikut dihapus bersama yang lain: cadangan yang mengecualikan `wp-content/uploads/` tidak mengosongkan folder itu saat dipulihkan.
 
 ### Retensi {#retention}
 
-Setelah setiap pencadangan terjadwal, panel menghapus cadangan tertua buatan jadwal itu yang melebihi jumlah yang disimpan, di server ini dan di penyimpanan jarak jauh. Cadangan yang Anda buat secara manual tidak pernah dihapus otomatis.
+Setelah setiap pencadangan terjadwal, panel menghapus cadangan tertua buatan jadwal itu yang melebihi jumlah yang disimpan, di server ini dan di penyimpanan jarak jauh. Untuk jadwal semua situs web, basis data, atau aplikasi, cadangan masing-masing dihitung terpisah. Cadangan yang Anda buat secara manual tidak pernah dihapus otomatis.
 
 Cadangan yang dibuat Nefo sebelum menghapus situs web (**Cadangkan situs web dulu**) dihitung sebagai cadangan manual: cadangan ini tidak pernah dihapus otomatis. Namanya berakhiran `_before-delete_<date>-<time>.tar.gz`.
 
-Menghapus jadwal akan menghentikannya. Cadangan yang sudah ada tetap tersimpan. Menghapus situs web, basis data, atau aplikasi juga menghapus jadwalnya, dan cadangannya tetap ada di halaman **Pencadangan**.
+Menghapus jadwal akan menghentikannya. Cadangan yang sudah ada tetap tersimpan. Menghapus situs web, basis data, atau aplikasi juga menghapus jadwalnya, dan cadangannya tetap ada di halaman **Pencadangan**. Jadwal untuk semua situs web, basis data, atau aplikasi tetap ada: jadwal itu mencadangkan yang lainnya.
+
+## Pengaturan panel {#panel-settings}
+
+Cadangan situs web mengembalikan file dan basis datanya. Apa yang disiapkan panel di sekitarnya ada di cadangan tersendiri, berjenis **Pengaturan panel**. Bersama cadangan situs web di penyimpanan yang sama, cadangan ini memindahkan seluruh server ke server baru (lihat [Memindahkan seluruh server](./restore-new-server#move-a-whole-server)).
+
+Isinya:
+
+- perangkat lunak yang terinstal: server web, versi PHP, MariaDB atau MySQL, PostgreSQL, Redis, versi Node.js, Docker, fail2ban;
+- daftar situs web, basis data, dan aplikasi, dan untuk setiap situs web, pengaturan yang tidak dibawa cadangannya sendiri: batas PHP, proteksi kata sandi, pengalihan, HTTPS dan HSTS, cache halaman, perlindungan dan alamat yang diblokir, sertifikat beserta kunci privatnya, kunci SFTP, deploy Git beserta rahasia webhook-nya, pemantauan uptime, akses Redis, log lambat PHP dan batas waktunya, serta apakah pemeriksaan masa berlaku domain melewatinya;
+- tugas cron, program latar belakang, aturan firewall, penerusan port, dan apakah firewall aktif, jail situs web, pemblokiran negara, dan jadwal pemindaian semua situs web, saluran peringatan dan laporan harian, penyimpanan jarak jauh beserta kuncinya, jadwal pencadangan, akun penyedia DNS beserta kredensialnya, relay email, serta berapa lama riwayat pemantauan dan basis data yang dihapus disimpan.
+
+Cadangan ini tidak pernah berisi akun administrator panel (kata sandi dan kunci dua faktornya), sesi, kunci API, atau `/etc/nefo/config.json` yang berisi port panel, path masuk, TLS, dan kunci yang menandatangani sesi: server baru tetap memakai miliknya sendiri. Kata sandi SFTP dan kunci deploy Git juga tidak ada di dalamnya.
+
+Cadangkan seperti jenis lainnya: **Cadangkan sekarang** → **Pengaturan panel**, atau lewat jadwal. Jadwal harian untuk pengaturan panel, yang diunggah ke penyimpanan di samping jadwal **Semua situs web**, membuat semua yang dibutuhkan server baru selalu tersedia di penyimpanan. Arsipnya kecil, sebagian besar berisi sertifikat: beberapa kilobyte per situs web, dan selesai dibuat dalam satu atau dua detik.
+
+::: warning
+Pengaturan panel berisi rahasia: kunci privat sertifikat, kunci penyimpanan, token saluran peringatan, kredensial penyedia DNS. Seperti cadangan lain, di server ini hanya root yang bisa membacanya. Enkripsi salinan jarak jauhnya (lihat [Mengenkripsi salinan](#encrypt-the-copies)).
+:::
+
+**Pulihkan di server ini** pada cadangan pengaturan panel tidak menimpa apa pun: panel menampilkan daftar apa yang akan disiapkan cadangan itu di sini, dan hanya menerapkan yang Anda centang. Lihat [Memindahkan seluruh server](./restore-new-server#move-a-whole-server).
 
 ## Penyimpanan jarak jauh {#remote-storage}
 
@@ -285,6 +342,7 @@ Apa yang diganti oleh pemulihan:
 | **Basis data** | Basis data dihapus, dibuat ulang dalam keadaan kosong, dan diisi dari dump |
 | **Folder** | Cadangan diekstrak lebih dulu di samping isi yang sekarang. Hanya jika itu berhasil, isi folder diganti, jadi cadangan yang rusak membiarkan folder seperti semula. File yang ditambahkan sejak pencadangan dihapus. Pemilik, izin, dan tautan simbolik dikembalikan. Folder yang tidak ada akan dibuat |
 | **Aplikasi** | Kontainer aplikasi berhenti, datanya diganti, kontainer berjalan lagi, dan dump basis data dimuat. Kata sandi yang tersimpan di cadangan juga dikembalikan. File Compose dan file rahasia ditulis ulang oleh panel, tidak pernah diambil dari cadangan (lihat [Cadangan aplikasi](#app-backups)) |
+| **Pengaturan panel** | Tidak ada yang diganti. **Pulihkan di server ini** menampilkan apa yang akan ditambahkan cadangan itu di sini dan menerapkan yang Anda centang, sambil melewati yang sudah ada (lihat [Memindahkan seluruh server](./restore-new-server#move-a-whole-server)) |
 
 Dump dari cadangan situs web dan basis data dimuat seperti [impor](./databases#import) di halaman **Basis data**: sebagai pengguna MariaDB atau MySQL sementara yang hanya bisa memakai basis data tersebut, jadi dump tidak pernah menulis ke basis data lain.
 
@@ -308,6 +366,8 @@ Cadangan yang dibuat oleh Nefo 0.24.1 atau sesudahnya mencatat jenis setiap situ
 ## Memulihkan di server lain {#restore-on-another-server}
 
 Server baru dengan Nefo bisa menemukan cadangan di penyimpanan jarak jauh Anda lewat **Cari cadangan**, menambahkannya ke daftarnya, dan memulihkannya, termasuk situs web. Anda membutuhkan detail akses penyimpanan, dan passphrase jika salinannya terenkripsi. Lihat [Memulihkan di server baru](./restore-new-server).
+
+Untuk memindahkan seluruh server, cadangkan juga **Pengaturan panel**-nya, di samping situs webnya: server baru lalu memulihkan situs web beserta pengaturan, sertifikat, tugas cron, program latar belakang, dan lainnya sekaligus. Lihat [Memindahkan seluruh server](./restore-new-server#move-a-whole-server).
 
 ## Cadangan aplikasi {#app-backups}
 

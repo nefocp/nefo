@@ -28,6 +28,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nefocp/nefo/internal/bindfilter"
 	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/run"
 	"github.com/nefocp/nefo/internal/store"
@@ -49,8 +50,11 @@ const (
 	// without end.
 	maxOutput = 4 << 20
 
-	readTimeout   = 2 * time.Minute
-	statusTimeout = 50 * time.Second // the panel's HTTP write timeout is 60 seconds
+	readTimeout = 2 * time.Minute
+	// The panel's HTTP write timeout is 60 seconds. A wp-cli run that is
+	// stopped can hold its output open for up to 10 s more (run.WaitDelay:
+	// PHP, a child of runuser, outlives it), so the check stops at 45 s.
+	statusTimeout = 45 * time.Second
 	updateTimeout = 20 * time.Minute
 	keepBackups   = 3
 	maxStatusRuns = 3 // status checks running at once; each starts several PHP processes
@@ -205,30 +209,32 @@ func (t *Toolkit) linkErr(site *store.Site, err error) error {
 	return err
 }
 
-// command builds "runuser -u <user> -- sh -c 'umask … && exec "$@"' sh env …
+// command builds the command run as the site's user (bindfilter.UserCommand
+// puts "runuser -u <user> --" before it): "sh -c 'umask … && exec "$@"' sh env …
 // php<version> wp-cli.phar --path=<root>/public --skip-plugins … <args>".
 // The shell only sets the umask; the command comes as separate arguments.
 // Plugins and themes are not loaded, so a broken or hostile plugin cannot
 // stop the panel from managing the site.
-func (t *Toolkit) command(site *store.Site, umask string, args ...string) ([]string, error) {
+func (t *Toolkit) command(site *store.Site, umask string, args ...string) (string, []string, error) {
 	if err := checkSite(site); err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	tmp := t.tmp(site)
-	full := []string{"-u", site.SysUser, "--", "sh", "-c", "umask " + umask + " && exec \"$@\"", "sh",
+	full := []string{"sh", "-c", "umask " + umask + " && exec \"$@\"", "sh",
 		"env", "HOME=" + tmp, "TMPDIR=" + tmp, "PATH=/usr/local/bin:/usr/bin:/bin",
 		"WP_CLI_CACHE_DIR=" + filepath.Join(tmp, ".wp-cli", "cache"), "WP_CLI_DISABLE_AUTO_CHECK_UPDATE=1",
 		"php" + site.PHPVersion, "-d", "memory_limit=512M", "-d", "sendmail_path=/bin/true",
 		t.phar, "--path=" + t.public(site), "--skip-plugins", "--skip-themes", "--skip-packages",
 	}
-	return append(full, args...), nil
+	name, argv := bindfilter.UserCommand(site.SysUser, append(full, args...)...)
+	return name, argv, nil
 }
 
 // wp runs a wp-cli command and returns its standard output. Standard error
 // (warnings and PHP notices, which wp-cli sends there) only goes into the
 // error message.
 func (t *Toolkit) wp(ctx context.Context, site *store.Site, stdin []byte, args ...string) (string, error) {
-	full, err := t.command(site, "027", args...)
+	name, argv, err := t.command(site, "027", args...)
 	if err != nil {
 		return "", err
 	}
@@ -239,7 +245,7 @@ func (t *Toolkit) wp(ctx context.Context, site *store.Site, stdin []byte, args .
 	if stdin != nil {
 		in = bytes.NewReader(stdin)
 	}
-	err = t.run.Pipe(ctx, in, &out, "runuser", full...)
+	err = t.run.Pipe(ctx, in, &out, name, argv...)
 	if out.over {
 		return "", fmt.Errorf("wp %s: more output than expected", strings.Join(args[:min(2, len(args))], " "))
 	}
@@ -251,13 +257,13 @@ func (t *Toolkit) wp(ctx context.Context, site *store.Site, stdin []byte, args .
 
 // stream runs a wp-cli command for a job, with its output in the job log.
 func (t *Toolkit) stream(ctx context.Context, site *store.Site, lg Logger, umask string, args ...string) error {
-	full, err := t.command(site, umask, args...)
+	name, argv, err := t.command(site, umask, args...)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
-	if err := t.run.Stream(ctx, lg, "runuser", full...); err != nil {
+	if err := t.run.Stream(ctx, lg, name, argv...); err != nil {
 		return cliErr(args, err)
 	}
 	return nil

@@ -1,13 +1,15 @@
 ---
 title: Memulihkan di server baru
-description: Temukan cadangan di penyimpanan S3, SFTP, atau Google Drive Anda dari server Nefo baru, pulihkan situs web yang belum ada beserta basis datanya, dan dekripsi salinan cadangan secara manual.
+description: Temukan cadangan di penyimpanan S3, SFTP, atau Google Drive Anda dari server Nefo baru, pulihkan situs web yang belum ada beserta basis datanya, pindahkan seluruh server beserta pengaturan panelnya, dan dekripsi salinan cadangan secara manual.
 ---
 
 # Memulihkan di server baru
 
 Jika sebuah server hilang, server baru dengan Nefo bisa menemukan cadangan di penyimpanan jarak jauh Anda (kompatibel dengan S3, SFTP, atau Google Drive) lewat **Cari cadangan**, lalu memulihkannya. Situs web yang belum ada di server baru dibuat lagi dari cadangannya, dengan domain, alias, versi PHP, file, dan basis datanya. Ini berfungsi sejak v0.24.0.
 
-Halaman ini membahas cara menemukan cadangan, apa yang dibuat dan tidak dibuat oleh pemulihan, jenis cadangan lainnya, dan cara mendekripsi salinan secara manual. Untuk pencadangan secara umum, lihat [Pencadangan](./backups).
+Dengan cadangan **Pengaturan panel** di samping cadangan situs web, server baru juga mengambil alih pengaturan dan sertifikat situs web, tugas cron, program latar belakang, kunci SFTP, aturan firewall, dan lainnya, dalam satu tugas: lihat [Memindahkan seluruh server](#move-a-whole-server).
+
+Halaman ini membahas cara menemukan cadangan, cara memindahkan seluruh server, apa yang dibuat dan tidak dibuat oleh pemulihan, jenis cadangan lainnya, dan cara mendekripsi salinan secara manual. Untuk pencadangan secara umum, lihat [Pencadangan](./backups).
 
 ## Yang Anda butuhkan {#what-you-need}
 
@@ -27,6 +29,89 @@ Halaman ini membahas cara menemukan cadangan, apa yang dibuat dan tidak dibuat o
 Cadangan yang tidak bisa dibaca panel tetap ada di daftar beserta alasannya, seperti passphrase yang salah, file yang rusak, atau manifes yang menyebut situs web lain daripada folder tempatnya berada. **Cari lagi** membaca penyimpanan sekali lagi.
 
 Cadangan yang ditemukan di penyimpanan tidak punya checksum yang tercatat di daftar, dan tidak akan pernah punya: setiap pemulihan membaca seluruh arsip sekali sebelum mengubah apa pun, jadi file yang rusak ditolak. Panel tidak bisa tahu siapa yang membuatnya, jadi memulihkannya dengan hak yang lebih sedikit daripada cadangan buatannya sendiri: lihat [Cadangan yang ditemukan di penyimpanan](#found-backups).
+
+## Memindahkan seluruh server {#move-a-whole-server}
+
+Cadangan situs web mengembalikan situs web, file, dan basis datanya. Cadangan **Pengaturan panel** (lihat [Pengaturan panel](./backups#panel-settings)) mengembalikan apa yang disiapkan panel di sekitarnya: perangkat lunak, pengaturan dan sertifikat situs web, kunci SFTP, deploy Git, tugas cron, program latar belakang, aturan firewall, peringatan, penyimpanan, dan jadwal pencadangan. Jika keduanya ada di penyimpanan yang sama, server baru mengambil alih peran server lama dalam satu tugas, sejak v0.27.0.
+
+### Di server lama {#on-the-old-server}
+
+1. Siapkan penyimpanan jarak jauh, dengan **Enkripsi cadangan sebelum diunggah** (lihat [Penyimpanan jarak jauh](./backups#remote-storage)).
+2. Tambahkan jadwal untuk **Semua situs web** dengan **Unggah juga ke penyimpanan jarak jauh**, dan satu jadwal untuk **Pengaturan panel** yang juga diunggah (lihat [Pencadangan otomatis](./backups#automatic-backups)). Basis data yang tertaut ke situs web ada di cadangan situs web itu; tambahkan **Semua basis data** untuk basis data yang bukan milik situs web mana pun.
+3. Tepat sebelum pemindahan yang direncanakan, pilih **Cadangkan sekarang** untuk **Pengaturan panel** dan untuk situs web yang berubah sejak cadangan terakhirnya, dengan **Unggah juga ke penyimpanan jarak jauh**.
+
+### Di server baru {#on-the-new-server}
+
+1. Instal Nefo (lihat [Instalasi](./install)). Server web, PHP, dan perangkat lunak lainnya bisa diambil dari cadangan.
+2. Buka **Pencadangan** → **Penyimpanan jarak jauh** dan siapkan penyimpanan yang sama, dengan passphrase lama jika salinannya terenkripsi.
+3. Pilih **Cari cadangan** di barisnya. Cadangan pengaturan panel tercantum dengan nama host server lama, disertai **Pengaturan panel dari server itu: pulihkan untuk memindahkan server itu ke sini.** Cadangan situs web juga tercantum; Anda tidak perlu menambahkannya ke daftar.
+4. Pilih **Pulihkan** pada cadangan pengaturan panel. Dialog **Pindahkan (server lama) ke server ini** membacanya dan menampilkan apa yang akan disiapkannya di sini, per kelompok, sesuai urutan pemulihan menerapkannya.
+5. Periksa centangnya (lihat [Yang ditampilkan dialog](#what-the-dialog-lists)). Item bertanda **Periksa ini** menjalankan perintah, mengubah firewall, atau menentukan ke mana data dan peringatan dikirim: baca dulu sebelum mencentangnya.
+6. Ketik nama host server lama lalu pilih **Pindahkan ke sini**.
+
+Pemindahan berjalan sebagai satu tugas, dengan progresnya di log. Pemindahan menginstal perangkat lunak yang dicentang lebih dulu, lalu memulihkan setiap situs web yang dicentang dari cadangan terbarunya di penyimpanan, kemudian menerapkan pengaturan situs web, tugas cron, program latar belakang, firewall, layanan panel, dan jadwal. Item yang gagal dicatat di log dan item lainnya tetap dilanjutkan; baris terakhir menyebutkan berapa item yang diterapkan dan mana yang gagal. Menginstal perangkat lunak dan memulihkan situs web besar memakan waktu sama lamanya dengan mengerjakannya secara manual.
+
+Memulihkan lagi cadangan pengaturan panel di kemudian hari tetap aman: yang sudah diterapkan ditampilkan sebagai **Sudah ada**, dan Anda bisa mencentang yang terlewat pada kali pertama.
+
+Akun administrator tidak ada di cadangan: server baru tetap memakai administrator, kata sandi, kunci dua faktor, kunci API, port, dan path masuknya sendiri.
+
+### Yang ditampilkan dialog {#what-the-dialog-lists}
+
+Setiap item punya status. Hanya item berstatus **Baru** yang bisa dicentang:
+
+| Status | Arti |
+|---|---|
+| **Baru** | Belum ada di server ini. Sudah dicentang sejak awal, kecuali item bertanda **Periksa ini** di cadangan yang ditemukan di penyimpanan, dan pengaturan situs web yang sudah ada di sini |
+| **Sudah ada** | Server ini sudah memilikinya, jadi pemindahan melewatinya |
+| **Situs tidak ada** | Milik situs web yang tidak ada di server ini dan tidak dipulihkan oleh pemindahan ini |
+| **Cadangan tidak ditemukan** | Tidak ada cadangan situs web itu di penyimpanan. Pilih **Cari cadangan** di penyimpanan, lalu buka dialog lagi |
+| **Ditolak** | Pemindahan tidak pernah menerapkannya; baris di bawahnya menjelaskan alasannya |
+| **Manual** | Panel tidak bisa menyiapkannya dari cadangan; baris di bawahnya menjelaskan apa yang perlu dilakukan |
+| **Tidak tersedia di sini** | Server ini tidak bisa memilikinya, seperti perangkat lunak yang tidak ditawarkan sistemnya |
+
+Yang dilakukan setiap kelompok di server baru:
+
+| Kelompok | Yang dilakukan pemindahan |
+|---|---|
+| **Perangkat lunak** | Menginstal server web, versi PHP, basis data, Redis, versi Node.js, dan Docker seperti di halaman **Perangkat lunak**. Server yang memakai server web lain tetap memakainya, dan situs webnya disiapkan untuk server web itu |
+| **Situs web** | Memulihkan setiap situs web dari cadangan terbarunya di penyimpanan yang menyimpan cadangan pengaturan panel, seperti dijelaskan di [Memulihkan situs web yang tidak ada di sini](#restoring-a-website-that-doesn-t-exist-here). Situs web yang sudah ada di sini dilewati. Situs web aplikasi Docker berstatus **Manual**: instal aplikasinya dari Toko aplikasi, lalu pulihkan cadangan aplikasinya |
+| **Sertifikat** | Menginstal setiap sertifikat beserta kunci privatnya, sebelum pengaturan yang membutuhkannya (pengalihan ke HTTPS dan HSTS). Server ini memperpanjang sertifikat Let's Encrypt mulai 30 hari sebelum kedaluwarsa, setelah DNS situs web mengarah ke sini. Sertifikat yang sudah kedaluwarsa berstatus **Ditolak** |
+| **Pengaturan situs** | Batas PHP, log lambat PHP dan batas waktunya, proteksi kata sandi, pengalihan, HTTPS, cache halaman, perlindungan, alamat yang diblokir, dan pemeriksaan masa berlaku domain jika pemeriksaan itu melewati situs tersebut. Untuk situs web yang sudah ada di sini, semuanya awalnya tidak dicentang, jadi pengaturannya yang sekarang tetap dipakai kecuali Anda mencentangnya |
+| **Akun SFTP** | Mengaktifkan SFTP dengan kunci yang sama, jadi kunci privat yang sama tetap bisa masuk. Kata sandi tidak dipindahkan: akun yang hanya masuk dengan kata sandi berstatus **Ditolak**; atur kata sandi baru di tab **SFTP** situs web |
+| **Deploy Git** | Repositori, branch, folder, skrip, dan rahasia webhook yang sama, jadi webhook repositori tetap berfungsi. Kunci deploy-nya baru: log menampilkannya, tambahkan ke repositori |
+| **Pemantauan uptime** | Seperti di server lama |
+| **Akses Redis** | Nama pengguna, kata sandi, dan basis data yang sama, jadi konfigurasi situs web tetap berfungsi. Jika itu tidak memungkinkan di sini, dibuat akses baru dengan kata sandi baru, dan peringatan di log. Redis harus sudah terinstal |
+| **Tugas cron** | Sebagai pengguna situs web, atau sebagai root. Tugas yang sudah ada di sini dengan jadwal dan perintah yang sama dilewati |
+| **Program latar belakang** | Dijalankan sebagai pengguna situs web, dengan perintah, folder, dan variabel lingkungan yang sama |
+| **Firewall** | Menambahkan ke ufw aturan yang bisa ditambahkan panel (mengizinkan atau menolak sebuah port, dari mana saja atau dari satu alamat). **Nyalakan firewall** tetap membuka port SSH, panel, dan situs web. Aturan untuk port panel lama tidak ada di cadangan: server ini membuka port-nya sendiri. Jika server ini belum punya ufw (Debian tidak menyertakannya), **Pasang ufw** dijalankan lebih dulu: ufw tetap mati sampai firewall dinyalakan. Penerusan port diperiksa di server ini seperti yang dilakukan halaman **Firewall & SSH** sebelum ditambahkan: yang ditolak akan gagal, dengan alasannya di log. |
+| **Keamanan** | Menginstal fail2ban, lalu jail situs web beserta alamat yang tidak pernah diblokirnya. Pemblokiran negara diperiksa dulu oleh pelindung agar tidak terkunci di server ini, dengan alamat Anda dan sesi yang terbuka, dan ditolak jika akan memutus Anda. Jadwal pemindaian semua situs web |
+| **Peringatan** | Saluran peringatan, beserta alamat dan tokennya, peringatan yang aktif, dan laporan harian |
+| **Penyimpanan jarak jauh** | Penyimpanan, yang baru disimpan setelah uji koneksinya lolos. Server SFTP harus menunjukkan host key yang dipercaya server lama |
+| **DNS** | Akun penyedia DNS, beserta kredensialnya. Setiap akun diperiksa ke penyedianya sebelum disimpan, seperti saat Anda menambahkannya di **Pengaturan** → **Penyedia DNS**. Akun dengan kredensial yang sama di sini berstatus **Sudah ada** |
+| **Email** | Relay email |
+| **Pengaturan lain** | Berapa lama riwayat pemantauan dan basis data yang dihapus disimpan, jika server lama tidak memakai nilai bawaan. Server yang sudah menentukan pilihannya sendiri tetap memakainya kecuali Anda mencentang item ini |
+| **Cadangan otomatis** | Jadwal, beserta jamnya, jumlah cadangan yang disimpan, file yang dikecualikan, dan target yang dilewati |
+
+### Yang tidak pernah dilakukan pemindahan {#what-the-move-never-does}
+
+- Aturan firewall yang menolak SSH, port panel, atau rentang port berstatus **Ditolak**: pemindahan tidak pernah membuat Anda terkunci di luar. Aturan dalam bentuk yang tidak ditambahkan panel (profil aplikasi, limit, aturan keluar) berstatus **Manual**.
+- Tugas cron milik pengguna Linux yang bukan root dan bukan pengguna situs web berstatus **Ditolak**.
+- Pemindahan tidak menimpa apa yang sudah dimiliki server ini: situs web, tugas cron, program, aturan, atau jadwal yang sudah ada di sini dilewati, dan pengaturan situs web yang sudah ada di sini hanya diterapkan jika Anda mencentangnya.
+- Pemindahan hanya menerapkan apa yang ditampilkan dialog. Setiap item membawa checksum dari apa yang dilakukannya; pemindahan membaca cadangan lagi dan melewati item yang isinya berubah sejak ditampilkan dialog, dengan "the backup says something else now" di log.
+
+### Cadangan pengaturan panel yang ditemukan di penyimpanan {#found-panel-backup}
+
+Siapa pun yang bisa menulis ke penyimpanan bisa menaruh cadangan pengaturan panel di sana, atau mengubahnya. Cadangan yang ditemukan **Cari cadangan** tidak punya checksum yang tercatat, jadi panel tidak bisa tahu siapa yang membuatnya (lihat [Cadangan yang ditemukan di penyimpanan](#found-backups)). Karena itu dialog memberi peringatan, dan setiap item bertanda **Periksa ini** awalnya tidak dicentang dan menampilkan persis apa yang akan disiapkannya:
+
+- tugas cron root, beserta jadwal dan perintahnya;
+- tugas cron dan program latar belakang milik situs web yang sudah ada di sini;
+- program latar belakang, beserta perintah, folder, dan variabel lingkungannya;
+- skrip deploy Git;
+- setiap aturan firewall, dan penyalaan firewall;
+- saluran peringatan, penyimpanan jarak jauh, dan relay email, yang menentukan ke mana peringatan, cadangan, dan email server dikirim;
+- direktif server web milik situs web dan reverse proxy ke alamat di server ini, dari cadangan situs web, sebagai **Direktif web server khusus milik (situs)** dan **Reverse proxy (situs) ke server ini**. Tanpa centang, situs web dipulihkan tanpa direktifnya, dan situs web yang proxy-nya tidak disetujui tidak dibuat.
+
+Centang hanya yang Anda kenali. Situs webnya sendiri dipulihkan dengan aturan [Cadangan yang ditemukan di penyimpanan](#found-backups): file-filenya tidak pernah membawa symbolic link, dan basis datanya harus miliknya sendiri.
 
 ## Cadangan yang ditemukan di penyimpanan {#found-backups}
 
@@ -51,7 +136,7 @@ Jika situs web dari sebuah cadangan tidak ada di server ini, dialog pemulihan me
 - dengan file-filenya, dimiliki oleh pengguna situs web yang baru;
 - dengan basis data dan penggunanya. Cadangan yang dibuat oleh v0.24.0 dan sesudahnya menyimpan kata sandi setiap pengguna basis data, jadi konfigurasi situs web itu sendiri (`wp-config.php` dan sejenisnya) tetap berfungsi. Dengan cadangan yang lebih lama, pengguna mendapat kata sandi baru: WordPress mendapatkannya di `wp-config.php` secara otomatis; untuk perangkat lunak lain, salin dari **Basis data**.
 
-Tidak ada di cadangan, jadi tidak dibuat lagi: sertifikat SSL (dapatkan yang baru di tab **SSL / HTTPS** situs web setelah DNS-nya mengarah ke server baru), tugas cron, akun SFTP, program latar belakang, pengalihan, proteksi kata sandi, dan pengaturan situs web lainnya.
+Tidak ada di cadangan situs web, jadi tidak dibuat lagi: sertifikat SSL (dapatkan yang baru di tab **SSL / HTTPS** situs web setelah DNS-nya mengarah ke server baru), tugas cron, akun SFTP, program latar belakang, pengalihan, proteksi kata sandi, dan pengaturan situs web lainnya. Semua itu ada di cadangan **Pengaturan panel**: lihat [Memindahkan seluruh server](#move-a-whole-server).
 
 Cadangan yang dibuat oleh Nefo 0.24.1 atau sesudahnya mencatat jenis setiap situs web: situs web aplikasi (Node.js, Python, Java) dibuat lagi dengan runtime, perintah mulai, port, dan batas memorinya, dan situs web reverse proxy dengan alamat dan opsinya. Instal dulu runtime aplikasinya di halaman **Perangkat lunak**; jika belum ada, pemulihan berhenti dan memberi tahu Anda. Cadangan yang dibuat oleh versi yang lebih lama hanya mencatat versi PHP, dan situs web seperti itu dibuat lagi sebagai situs web statis: buat dulu situs web itu dengan domain dan jenis yang sama (lihat [Situs web](./websites#create-a-website)), lalu pulihkan, dan pemulihan hanya mengganti file dan basis datanya.
 
@@ -68,6 +153,7 @@ Cadangan situs web menyimpan kata sandi pengguna basis datanya, di samping file 
 | **Basis data** | Dibuat lagi jika belum ada, dengan kata sandi penggunanya dari cadangan jika cadangan menyimpannya |
 | **Folder** | Dibuat lagi jika belum ada |
 | **Aplikasi** | Instal dulu aplikasinya dari Toko aplikasi (image-nya diunduh lagi), lalu pulihkan |
+| **Pengaturan panel** | Menampilkan apa yang akan disiapkannya di sini dan menerapkan yang Anda centang: lihat [Memindahkan seluruh server](#move-a-whole-server) |
 
 ## Mendekripsi salinan secara manual {#decrypt-a-copy-by-hand}
 

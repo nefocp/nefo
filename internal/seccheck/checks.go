@@ -26,6 +26,8 @@ var checks = []check{
 	{"ssh_port", checkSSHPort},
 	{"firewall", checkFirewall},
 	{"fail2ban", checkFail2ban},
+	{"country_block", checkCountryBlock},   // guard.go
+	{"port_forwards", checkForwardTargets}, // guard.go
 	{"panel_https", checkPanelHTTPS},
 	{"panel_2fa", checkPanel2FA},
 	{"os_updates", checkOSUpdates},
@@ -37,6 +39,8 @@ var checks = []check{
 	{"redis_password", checkRedisPassword},
 	{"memcached_shared", checkMemcachedShared}, // cache.go
 	{"docker_ports", checkDockerPorts},
+	{"site_ports", checkSitePorts},                 // ports.go
+	{"unprivileged_ports", checkUnprivilegedPorts}, // ports.go
 	{"site_https", checkSiteHTTPS},
 	{"site_certs", checkSiteCerts},
 	{"site_files", checkSiteFiles},

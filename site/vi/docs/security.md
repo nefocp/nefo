@@ -1,24 +1,24 @@
 ---
 title: Bảo mật
-description: Cách Nefo bảo vệ việc đăng nhập vào chính nó, và cách dùng kiểm tra bảo mật, tường lửa, fail2ban, cài đặt SSH, tường lửa ứng dụng web, chặn quốc gia, khóa file và trình quét mã độc.
+description: Cách Nefo bảo vệ việc đăng nhập vào chính nó, và cách dùng kiểm tra bảo mật, tường lửa, fail2ban cùng các jail cho website, cài đặt SSH, chặn quốc gia cho toàn máy chủ, chuyển tiếp cổng, tường lửa ứng dụng web, khóa file và trình quét mã độc.
 ---
 
 # Bảo mật
 
-Nefo chạy với quyền root, nên trước hết nó tự bảo vệ việc đăng nhập vào panel: địa chỉ bí mật trên một cổng ngẫu nhiên, HTTPS ngay từ lần chạy đầu, xác thực hai lớp, giới hạn đăng nhập và nhật ký hoạt động. Nefo cũng quản lý tường lửa (ufw), fail2ban và cài đặt SSH của máy chủ, có chốt chặn để bạn không tự khóa mình ở ngoài, và bảo vệ website bằng tường lửa ứng dụng web, giới hạn tốc độ, chặn địa chỉ IP và trình quét mã độc.
+Nefo chạy với quyền root, nên trước hết nó tự bảo vệ việc đăng nhập vào panel: địa chỉ bí mật trên một cổng ngẫu nhiên, HTTPS ngay từ lần chạy đầu, xác thực hai lớp, giới hạn đăng nhập và nhật ký hoạt động. Nefo cũng quản lý tường lửa (ufw), fail2ban, cài đặt SSH, chặn quốc gia cho toàn máy chủ và chuyển tiếp cổng, có chốt chặn để bạn không tự khóa mình ở ngoài, và bảo vệ website bằng các jail fail2ban, tường lửa ứng dụng web, giới hạn tốc độ, chặn địa chỉ IP và trình quét mã độc có thể chạy theo lịch.
 
 Trang này gồm:
 
 - lớp bảo vệ của chính panel: địa chỉ ẩn, HTTPS, giới hạn đăng nhập, xác thực hai lớp, phiên đăng nhập và nhật ký hoạt động;
 - [kiểm tra bảo mật](./security-check), liệt kê các cài đặt khiến máy chủ bị hở và chỗ sửa từng cái;
-- tường lửa (ufw), fail2ban và cài đặt SSH của máy chủ, ở trang **Tường lửa & SSH**;
-- bảo mật website: tường lửa ứng dụng web, giới hạn tốc độ, chặn địa chỉ IP, chặn quốc gia, khóa file và quét mã độc.
+- tường lửa (ufw), fail2ban cùng các jail cho website, cài đặt SSH, chặn quốc gia cho toàn máy chủ và chuyển tiếp cổng, ở trang **Tường lửa & SSH**;
+- bảo mật website: tường lửa ứng dụng web, giới hạn tốc độ, chặn địa chỉ IP, chặn quốc gia, khóa file và quét mã độc, bằng tay hoặc theo lịch.
 
 Để báo cáo lỗ hổng, xem [chính sách bảo mật](../security-policy).
 
 ## Kiểm tra bảo mật {#security-check}
 
-**Kiểm tra bảo mật**, trong nhóm **Bảo mật** ở menu bên trái, chạy 24 bước kiểm tra nhanh trên máy chủ, như đăng nhập SSH bằng mật khẩu, tường lửa, bản cập nhật bảo mật đang chờ, cơ sở dữ liệu mở ra Internet, cổng Docker, file mà website lỡ để lộ ra ngoài và chứng chỉ. Mỗi phát hiện có liên kết tới trang để sửa nó. Việc kiểm tra chạy khi bạn yêu cầu và mỗi ngày một lần. Xem [Kiểm tra bảo mật](./security-check).
+**Kiểm tra bảo mật**, trong nhóm **Bảo mật** ở menu bên trái, chạy 28 bước kiểm tra nhanh trên máy chủ, như đăng nhập SSH bằng mật khẩu, tường lửa, bản cập nhật bảo mật đang chờ, cơ sở dữ liệu mở ra Internet, cổng Docker, file mà website lỡ để lộ ra ngoài và chứng chỉ. Mỗi phát hiện có liên kết tới trang để sửa nó. Việc kiểm tra chạy khi bạn yêu cầu và mỗi ngày một lần. Xem [Kiểm tra bảo mật](./security-check).
 
 ## Lớp bảo vệ của chính panel {#the-panel-s-own-protection}
 
@@ -198,7 +198,7 @@ Luật cho truy cập cơ sở dữ liệu từ xa (cổng 3306 cho MariaDB và 
 
 ## Chống dò mật khẩu (fail2ban) {#brute-force-protection-fail2ban}
 
-fail2ban chặn các địa chỉ đăng nhập sai liên tục vào SSH và vào panel.
+fail2ban chặn các địa chỉ đăng nhập sai liên tục vào SSH và vào panel. Các [jail cho website](#website-jails) của nó còn chặn được những địa chỉ tấn công website của bạn.
 
 ### Cài fail2ban {#install-fail2ban}
 
@@ -216,6 +216,8 @@ Nefo tạo hai jail trong `/etc/fail2ban/jail.d/panel.conf`:
 
 Panel tự ghi lại file này và bộ lọc của nó trong `/etc/fail2ban/filter.d/panel.conf`, nên đừng sửa bằng tay. Khi bạn đổi cổng SSH, jail `sshd` cũng chuyển theo.
 
+Trên máy chủ không có lệnh `iptables`, như Debian 12 không cài ufw, cách chặn mặc định của fail2ban sẽ thất bại mà không báo gì. Khi đó Nefo cho các jail chặn bằng nftables (`banaction = nftables-multiport` trong file này); nơi có `iptables`, lựa chọn của hệ thống được giữ nguyên. Panel kiểm tra điều này mỗi lần ghi file: khi panel khởi động (kể cả sau khi cập nhật), mỗi giờ, và khi bạn đổi cổng SSH hoặc jail cho website.
+
 ### Xem và bỏ chặn địa chỉ {#see-and-unblock-addresses}
 
 Bảng liệt kê từng **Dịch vụ được bảo vệ**, số **Lần sai gần đây** và các địa chỉ **Đang bị chặn**, kèm tổng số lần đã chặn. Để bỏ chặn một địa chỉ, chọn **Bỏ chặn** bên cạnh nó.
@@ -225,6 +227,45 @@ Nếu fail2ban đã cài nhưng đang dừng, hãy bật nó ở trang **Dịch 
 ::: tip
 Nếu bạn tự chặn mình khỏi SSH, hãy đăng nhập panel từ mạng hiện tại và chọn **Bỏ chặn**. Bạn cũng có thể chạy `fail2ban-client set sshd unbanip 203.0.113.10` trong **Terminal** của panel.
 :::
+
+### Jail cho website {#website-jails}
+
+Thẻ **Jail cho website**, bên dưới bảng, thêm ba jail đọc nhật ký truy cập của các website và chặn những địa chỉ tấn công chúng, chỉ trên cổng 80 và 443, cả TCP lẫn UDP (HTTP/3). Địa chỉ bị chặn vẫn vào được SSH và panel. Jail nào cũng tắt cho đến khi bạn bật.
+
+| Jail | Đếm gì | Mặc định |
+|---|---|---|
+| **Đăng nhập WordPress** (`nefo-wordpress`) | Request POST tới `wp-login.php` và `xmlrpc.php` được trả lời bằng 200. Khi sai mật khẩu, WordPress hiện lại form (200); khi đúng mật khẩu, nó chuyển hướng (302), và lần đó không bị đếm. Một request tới `xmlrpc.php` có thể thử hàng trăm mật khẩu. | 10 lần trong 10 phút, chặn 60 phút |
+| **Công cụ dò lỗ hổng** (`nefo-scan`) | Request tới những file chỉ kẻ tấn công mới tìm, dù được trả lời thế nào: `.env`, `.git/`, `.svn/`, `.hg/`, `.DS_Store`, `.aws/`, `.ssh/`, `.htpasswd`, bản sao của `wp-config.php`, file nén sao lưu như `backup.zip` hay `database.sql`, `eval-stdin.php` và `phpunit/`. Cả request tới file PHP không tồn tại (404). Các lỗi 404 khác, như thiếu một ảnh, không bị đếm. | 8 lần trong 10 phút, 60 phút |
+| **Bảo vệ bằng mật khẩu** (`nefo-auth`) | Sai tên đăng nhập hoặc mật khẩu trên website có [bảo vệ bằng mật khẩu](./websites#suspend-redirect-or-password-protect-a-website), hoặc trên thư mục được file `.htaccess` bảo vệ (HTTP 401 kèm tên đăng nhập). Request đầu tiên của trình duyệt chưa kèm tên đăng nhập nên không bị đếm. | 10 lần trong 10 phút, 60 phút |
+
+Để bật:
+
+1. Vào **Tường lửa & SSH** → **Chống dò mật khẩu (fail2ban)**. Máy chủ phải đã cài fail2ban.
+2. Ở **Jail cho website**, bật các jail bạn muốn.
+3. Với mỗi jail, đặt **Số lần thử**, **Trong vòng (phút)** và **Chặn trong (phút)**, hoặc chọn **Giá trị mặc định**. Số lần thử từ 1 đến 1000, khoảng thời gian tính từ 1 đến 1440 phút, và thời gian chặn từ 1 đến 43200 phút (30 ngày).
+4. Với **Đăng nhập WordPress**, mục **Tính cả các yêu cầu tới xmlrpc.php** được bật sẵn. Hãy bỏ chọn nếu bạn dùng Jetpack hoặc ứng dụng WordPress trên điện thoại: chúng đăng nhập qua `xmlrpc.php`. Khi đó jail chỉ đếm `wp-login.php`.
+5. Nếu muốn, liệt kê các địa chỉ ở **Không bao giờ chặn** (xem bên dưới).
+6. Chọn **Lưu**.
+
+Các jail đọc nhật ký truy cập của mọi website, ví dụ `example.com.access.log`, trên cả Nginx, Apache lẫn OpenLiteSpeed. Khi bạn thêm hoặc xóa website, các jail cập nhật theo trong vòng một phút. Khi một jail chặn một địa chỉ, địa chỉ đó hiện trong bảng phía trên, dưới tên của jail, và **Bỏ chặn** hoạt động như với các jail khác.
+
+Nếu fail2ban được cài từ một phiên bản panel cũ hơn và máy chủ không có lệnh `nft`, panel sẽ cài nftables khi bạn lưu, có log trực tiếp, vì trên các bản Debian và Ubuntu hiện nay fail2ban cần nó để chặn.
+
+Nefo ghi các jail vào `/etc/fail2ban/jail.d/nefo-web.conf` và bộ lọc của chúng vào `/etc/fail2ban/filter.d/nefo-wordpress.conf`, `nefo-scan.conf` và `nefo-auth.conf`, và xóa các file này khi mọi jail đều tắt. Đừng sửa chúng bằng tay.
+
+#### Không bao giờ chặn {#never-block}
+
+**Không bao giờ chặn** nhận tối đa 50 địa chỉ hoặc dải mạng, mỗi dòng một mục, ví dụ `203.0.113.7` hoặc `198.51.100.0/24`, không dải nào rộng hơn /8 với IPv4 hay /16 với IPv6. Không jail nào chặn chúng, kể cả `sshd` và `panel`: panel ghi chúng thành `ignoreip` của fail2ban trong cả hai file. Địa chỉ của chính máy chủ, loopback và địa chỉ của Cloudflare cũng không bao giờ bị chặn.
+
+Thẻ hiện địa chỉ của bạn. Khi địa chỉ đó chưa có trong danh sách, thẻ sẽ báo: chọn **Thêm địa chỉ của tôi (…)** để thêm vào. Hãy làm vậy nếu bạn kiểm tra website bằng công cụ dò quét, hoặc nếu dùng chung mạng với người khác: jail không bao giờ chặn địa chỉ có trong danh sách, nên các lần tự kiểm tra không thể khóa bạn khỏi website của mình.
+
+#### Website đứng sau Cloudflare {#website-jails-behind-cloudflare}
+
+Khi khách của một website đi qua proxy của Cloudflare, request tới máy chủ từ địa chỉ của Cloudflare, vốn không bao giờ bị chặn, nên tường lửa của máy chủ không chặn được những khách đó. Thẻ liệt kê các website này: những website bật **Khách vào qua proxy của Cloudflare**, và những website có các request cuối cùng trong nhật ký truy cập đến từ địa chỉ của Cloudflare. Với các website đó, hãy dùng quy tắc tường lửa của chính Cloudflare.
+
+#### Chi phí của các jail cho website {#website-jails-cost}
+
+Không có chương trình nào chạy thêm: các jail chạy bên trong fail2ban, vốn đã chạy sẵn. fail2ban xem mỗi nhật ký truy cập mỗi giây một lần và chỉ đọc các dòng mới. Khi thử với 61 nhật ký truy cập và các website không có khách, toàn bộ fail2ban dùng khoảng 1,2% của một nhân CPU (0,8% với một nhật ký), và bộ nhớ của nó tăng chưa tới 1 MB. Website càng đông khách thì fail2ban càng phải đọc nhiều dòng.
 
 ## Cài đặt SSH {#ssh-settings}
 
@@ -312,9 +353,91 @@ Tài khoản SFTP của website vẫn giữ cách đăng nhập riêng (mật kh
 
 Khi root còn đăng nhập được bằng mật khẩu, panel coi "Root đăng nhập SSH bằng mật khẩu" là vấn đề nghiêm trọng.
 
+## Chặn quốc gia cho toàn máy chủ {#server-country-blocking}
+
+Tính năng chặn quốc gia ở trang **Tường lửa & SSH** từ chối kết nối mới từ các quốc gia bạn chọn, trên mọi cổng hoặc trên các cổng bạn chọn, cho toàn máy chủ. Tường lửa của nhân (nftables) bỏ các kết nối này trước khi chúng tới bất kỳ chương trình nào: SSH, panel, mail, các cổng Docker mở ra ngoài, một game server. Muốn chặn quốc gia cho riêng một website, hãy dùng [chặn quốc gia](./website-protection) của chính website đó.
+
+1. Vào **Tường lửa & SSH** → **Chặn quốc gia**.
+2. Chọn **Chặn các quốc gia bên dưới** hoặc **Chỉ cho phép các quốc gia bên dưới**.
+3. Thêm quốc gia: gõ tên quốc gia hoặc mã hai chữ cái của nó, rồi bấm vào quốc gia đó. Bạn chọn được tối đa 100 quốc gia.
+4. Chọn **Cổng**: **Tất cả các cổng**, hoặc một hay nhiều mục trong **SSH (cổng …)**, **Panel và công cụ cơ sở dữ liệu (cổng …)**, **Website (cổng 80 và 443)** và **Cổng khác**, ví dụ `8080, 3000-3010, 51820/udp` (là TCP trừ khi bạn thêm `/udp`).
+5. Nếu muốn, liệt kê các địa chỉ ở **Không bao giờ chặn**, mỗi dòng một mục, ví dụ dải mạng của văn phòng bạn.
+6. Chọn **Kiểm tra**. Lần đầu, panel tải cơ sở dữ liệu quốc gia (khoảng 5 MB) từ db-ip.com. Kết quả cho biết các quy tắc chứa bao nhiêu dải địa chỉ và chiếm bao nhiêu bộ nhớ của nhân, địa chỉ của bạn và quốc gia của nó, cùng những ai đang kết nối (xem bên dưới).
+7. Chọn **Lưu** và xác nhận.
+
+**Tất cả các cổng** gồm mọi cổng TCP và các cổng UDP nằm dưới dải cổng tạm (ephemeral) của máy chủ (thường là dưới 32768): các cổng UDP cao hơn mang câu trả lời cho các truy vấn của chính máy chủ, như DNS. **Website (cổng 80 và 443)** gồm cả TCP và UDP (HTTP/3). Nếu một [chuyển tiếp cổng](#port-forwarding) trỏ tới cổng bạn đã chọn, cổng bên ngoài của chuyển tiếp đó cũng được áp dụng.
+
+Muốn tắt, chọn **Tắt** rồi chọn **Lưu**.
+
+### Những gì chặn quốc gia từ chối {#what-country-blocking-refuses}
+
+- Cài đặt khiến địa chỉ của chính bạn bị từ chối trên SSH, panel hoặc công cụ database sẽ bị từ chối, để bạn không tự khóa mình ở ngoài. Hãy thêm địa chỉ của bạn vào **Không bao giờ chặn** trước (**Thêm địa chỉ của tôi (…)**), hoặc bỏ các cổng đó ra.
+- Trước khi bạn lưu, **Kiểm tra** liệt kê ở mục **Đang kết nối** mọi địa chỉ đang kết nối tới SSH, panel hoặc công cụ database, kèm quốc gia của nó và cho biết kết nối tiếp theo của nó sẽ **bị từ chối** hay **được vào**. Các kết nối đang mở vẫn giữ nguyên.
+- Tối đa 200.000 dải địa chỉ. Chặn nhiều quốc gia lớn có thể vượt quá con số này: hãy chọn ít quốc gia hơn, hoặc chỉ cho phép các quốc gia bạn cần.
+
+### Những gì không bao giờ bị chặn {#server-country-never-blocked}
+
+- Các kết nối đang mở: chỉ kết nối mới bị từ chối (gói tin đầu tiên của một kết nối TCP, và UDP tới các cổng dưới dải cổng tạm).
+- Kết nối của chính máy chủ tới các quốc gia này, như cập nhật, webhook và sao lưu, cùng các câu trả lời của chúng.
+- Loopback, địa chỉ nội bộ và các địa chỉ dành riêng khác (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, v.v.).
+- Các địa chỉ và dải mạng trong **Không bao giờ chặn**.
+
+Khách đến qua Cloudflare hoặc một proxy khác kết nối từ địa chỉ của proxy. Với các website đó, hãy chặn quốc gia trên Cloudflare hoặc bằng tính năng chặn quốc gia riêng của website.
+
+### Cách hoạt động và chi phí {#server-country-cost}
+
+Các quy tắc là một bảng nftables riêng, `inet nefo_country`, chứa các dải địa chỉ của các quốc gia trong các set cho IPv4 và IPv6, và được kiểm tra trước Docker và ufw. Chúng chiếm khoảng 150 byte bộ nhớ của nhân cho mỗi dải địa chỉ: dưới 1 MB với đa số quốc gia, khoảng 15 MB với Hoa Kỳ, quốc gia có nhiều dải nhất. Việc so một kết nối với các set gần như không tốn CPU, và lúc bình thường không có chương trình nào chạy.
+
+Nefo lưu các quy tắc trong `/var/lib/nefo/firewall/country-block.nft`. Một unit systemd nhỏ, `nefo-country-block.service`, nạp chúng mỗi lần khởi động máy, trước khi mạng bật, rồi thoát. Việc nạp lại ufw không đụng tới chúng. Dữ liệu quốc gia lấy từ cùng cơ sở dữ liệu DB-IP mà tính năng chặn quốc gia của website dùng, và được làm mới mỗi tháng: panel nạp lại các quy tắc khi có bản mới, và khi bạn đổi cổng SSH. Tab hiện **Đang bật** và số kết nối đã bị từ chối kể từ khi nạp quy tắc.
+
+## Chuyển tiếp cổng {#port-forwarding}
+
+Chuyển tiếp cổng chuyển các kết nối tới một cổng của máy chủ này sang một cổng khác của chính máy chủ này (ví dụ 2222 sang 22), hoặc sang cổng của một máy khác (ví dụ 8443 sang 10.0.0.5:443). Tính năng này cần ufw.
+
+1. Vào **Tường lửa & SSH** → **Chuyển tiếp cổng**.
+2. Chọn **Thêm chuyển tiếp**.
+3. Chọn **Giao thức**: TCP hoặc UDP.
+4. Ở ô **Cổng trên máy chủ này**, nhập cổng nhận kết nối.
+5. Ở **Chuyển tới**, chọn **Một cổng của máy chủ này**, hoặc **Một máy khác** rồi nhập **Địa chỉ IPv4 của máy đó**.
+6. Ở ô **Cổng của nó**, nhập cổng đích.
+7. Có thể thêm **Ghi chú**, tối đa 60 ký tự, không có dấu nháy.
+8. Chọn **Thêm**. Nếu panel hiện cảnh báo, hãy đọc rồi chọn **Vẫn thêm** để tiếp tục.
+
+Các chuyển tiếp có hiệu lực khi tường lửa đang bật. Nếu tường lửa đang tắt, trang sẽ báo: chúng bắt đầu chạy khi bạn bật tường lửa.
+
+Cổng đích vẫn đóng với kết nối trực tiếp: chỉ những kết nối đi qua chuyển tiếp mới được vào. Chuyển tiếp tới máy chủ này dùng được với IPv4 và IPv6, chuyển tiếp tới máy khác thì chỉ với IPv4. Để xóa một chuyển tiếp, chọn biểu tượng thùng rác ở dòng của nó và xác nhận.
+
+### Những gì chuyển tiếp cổng từ chối {#what-port-forwarding-refuses}
+
+- Không chuyển tiếp được chính cổng của SSH, panel và công cụ database, và cổng của panel và công cụ database không thể làm cổng đích: chỉ tường lửa quyết định ai vào được các cổng đó.
+- Cổng đang có chương trình trên máy chủ dùng, hoặc cổng đã được chuyển tiếp.
+- Chương trình chỉ lắng nghe trên `127.0.0.1`: chuyển tiếp không tới được nó. Hãy cho nó lắng nghe trên mọi địa chỉ (`0.0.0.0`).
+- Máy khác theo địa chỉ IPv6, hoặc theo địa chỉ loopback, link-local hay multicast.
+- Hơn 50 chuyển tiếp.
+
+Panel cảnh báo và yêu cầu bạn xác nhận bằng **Vẫn thêm** khi:
+
+- tường lửa không cho mọi người vào cổng đích, nhưng qua chuyển tiếp thì ai cũng vào được;
+- đích là một dịch vụ hiếm khi nên mở ra internet, như MySQL/MariaDB (3306), PostgreSQL (5432), Redis (6379), Memcached (11211), MongoDB (27017), Elasticsearch (9200) hoặc PHP-FPM (9000);
+- đích là SSH: việc này mở SSH trên thêm một cổng (fail2ban và chặn quốc gia vẫn áp dụng cho cổng đó);
+- hiện không có chương trình nào lắng nghe trên cổng đích;
+- đích là một máy khác: chuyển tiếp IPv4 được bật, và máy đó thấy mọi kết nối đến từ địa chỉ của máy chủ này.
+
+### Cách hoạt động {#how-port-forwarding-works}
+
+Các quy tắc nằm trong ufw. Nefo thêm một khối có đánh dấu vào `/etc/ufw/after.init`, file mà ufw chạy mỗi lần khởi động hoặc dừng. Khối này chạy `/etc/ufw/nefo-forward.init`, script nạp các quy tắc từ `/etc/ufw/nefo-forward.rules` và `/etc/ufw/nefo-forward6.rules`. Nhờ vậy các chuyển tiếp vẫn còn sau `ufw reload` và sau khi khởi động lại máy, và mất đi trong lúc ufw tắt. Đừng sửa các file này bằng tay.
+
+Với chuyển tiếp tới máy khác, Nefo bật chuyển tiếp IPv4 trong `/etc/sysctl.d/60-nefo-forward.conf`. Khi chuyển tiếp cuối cùng loại này bị xóa, Nefo tắt lại tính năng đó nếu trước đó nó đang tắt và Docker, vốn cũng cần nó, không chạy. Khi chuyển tiếp cuối cùng bị xóa, `after.init` được trả lại y như cũ.
+
+Lệnh chặn của fail2ban và chặn quốc gia vẫn áp dụng cho các kết nối được chuyển tiếp. Lúc bình thường, chuyển tiếp cổng không tốn gì: các quy tắc là một phần của tường lửa.
+
 ## Bảo mật website {#website-security}
 
 Mỗi website có cài đặt bảo mật riêng. Vào **Website**, mở website bằng cách chọn tên của nó hoặc nút **Cài đặt**, rồi dùng các mục trong nhóm **Bảo mật**.
+
+### Cổng mà website không được chiếm {#bind-filter}
+
+Mã của mỗi website chạy bằng user Linux riêng, nhưng chương trình nào cũng được lắng nghe trên một cổng trống từ 1024 trở lên. Từ 0.27.0, bộ lọc cổng của Nefo giữ mã website tránh xa cổng của Redis, các cơ sở dữ liệu và ứng dụng của các website khác, những cổng mà nếu không có bộ lọc, một website bị hack có thể chiếm trong lúc các chương trình đó khởi động lại. PHP, cron job, job `at` và các lệnh Nefo chạy bằng user của một website không được lắng nghe trên cổng nào; website ứng dụng được lắng nghe trên cổng của chính nó, còn chương trình nền trên các cổng đã được cấp cho nó. Kết nối đi ra không bị ảnh hưởng, và root không bao giờ bị lọc. [Kiểm tra bảo mật](./security-check#bind-filter) cho biết khi bộ lọc không hoạt động trên máy chủ.
 
 ### Tường lửa ứng dụng web {#web-application-firewall}
 
@@ -373,7 +496,7 @@ Trình quét đọc thư mục của website, ví dụ `/var/www/example.com`. N
 
 Mỗi phát hiện hiện tên file, số dòng và một đoạn trích ngắn. File PHP trong thư mục uploads mà chỉ chứa chú thích, như file `index.php` "Silence is golden" của WordPress, sẽ không bị báo.
 
-Panel giữ kết quả quét gần nhất của mỗi website. Panel không quét theo lịch: bạn tự bắt đầu khi cần.
+Panel giữ kết quả quét gần nhất của mỗi website. Muốn quét mọi website theo lịch, xem [Quét định kỳ mọi website](#scheduled-malware-scan).
 
 ### Cách ly và khôi phục {#quarantine-and-restore}
 
@@ -398,6 +521,30 @@ ClamAV là bộ quét bổ sung, không bắt buộc.
 2. Ở mục **Quét mã độc**, đánh dấu **Quét thêm bằng ClamAV (chậm hơn, cần khoảng 1,4 GB RAM trống)** rồi chọn **Quét ngay**.
 
 ClamAV cần khoảng 1,4 GB RAM trống trong lúc quét, nên hợp với máy chủ từ 2 GB trở lên. Nếu RAM trống ít hơn, panel bỏ qua ClamAV và ghi rõ trong kết quả. ClamAV chạy với mức ưu tiên CPU thấp nhất và bỏ qua file lớn hơn 25 MB. Phát hiện của ClamAV được xếp mức cao.
+
+### Quét định kỳ mọi website {#scheduled-malware-scan}
+
+Panel có thể quét tất cả website theo lịch và gửi cảnh báo khi tìm thấy file đáng ngờ mới. Tính năng này tắt cho đến khi bạn bật.
+
+1. Vào **Website** → (website bất kỳ) → **Quét mã độc**. Thẻ **Quét định kỳ mọi website** giống nhau trên mọi website.
+2. Bật **Quét mọi website theo lịch**.
+3. Chọn **Tần suất**: **Hằng ngày** hoặc **Hằng tuần**, **Ngày** cho lần quét hằng tuần, và **Giờ (giờ máy chủ)**. Mặc định là hằng tuần, vào Chủ nhật lúc 03:00.
+4. Giữ dấu chọn ở **Gửi cảnh báo khi tìm thấy file đáng ngờ mới (qua các kênh trong Cài đặt → Cảnh báo)** để nhận cảnh báo. Thiết lập các kênh ở [Cảnh báo](./mail-alerts).
+5. Nếu đã cài ClamAV, bạn có thể chọn **Quét thêm bằng ClamAV (cần khoảng 1,4 GB bộ nhớ trống)**.
+6. Chọn **Lưu**.
+
+Lịch mới bắt đầu ở lần chạy kế tiếp, không chạy bù lần vừa qua. **Quét mọi website ngay** bắt đầu một lượt quét ngay lập tức.
+
+Cách một lượt quét chạy:
+
+- Lượt quét quét lần lượt từng website, với mức ưu tiên CPU và ổ đĩa thấp nhất (như `nice -n 19 ionice -c 3`), và cập nhật kết quả quét của từng website.
+- Trước mỗi website, nó kiểm tra máy chủ có đang bận không: load average của phút vừa qua từ một trở lên trên mỗi CPU, hoặc còn dưới 150 MB RAM khả dụng. Nếu bận, nó chờ và kiểm tra lại mỗi phút. Sau 15 phút, nó tạm dừng, rồi thử lại mỗi giờ trong cùng ngày với các website chưa quét. Nếu hết ngày mà máy chủ vẫn bận, lượt quét dừng lại: cảnh báo liệt kê những gì đã phát hiện, và lượt quét sau bắt đầu vào giờ đã hẹn kế tiếp.
+- Lượt quét bị cắt ngang vì panel khởi động lại sẽ tiếp tục ngay sau đó, trong cùng ngày.
+- Phát hiện mới là những phát hiện mà lần quét trước của website không báo: một file mới, hoặc một file đã thay đổi kể từ lần đó. Cuối lượt quét, một cảnh báo liệt kê chúng (tối đa 30 file). Không có gì tự bị cách ly: hãy xem các phát hiện ở tab **Quét mã độc** của từng website rồi tự quyết định.
+
+Thẻ hiện lần quét tới, tiến độ của lượt quét đang chạy, việc tạm dừng và lý do, và kết quả lượt quét gần nhất cùng các phát hiện mới. Mỗi lượt quét cũng được ghi vào [nhật ký hoạt động](#activity-log).
+
+Việc quét tốn công đọc ổ đĩa và thời gian CPU trong lúc chạy, ở mức ưu tiên thấp nhất, và không tốn gì khi không chạy. Với ClamAV, nó còn cần khoảng 1,4 GB RAM trống trong lúc ClamAV quét.
 
 ### Chặn quốc gia và khóa file {#country-blocking-and-file-lock}
 

@@ -115,8 +115,8 @@ function openForm(d) {
   formError.value = ''
   loadSites()
   editing.value = d
-    ? { id: d.id, name: d.name, site_id: d.site_id, dir: d.dir, command: d.command, env: (d.env || []).join('\n'), enabled: d.enabled }
-    : { id: 0, name: '', site_id: sites.value[0]?.id ?? 0, dir: '', command: '', env: '', enabled: true }
+    ? { id: d.id, name: d.name, site_id: d.site_id, dir: d.dir, command: d.command, env: (d.env || []).join('\n'), ports: (d.ports || []).join(', '), pending: !!d.ports_pending, enabled: d.enabled }
+    : { id: 0, name: '', site_id: sites.value[0]?.id ?? 0, dir: '', command: '', env: '', ports: '', enabled: true }
 }
 
 const formSite = computed(() => sites.value.find((s) => s.id === editing.value?.site_id))
@@ -131,10 +131,25 @@ function useLaravelTemplate() {
   f.command = `php${s.php_version} artisan queue:work --sleep=3 --tries=3 --max-time=3600`
 }
 
+// The ports it may listen on: "8080, 6001" (the bind filter refuses others).
+function parsePorts(text) {
+  const words = text.split(/[\s,;]+/).filter(Boolean)
+  const bad = words.find((w) => !/^\d{1,5}$/.test(w))
+  if (bad) throw new Error(t('daemons.ports_invalid', { value: bad }))
+  return words.map(Number)
+}
+
 async function save() {
-  saving.value = true
   formError.value = ''
   const f = editing.value
+  let ports
+  try {
+    ports = parsePorts(f.ports || '')
+  } catch (e) {
+    formError.value = e.message
+    return
+  }
+  saving.value = true
   const body = {
     name: f.name,
     site_id: Number(f.site_id),
@@ -143,6 +158,9 @@ async function save() {
     env: f.env.split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
     enabled: f.enabled,
   }
+  // A program made before the bind filter, left without ports, keeps
+  // listening where it does until the panel has seen it run.
+  if (!(f.pending && ports.length === 0)) body.ports = ports
   try {
     await api(f.id ? 'PUT' : 'POST', f.id ? `api/daemons/${f.id}` : 'api/daemons', body)
     editing.value = null
@@ -218,6 +236,8 @@ onBeforeUnmount(() => clearTimeout(later))
                       <div class="dm-name">{{ d.name }}</div>
                       <div class="mono small muted command-cell">{{ d.command }}</div>
                       <div class="mono name-ico-sub">{{ d.dir ? `${d.dir}/` : './' }}</div>
+                      <div v-if="d.ports?.length" class="mono name-ico-sub">{{ t('daemons.ports_list', { ports: d.ports.join(', ') }) }}</div>
+                      <div v-else-if="d.ports_pending && data.bind_filter" class="name-ico-sub">{{ t('daemons.ports_pending') }}</div>
                     </div>
                   </div>
                 </td>
@@ -287,6 +307,12 @@ onBeforeUnmount(() => clearTimeout(later))
           <span>{{ t('daemons.env') }}</span>
           <textarea v-model="editing.env" class="input mono" rows="4" spellcheck="false" placeholder="APP_ENV=production&#10;QUEUE_CONNECTION=database"></textarea>
           <small class="muted">{{ t('daemons.env_hint') }}</small>
+        </label>
+        <label class="field">
+          <span>{{ t('daemons.ports') }}</span>
+          <input v-model="editing.ports" class="input mono" maxlength="100" spellcheck="false" placeholder="8080" />
+          <small v-if="editing.pending && data.bind_filter" class="text-warn">{{ t('daemons.ports_unknown') }}</small>
+          <small class="muted">{{ t('daemons.ports_hint') }}<template v-if="!data.bind_filter"> {{ t('daemons.ports_off') }}</template></small>
         </label>
         <div class="opt">
           <div class="opt-text"><div class="opt-title">{{ t('daemons.enabled') }}</div></div>

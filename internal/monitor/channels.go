@@ -20,6 +20,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -148,9 +149,10 @@ func keepHooks(s *Settings, old Settings) {
 
 // message is an alert or a test, before each channel formats it.
 type message struct {
-	kind    string // "alert" or "test", for the webhook
-	subject string // of the e-mail
-	text    string // without the server name, which the channels add
+	kind     string   // "alert", "test" or "report", for the webhook
+	subject  string   // of the e-mail
+	text     string   // without the server name, which the channels add
+	channels []string // only these channels (telegram, email…); every one when empty
 }
 
 // deliver sends msg to every configured channel at once and returns how it
@@ -163,19 +165,20 @@ func (m *Monitor) deliver(ctx context.Context, s Settings, msg message) map[stri
 		send       func() error
 	}
 	var chs []channel
-	if s.HasTelegram() {
+	want := func(name string) bool { return len(msg.channels) == 0 || slices.Contains(msg.channels, name) }
+	if s.HasTelegram() && want("telegram") {
 		chs = append(chs, channel{"telegram", "telegram_failed", func() error { return m.telegram(ctx, s, line) }})
 	}
-	if s.HasEmail() {
+	if s.HasEmail() && want("email") {
 		chs = append(chs, channel{"email", "smtp_failed", func() error { return sendMail(s, msg.subject, line) }})
 	}
-	if s.DiscordURL != "" {
+	if s.DiscordURL != "" && want("discord") {
 		chs = append(chs, channel{"discord", "webhook_unreachable", func() error { return m.discord(ctx, s.DiscordURL, line) }})
 	}
-	if s.SlackURL != "" {
+	if s.SlackURL != "" && want("slack") {
 		chs = append(chs, channel{"slack", "webhook_unreachable", func() error { return m.slack(ctx, s.SlackURL, line) }})
 	}
-	if s.WebhookURL != "" {
+	if s.WebhookURL != "" && want("webhook") {
 		chs = append(chs, channel{"webhook", "webhook_unreachable", func() error { return m.webhook(ctx, s, server, msg) }})
 	}
 	res := make(map[string]TestResult, len(chs))

@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
 import JobLog from '../components/JobLog.vue'
+import DiskUsage from '../components/DiskUsage.vue'
 import { api } from '../api.js'
 import { errorMessage } from '../errors.js'
 import { useJob } from '../composables/useJob.js'
@@ -25,12 +26,13 @@ const TABS = [
   { id: 'swap', icon: 'memory' },
   { id: 'time', icon: 'clock' },
   { id: 'network', icon: 'activity' },
+  { id: 'disk', icon: 'disk' },
   { id: 'cleanup', icon: 'trash' },
 ]
 const tab = computed(() => (TABS.some((x) => x.id === route.query.tab) ? route.query.tab : 'updates'))
 const setTab = (id) => router.replace({ query: { ...route.query, tab: id === 'updates' ? undefined : id } })
 
-const d = reactive({ updates: null, swap: null, time: null, network: null, cleanup: null })
+const d = reactive({ updates: null, swap: null, time: null, network: null, disk: null, cleanup: null })
 const zones = ref([])
 const supported = ref(true)
 const error = ref('')
@@ -49,6 +51,9 @@ const { job, running, watch: watchJob, resume, clear: clearJob } = useJob(async 
   }
   cleaning = null
 })
+// The disk usage scan runs beside the other jobs (it only reads): it is
+// followed on its own, so the other actions stay open meanwhile.
+const { job: scanJob, running: scanning, watch: watchScan, resume: resumeScan, clear: clearScan } = useJob(() => loadTab('disk'))
 
 // ---- loading ----
 async function loadUpdates() {
@@ -79,6 +84,7 @@ const loaders = {
     if (!zones.value.length) zones.value = (await api('GET', 'api/system/timezones')).timezones || []
   },
   network: async () => (d.network = await api('GET', 'api/system/network')),
+  disk: async () => (d.disk = await api('GET', 'api/system/disk-usage')),
   cleanup: async () => (d.cleanup = await api('GET', 'api/system/cleanup')),
 }
 
@@ -100,6 +106,7 @@ onMounted(async () => {
   await loadUpdates()
   loadTab(tab.value)
   resume(KINDS)
+  resumeScan(['disk_usage'])
 })
 
 // ---- actions ----
@@ -113,6 +120,25 @@ async function startJob(method, path, body) {
   confirm.value = null
   try {
     watchJob(await api(method, path, body))
+  } catch (e) {
+    error.value = errorMessage(e)
+  }
+}
+
+async function startScan() {
+  clearMessages()
+  try {
+    watchScan(await api('POST', 'api/system/disk-usage'))
+  } catch (e) {
+    error.value = errorMessage(e)
+  }
+}
+
+// stopScan stops the disk usage scan; the last finished one stays.
+async function stopScan() {
+  if (!scanJob.value?.id) return
+  try {
+    await api('POST', 'api/system/disk-usage/stop', { id: scanJob.value.id })
   } catch (e) {
     error.value = errorMessage(e)
   }
@@ -320,6 +346,7 @@ usePageMeta(() => ({ sub: [server.info?.os, server.info?.kernel].filter(Boolean)
     <p v-if="error" class="alert alert-crit pre-wrap" role="alert">{{ error }}</p>
     <p v-if="notice" class="alert alert-ok" role="status">{{ notice }}</p>
     <JobLog v-if="job" :job="job" @close="clearJob" />
+    <JobLog v-if="scanJob" :job="scanJob" @close="clearScan" />
 
     <nav class="ptabs" role="tablist" :aria-label="t('system.title')">
       <button v-for="x in TABS" :key="x.id" type="button" role="tab" :aria-selected="tab === x.id" @click="setTab(x.id)">
@@ -510,6 +537,9 @@ usePageMeta(() => ({ sub: [server.info?.os, server.info?.kernel].filter(Boolean)
         </div>
       </div>
     </section>
+
+    <!-- disk usage -->
+    <DiskUsage v-else-if="tab === 'disk' && d.disk" :data="d.disk" :job="scanJob" :running="scanning" @scan="startScan" @stop="stopScan" @tab="setTab" />
 
     <!-- cleanup -->
     <section v-else-if="tab === 'cleanup' && d.cleanup" class="panel">

@@ -30,7 +30,7 @@
     "websites": "Websites",
     "import": "Import websites",
     "ssl": "SSL certificates",
-    "dns": "DNS (Cloudflare)",
+    "dns": "DNS",
     "git-deploy": "Deploy from Git",
     "wordpress": "WordPress toolkit",
     "apps": "App store",
@@ -175,8 +175,8 @@
         },
         "security": {
           "label": "Security check",
-          "caption": "<b>24 checks of the server</b>, each with what was found and a link to the fix.",
-          "alt": "The Security check page: 24 checks of the server, each with its result and a link to the fix"
+          "caption": "<b>28 checks of the server</b>, each with what was found and a link to the fix.",
+          "alt": "The Security check page: 28 checks of the server, each with its result and a link to the fix"
         },
         "software": {
           "label": "Software",
@@ -197,7 +197,7 @@
           "p": "Each website gets its own Linux user, its own PHP settings and a free certificate, on Nginx, Apache or OpenLiteSpeed.",
           "ticks": [
             "PHP 5.6 to 8.6 side by side, a version per site",
-            "Let's Encrypt certificates that renew themselves, wildcard through Cloudflare DNS, or your own",
+            "Let's Encrypt certificates that renew themselves, wildcard through your DNS provider, or your own",
             "SFTP locked to the site's folder, with a password or SSH keys",
             "Clone a site, make a WordPress staging copy, deploy from Git on every push",
             "Import from a cPanel full backup, or a site archive and SQL dump"
@@ -235,12 +235,12 @@
         "sec": {
           "kicker": "Security",
           "h3": "A security check of the whole server",
-          "p": "24 quick checks, on demand or once a day, each with what was found and a link to the fix. Nothing keeps running between checks.",
+          "p": "28 quick checks, on demand or once a day, each with what was found and a link to the fix. Nothing keeps running between checks.",
           "ticks": [
             "SSH, firewall, pending updates, databases or Redis open to the internet, Docker ports that skip ufw",
             "Files reachable over HTTP, certificates, PHP settings",
-            "Web application firewall (ModSecurity with OWASP rules), rate limits, blocked addresses, country blocking",
-            "File lock that keeps a website's code read-only for PHP; malware scanner with quarantine",
+            "Web application firewall (ModSecurity with OWASP rules), rate limits, blocked addresses, fail2ban jails for the websites, country blocking for a website or the whole server",
+            "File lock that keeps a website's code read-only for PHP; malware scanner with quarantine and a daily or weekly scan of every website",
             "Alerts for SSH sign-ins and bursts of failed logins"
           ],
           "alt": "The results of the security check in Nefo",
@@ -276,19 +276,19 @@
         },
         "monitoring": {
           "title": "Monitoring",
-          "text": "Live load, 7 days of history, uptime checks per website."
+          "text": "Live load, up to 90 days of history, uptime checks per website."
         },
         "alerts": {
           "title": "Alerts",
           "text": "Telegram, e-mail, Discord, Slack or a signed webhook."
         },
         "dns": {
-          "title": "Cloudflare DNS",
-          "text": "Records, cache purge, and MX, SPF and DMARC for your mail provider."
+          "title": "DNS records",
+          "text": "At Cloudflare, Route 53, Hetzner and six other providers, with MX, SPF and DMARC for your mail provider."
         },
         "wordpress": {
           "title": "WordPress toolkit",
-          "text": "Updates with a database backup first, staging, maintenance mode."
+          "text": "WP Admin sign-in from the panel, updates with a database backup first, a file check, staging."
         },
         "docker": {
           "title": "Docker",
@@ -386,7 +386,7 @@
           "mark": "yes"
         },
         {
-          "label": "Lock-out guards for firewall and SSH",
+          "label": "Lock-out guards for firewall, SSH and country blocking",
           "us": "Yes",
           "them": "Rare",
           "mark": "yes"

@@ -127,7 +127,7 @@ Gogs funciona de la misma forma: elige Gogs en el paso 1.
 
 ### Cómo comprueba el panel un webhook {#how-the-panel-checks-a-webhook}
 
-- GitHub, Gitea, Forgejo y Gogs firman cada webhook con el secreto (HMAC-SHA256). GitLab envía el propio secreto. Un webhook con una firma incorrecta o ausente recibe HTTP 401 y se anota en el registro con la dirección del remitente. Con OpenLiteSpeed, que pasa sin comprobar las cabeceras de dirección que pone el propio remitente, el registro dice `local` en su lugar.
+- GitHub, Gitea, Forgejo y Gogs firman cada webhook con el secreto (HMAC-SHA256). GitLab envía el propio secreto. Un webhook con una firma incorrecta o ausente recibe HTTP 401 y se anota en el registro con la dirección del remitente.
 - La protección con contraseña y el firewall web del sitio web no se aplican a la ruta del webhook, así que no necesitas hacer una excepción para ella.
 - Nefo ejecuta una sola tarea a la vez. Si hay otra tarea en curso cuando llega un push, el despliegue espera y se vuelve a intentar cada 15 segundos durante un máximo de una hora. Varios push mientras tanto necesitan un solo despliegue: descarga el commit más reciente.
 - **Secreto nuevo** reemplaza el secreto. Los push se rechazan hasta que pegues el secreto nuevo en el webhook del repositorio.

@@ -72,9 +72,14 @@ func (s *Server) handleSetSSH(w http.ResponseWriter, r *http.Request, a *authed)
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	oldPort := s.security.SSHSettings(r.Context()).Port
 	if err := s.security.SetSSH(r.Context(), req); err != nil {
 		s.opError(w, r, err)
 		return
+	}
+	if req.Port != oldPort {
+		// Country blocking of the SSH port follows it (guard.go).
+		go s.refreshCountryBlock(context.WithoutCancel(r.Context()))
 	}
 	s.audit(r.Context(), a.user.Username, "ssh_settings_changed", clientIP(r),
 		"port "+strconv.Itoa(req.Port)+", passwords "+strconv.FormatBool(req.PasswordAuth)+", root "+req.PermitRootLogin)

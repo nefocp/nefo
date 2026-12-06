@@ -128,7 +128,7 @@ Each line starts with the domain and the addresses it points to. If those aren't
 
 **Behind Cloudflare's proxy:**
 
-- For a website, either set the record to "DNS only" while the certificate is requested, or tick **Validate through DNS (Cloudflare)** on the website's **SSL / HTTPS** tab. DNS validation needs a Cloudflare API token, which you add in **Settings** → **Cloudflare**. Wildcard names (`*.example.com`) always need DNS validation.
+- For a website, either set the record to "DNS only" while the certificate is requested, or tick **Validate through DNS** on the website's **SSL / HTTPS** tab. DNS validation needs the account of the domain's DNS provider, which you add in **Settings** → **DNS providers**. Wildcard names (`*.example.com`) always need DNS validation.
 - For the panel's own domain, the record must point straight at the server, without the proxy.
 
 **For the panel's own domain,** the **Certificate** tab says "This needs the web server" until you install one, because the web server answers Let's Encrypt on port 80. Install it on the **Websites** page first.

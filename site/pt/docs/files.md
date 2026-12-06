@@ -1,11 +1,11 @@
 ---
 title: Arquivos
-description: Navegue, edite, envie, baixe, pesquise, compacte e extraia arquivos no navegador, e restaure itens excluídos da lixeira.
+description: Navegue, edite, envie, baixe, pesquise, copie, mova, compacte e extraia arquivos no navegador, pré-visualize imagens e mídia, meça o tamanho de pastas, altere proprietários, corrija as permissões de um site e restaure itens excluídos da lixeira.
 ---
 
 # Arquivos
 
-A página **Arquivos** do Nefo é um gerenciador de arquivos no navegador: navegue, edite arquivos de texto de até 2 MB, envie até 4 GB de cada vez, baixe, busque um arquivo a partir de uma URL, pesquise por nome ou conteúdo, compacte e extraia, e restaure itens excluídos de uma lixeira de 30 dias. Dentro da pasta de um site, ele trabalha como o usuário do site e não consegue sair da pasta.
+A página **Arquivos** do Nefo é um gerenciador de arquivos no navegador: navegue, edite arquivos de texto de até 2 MB, pré-visualize imagens, vídeo e áudio, envie até 4 GB de cada vez, baixe, busque um arquivo a partir de uma URL, pesquise por nome ou conteúdo, copie e mova vários itens de uma vez, compacte e extraia, meça o tamanho de pastas, altere proprietários e corrija o proprietário e as permissões de um site, e restaure itens excluídos de uma lixeira de 30 dias. Dentro da pasta de um site, ele trabalha como o usuário do site e não consegue sair da pasta.
 
 Esta página trata de cada um desses pontos. O painel roda como root, por isso ela também explica aonde você pode ir e o que ele se recusa a alterar.
 
@@ -26,7 +26,7 @@ Dentro da pasta de um site, `/var/www/example.com`, cada operação fica restrit
 
 - Os caminhos não conseguem subir para fora com `..`, e os links simbólicos não conseguem apontar para fora da pasta. Um site invadido que plante um link para `/etc` não consegue enganar o painel para mexer em arquivos do sistema.
 - Os novos arquivos e pastas pertencem ao usuário do site, para que o PHP dele possa usá-los.
-- Mover, compactar ou extrair entre a pasta de um site e qualquer outra pasta é recusado. Baixe o arquivo e envie-o para onde você precisa.
+- Copiar, mover, compactar ou extrair entre a pasta de um site e qualquer outra pasta é recusado. Baixe o arquivo e envie-o para onde você precisa.
 - Enquanto os [arquivos do site estiverem bloqueados](./website-protection#lock-a-website-s-files), você só pode alterar as pastas graváveis dele e as pastas `tmp` e `logs`. No resto da pasta do site, o gerenciador de arquivos recusa, com uma mensagem de que os arquivos estão bloqueados. Ele também não altera nada através de um link simbólico ali, já que o usuário do site poderia colocar em uma pasta gravável um link que aponte para uma pasta bloqueada.
 
 Estas pastas não podem ser excluídas, renomeadas nem ter as permissões alteradas:
@@ -45,6 +45,22 @@ Estas pastas não podem ser excluídas, renomeadas nem ter as permissões altera
 O editor abre arquivos de texto de até 2 MB. Arquivos binários e arquivos maiores são recusados: baixe-os. FIFOs e outros arquivos especiais também são recusados, mesmo quando um arquivo é trocado por um deles enquanto abre. Um arquivo salvo mantém as permissões e o proprietário. Se você fechar o editor com alterações não salvas, o painel pergunta antes.
 
 Para criar um arquivo, selecione **Novo arquivo**, informe um nome em **Nome do novo arquivo** e selecione **OK**. Para criar uma pasta, selecione **Nova pasta**. Os novos arquivos recebem as permissões `0644`, e as novas pastas, `0755`.
+
+## Pré-visualizar imagens, vídeo e áudio {#preview-images-video-and-audio}
+
+Selecione o nome de um arquivo de imagem, vídeo ou áudio, ou abra o menu dele e selecione **Pré-visualizar**. A pré-visualização abre em uma janela com um botão **Baixar**.
+
+| Tipo | Extensões | Maior arquivo |
+|---|---|---|
+| Imagens | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.bmp`, `.ico` | 20 MB |
+| Desenhos SVG | `.svg` | 2 MB |
+| Vídeo | `.mp4`, `.m4v`, `.webm`, `.ogv` | 4 GB |
+| Áudio | `.mp3`, `.m4a`, `.ogg`, `.oga`, `.opus`, `.wav`, `.flac` | 4 GB |
+
+- Vídeo e áudio tocam no navegador, que busca só as partes de que precisa, então você pode pular para qualquer ponto de um arquivo grande.
+- Um arquivo SVG pode conter scripts. O painel o mostra só como imagem, do jeito que uma página web mostra uma imagem, e nada dentro dele é executado. Aberto sozinho, ele é baixado, nunca mostrado como uma página do painel. Para editar um arquivo SVG, abra o menu dele e selecione **Editar**.
+- Cada extensão tem um tipo de conteúdo fixo, e o painel avisa o navegador para não adivinhar outro, então uma página web renomeada para `.png` nunca é executada.
+- Arquivos PDF e outros documentos não são pré-visualizados: baixe-os.
 
 ## Enviar arquivos {#upload-files}
 
@@ -121,9 +137,36 @@ O painel extrai arquivos compactados `.zip`, `.tar.gz`, `.tgz` e `.tar`:
 
 Compactar e extrair rodam como tarefas com um log ao vivo, por isso continuam se você sair da página.
 
+## Copiar e mover {#copy-and-move}
+
+1. Marque os itens e selecione **Copiar** ou **Mover** na barra de seleção. Uma barra mostra o que você escolheu e continua lá enquanto você abre outras pastas.
+2. Abra a pasta de destino e selecione **Copiar aqui** ou **Mover para cá**. O botão com o X cancela.
+3. Se já houver itens com os mesmos nomes, o painel pergunta o que fazer com eles:
+   - **Pular**: o que já está lá fica como está, e estes itens ficam de fora;
+   - **Substituir**: o que já está lá vai para a lixeira, de onde pode ser restaurado;
+   - **Manter ambos**: os novos itens recebem um nome livre, como `name (1)`.
+
+Copiar e mover rodam como tarefas com log ao vivo, então continuam se você sair da página. As regras:
+
+- Dentro da pasta de um site, as cópias pertencem ao usuário do site e mantêm as permissões e as datas de modificação. Fora das pastas de sites, as cópias do root mantêm também os proprietários.
+- Links simbólicos são copiados como links e nunca seguidos. Dentro da pasta de um site, um link só é copiado quando aponta para dentro dessa pasta. Os outros links ficam de fora e aparecem no log.
+- Dentro da pasta de um site, o painel copia só o que o usuário do site conseguiria ler por conta própria. Um arquivo que também é um hard link para um arquivo que não é do site, como `/etc/shadow`, fica de fora, assim como FIFOs e outros arquivos especiais.
+- Mover no mesmo disco apenas renomeia os itens. Mover para outro disco copia os itens e depois exclui os originais, e só quando tudo foi copiado.
+- Copiar ou mover entre a pasta de um site e qualquer outra pasta, ou uma pasta para dentro de si mesma, é recusado, assim como mover as pastas próprias de um site. Uma cópia que precisa de mais espaço do que o disco tem livre é recusada antes de começar. Cada cópia ou movimentação aceita até 1.000 itens selecionados.
+
 ## Renomear ou mover {#rename-or-move}
 
 Abra o menu de um item e selecione **Renomear**, depois informe o novo nome e selecione **OK**. O novo nome é lido em relação à pasta atual, por isso um caminho como `old/index.html` ou `../index.html` move o item dentro do mesmo site ou da mesma parte do servidor.
+
+## Tamanho das pastas {#folder-sizes}
+
+Selecione **Tamanho das pastas** na barra de ferramentas para medir a pasta atual e cada pasta dentro dela. A coluna **Tamanho** passa a mostrar o tamanho de cada pasta, e uma linha acima da tabela mostra o total, com o número de arquivos e pastas. Para medir uma pasta, abra o menu dela e selecione **Calcular tamanho**.
+
+- Os tamanhos são o espaço em disco que os arquivos ocupam, como o `du` conta: um arquivo com vários hard links conta uma vez.
+- Links simbólicos nunca são seguidos, e a medição fica em um só disco. Pontos de montagem dentro da pasta, como montagens bind e outros discos, ficam de fora e são citados na linha acima da tabela, então nada é contado duas vezes. A partir de `/`, ela também pula `/proc`, `/sys`, `/dev` e `/run`.
+- Ela roda com a menor prioridade de CPU e uma prioridade de disco baixa, uma pasta por vez, e para após 1.000.000 de itens ou 30 segundos. O tamanho então começa com `≥`.
+
+Para ver o que ocupa o espaço no servidor inteiro, use [**Uso do disco**](./os#disk-usage) na página **Sistema**.
 
 ## Mudar as permissões {#change-permissions}
 
@@ -131,7 +174,41 @@ Selecione as permissões de um item na coluna **Permissões**, ou abra o menu de
 
 Os valores vão até `0777`. Os bits setuid, setgid e sticky não podem ser definidos aqui.
 
-A coluna **Proprietário** mostra o proprietário e o grupo. O gerenciador de arquivos não muda proprietários. Use o [terminal](./system#terminal) para isso, por exemplo `chown -R example_com:example_com /var/www/example.com/public` com o próprio usuário do site.
+A coluna **Proprietário** mostra o proprietário e o grupo.
+
+## Alterar o proprietário {#change-the-owner}
+
+Dentro da pasta de um site, os itens podem pertencer ao usuário do site ou ao root:
+
+1. Marque os itens e selecione **Proprietário** na barra de seleção, ou abra o menu de um item e selecione **Proprietário**.
+2. Escolha o usuário do site ou **root**. Para pastas, marque **Também tudo o que há dentro das pastas** para alterar também o conteúdo delas.
+3. Selecione **Alterar proprietário**.
+
+- Com o usuário do site como proprietário, o PHP, os apps do site e a conta SFTP dele podem alterar os itens. As pastas em que o site grava, como uploads e caches, precisam disso.
+- Com **root** como proprietário, o grupo do site é mantido, então o site ainda pode ler os itens quando as permissões deixam o grupo ler, mas não pode alterá-los.
+- Um link simbólico é alterado ele mesmo, nunca aquilo para onde aponta. Um arquivo que também é um hard link para um arquivo que não é do site fica como está, assim como FIFOs e outros arquivos especiais.
+
+Fora das pastas de sites, o gerenciador de arquivos não muda proprietários. Use o [terminal](./system#terminal) para isso.
+
+## Corrigir o proprietário e as permissões {#fix-ownership-and-permissions}
+
+Depois de enviar arquivos como root por SSH, ou de um plugin colocar `777` nas pastas dele, os arquivos de um site podem ficar com o proprietário ou as permissões errados. Em qualquer pasta do site, selecione **Corrigir permissões** na barra de ferramentas e confirme com **Corrigir**. Tudo na pasta do site recebe o proprietário e as permissões que o painel dá a um site novo:
+
+| O quê | Permissões |
+|---|---|
+| A pasta do site, `public` e `logs` | `750` |
+| `tmp` | `700` |
+| Outras pastas | `750` |
+| Arquivos | `640`, ou `750` para programas |
+| `wp-config.php`, `.env` e arquivos que só o usuário do site podia ler | `600` |
+
+- O usuário do site é dono de tudo, para que o PHP e a conta SFTP dele possam atualizar o site. O servidor web lê os arquivos pelo grupo do site. Ninguém mais pode lê-los.
+- A permissão de escrita do grupo e dos outros é removida, então uploads com `777` passam a `750`. Um arquivo que só o dono podia ler continua privado, e um arquivo sem permissão de escrita para o dono continua somente leitura, como o `settings.php` do Drupal.
+- Links simbólicos nunca são seguidos: um link muda só o próprio proprietário. Arquivos que também são hard links para arquivos que não são do site, FIFOs e outros arquivos especiais ficam como estão e aparecem no log.
+- Quando os [arquivos do site estão bloqueados](./website-protection#lock-a-website-s-files), o painel os desbloqueia para a alteração e os bloqueia de novo.
+- Um app instalado pelas primeiras versões do painel guarda os dados do contêiner na pasta `data` do site. Essa pasta fica como está.
+
+A alteração roda como uma tarefa com log ao vivo. Em um site grande, pode levar alguns minutos.
 
 ## Excluir arquivos e a lixeira {#delete-files-and-the-trash}
 

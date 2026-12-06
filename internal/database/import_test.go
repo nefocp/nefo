@@ -102,7 +102,7 @@ func TestImportRunsAsLimitedUser(t *testing.T) {
 	if strings.Contains(strings.Join(call.args, " "), mm[1]) {
 		t.Fatal("password on the command line")
 	}
-	wantConf := "[client]\nuser=nefo-import-shop_db\npassword=" + mm[1] + "\nsocket=/run/mysqld/mysqld.sock\n"
+	wantConf := "[client]\nuser=nefo-import-shop_db\npassword=\"" + mm[1] + "\"\nsocket=/run/mysqld/mysqld.sock\n"
 	if call.conf != wantConf {
 		t.Errorf("option file:\n%s\nwant:\n%s", call.conf, wantConf)
 	}

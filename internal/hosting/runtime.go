@@ -148,13 +148,14 @@ func (m *Manager) InstallAppDependencies(ctx context.Context, id int64, lg Logge
 	dir := filepath.Join(m.paths.siteRoot(site.Domain), "app")
 	path := m.runtimePath(site)
 	run := func(args ...string) error {
-		full := append([]string{"-u", site.SysUser, "--", "sh", "-c", `umask 027 && cd "$0" && exec "$@"`, dir},
+		full := append([]string{"sh", "-c", `umask 027 && cd "$0" && exec "$@"`, dir},
 			"env", "HOME="+filepath.Join(m.paths.siteRoot(site.Domain), "tmp"), "PATH="+path)
 		full = append(full, m.RuntimeEnv(site)...)
 		full = append(full, args...)
 		ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 		defer cancel()
-		return m.run.Stream(ctx, lg, "runuser", full...)
+		name, argv := asSiteUser(site, full...)
+		return m.run.Stream(ctx, lg, name, argv...)
 	}
 	did := false
 	if site.AppRuntime == "python" || fileExists(filepath.Join(dir, "requirements.txt")) {

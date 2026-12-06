@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/nefocp/nefo/internal/appstore"
+	"github.com/nefocp/nefo/internal/bindfilter"
 	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/run"
 	"github.com/nefocp/nefo/internal/software"
@@ -383,12 +384,20 @@ func (m *Manager) phpArgsINI(site *store.Site, memory string, ini []string, args
 	// umask 027 like the rest of the site: Nginx reads files through the
 	// site's group (the panel's own umask is 077). The shell only sets the
 	// umask; the command comes as separate arguments.
-	full := append([]string{"-u", site.SysUser, "--", "sh", "-c", "umask 027 && exec \"$@\"", "sh"}, m.siteEnv(site)...)
+	full := append([]string{"sh", "-c", "umask 027 && exec \"$@\"", "sh"}, m.siteEnv(site)...)
 	full = append(full, "php"+site.PHPVersion, "-d", "memory_limit="+memory, "-d", "sendmail_path=/bin/true")
 	for _, s := range ini {
 		full = append(full, "-d", s)
 	}
 	return append(full, args...), nil
+}
+
+// asSiteUser is the program and arguments that run command as the site's
+// user: runuser, in a scope with the bind filter when the server has it
+// (bindfilter.UserCommand), so the code cannot listen on other programs'
+// ports.
+func asSiteUser(site *store.Site, command ...string) (string, []string) {
+	return bindfilter.UserCommand(site.SysUser, command...)
 }
 
 // sitePHP runs PHP as the site's user with stdin, and returns its output.
@@ -399,7 +408,8 @@ func (m *Manager) sitePHP(ctx context.Context, site *store.Site, stdin []byte, a
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	out, err := m.run.Input(ctx, stdin, "runuser", full...)
+	name, argv := asSiteUser(site, full...)
+	out, err := m.run.Input(ctx, stdin, name, argv...)
 	if err != nil {
 		return out, fmt.Errorf("%w\n%s", err, run.Tail(out, 15))
 	}
@@ -428,7 +438,8 @@ func (m *Manager) composer(ctx context.Context, site *store.Site, lg Logger, arg
 	}
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Minute)
 	defer cancel()
-	return m.run.Stream(ctx, lg, "runuser", full...)
+	name, argv := asSiteUser(site, full...)
+	return m.run.Stream(ctx, lg, name, argv...)
 }
 
 func (m *Manager) ensureComposer(ctx context.Context, lg Logger) error {

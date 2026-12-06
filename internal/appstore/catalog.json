@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "catalog_version": 2026112701,
-  "generated": "2026-11-26",
+  "catalog_version": 2026120601,
+  "generated": "2026-12-06",
   "min_panel": "0.17.0",
   "apps": [
     {
@@ -244,6 +244,7 @@
       "homepage": "https://github.com/dani-garcia/vaultwarden",
       "source": "https://github.com/dani-garcia/vaultwarden",
       "logo": "vaultwarden",
+      "min_panel": "0.27.0",
       "resources": {
         "memory_limit_mb": 256,
         "min_ram_mb": 450,
@@ -284,7 +285,7 @@
               "ADMIN_TOKEN": "${secret.admin_token_hash}",
               "DOMAIN": "${url}",
               "INVITATIONS_ALLOWED": "true",
-              "IP_HEADER": "X-Real-IP",
+              "IP_HEADER": "X-Forwarded-For",
               "SHOW_PASSWORD_HINT": "false",
               "SIGNUPS_ALLOWED": "false"
             },
@@ -2609,7 +2610,7 @@
             "env": {
               "GOTIFY_DEFAULTUSER_NAME": "admin",
               "GOTIFY_REGISTRATION": "false",
-              "GOTIFY_SERVER_TRUSTEDPROXIES": "[172.16.0.0/12]"
+              "GOTIFY_SERVER_TRUSTEDPROXIES": "172.16.0.0/12"
             },
             "env_bootstrap": {
               "GOTIFY_DEFAULTUSER_PASS": "${secret.admin_password}"

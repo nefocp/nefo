@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nefocp/nefo/internal/bindfilter"
 	"github.com/nefocp/nefo/internal/docker"
 	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/meminfo"
@@ -319,6 +320,14 @@ func (m *Manager) installPHP(ctx context.Context, v string, lg Logger) error {
 	if err := TunePHPPool(v); err != nil {
 		lg.Logf("Warning: %v", err)
 	}
+	// The bind filter (internal/bindfilter): the websites' code may not
+	// listen on other programs' ports. The package started PHP-FPM without
+	// it; the restart below starts it with it.
+	if changed, err := bindfilter.WriteDropIn("php"+v+"-fpm.service", nil); err != nil {
+		lg.Logf("Warning: %v", err)
+	} else if changed {
+		m.run.Output(ctx, "systemctl", "daemon-reload")
+	}
 	if _, err := m.run.Output(ctx, "systemctl", "enable", "--now", "php"+v+"-fpm"); err != nil {
 		return err
 	}
@@ -399,6 +408,9 @@ func (m *Manager) RemovePHP(ctx context.Context, v string, lg Logger) error {
 	lg.Logf("Removing PHP %s", v)
 	if err := apt.Remove(ctx, m.run, lg, true, pkgs...); err != nil {
 		return err
+	}
+	if changed, _ := bindfilter.RemoveDropIn("php" + v + "-fpm.service"); changed {
+		m.run.Output(ctx, "systemctl", "daemon-reload")
 	}
 	lg.Logf("PHP %s is removed.", v)
 	return nil

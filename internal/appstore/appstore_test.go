@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -184,6 +185,31 @@ func TestRenderVaultwarden(t *testing.T) {
 	v := app["volumes"].([]any)[0].(map[string]any)
 	if v["source"] != e.DataDir()+"/data" || v["target"] != "/data" {
 		t.Errorf("volume %v", v)
+	}
+}
+
+// Vaultwarden takes the first address of IP_HEADER for its sign-in logs and
+// limits. From 0.27.0 every web server sends the visitor's address alone in
+// X-Forwarded-For (OpenLiteSpeed sends no X-Real-IP). Older panels passed a
+// visitor's own X-Forwarded-For on, so they must keep their X-Real-IP
+// recipe: they leave this entry of a downloaded catalog out.
+func TestVaultwardenIPHeader(t *testing.T) {
+	m, _ := render(t, "vaultwarden", false)
+	if h := svc(m, "app")["environment"].(map[string]any)["IP_HEADER"]; h != "X-Forwarded-For" {
+		t.Errorf("IP_HEADER %v", h)
+	}
+	c := catalogMap(t)
+	c["catalog_version"] = 2099010101
+	data, _ := json.Marshal(c)
+	_, skipped, err := ParseRemote(data, "0.26.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(skipped, func(s Skipped) bool { return s.ID == "vaultwarden" && strings.Contains(s.Reason, "0.27.0") }) {
+		t.Errorf("a 0.26.0 panel took the new recipe: %v", skipped)
+	}
+	if _, skipped, _ := ParseRemote(data, "0.27.0"); slices.ContainsFunc(skipped, func(s Skipped) bool { return s.ID == "vaultwarden" }) {
+		t.Errorf("0.27.0 left it out: %v", skipped)
 	}
 }
 

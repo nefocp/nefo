@@ -47,9 +47,9 @@ API 密钥让脚本无需浏览器就能使用 Nefo 面板，例如从 CI 部署
 | 数据库 | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | 备份 | `/api/backups`, `/api/backups/remote-scan` |
 
-这些响应会像面板自己的页面一样隐藏机密：告警的令牌和密码、邮件中继的密码、Cloudflare 令牌，以及远程存储的凭据。
+这些响应会像面板自己的页面一样隐藏机密：告警的令牌和密码、邮件中继的密码、DNS 服务商的凭据，以及远程存储的凭据。
 
-只读密钥被拒绝读取的内容包括：任务日志（`/api/jobs`）、活动日志（`/api/audit`）、服务、网站、应用、容器、守护进程和定时任务的日志、慢查询日志、SSH 登录记录、正在运行的进程、定时任务和守护进程（它们的命令）、Compose 文件、文件管理、Nginx 配置、恶意软件扫描结果、Redis 的键和值、Redis 密码、WordPress 管理员、Git 部署设置、导入、数据库和应用的密码、数据库导出以及备份下载。
+只读密钥被拒绝读取的内容包括：任务日志（`/api/jobs`）、活动日志（`/api/audit`）、服务、网站、应用、容器、守护进程和定时任务的日志、慢查询日志、SSH 登录记录、正在运行的进程、定时任务和守护进程（它们的命令）、Compose 文件、文件管理、**磁盘占用**页面、Nginx 配置、恶意软件扫描结果、Redis 的键和值、Redis 密码、WordPress 管理员、Git 部署设置、导入、数据库和应用的密码、数据库导出以及备份下载。
 
 ## 创建密钥 {#create-a-key}
 
@@ -87,7 +87,7 @@ curl -H "Authorization: Bearer $NEFO_KEY" "$NEFO/api/sites"
 { "id": "a1b2c3", "kind": "backup", "target": "example.com", "status": "running", "log": [], "started": "…" }
 ```
 
-反复请求 `GET /api/jobs/{id}`，直到它的 `status` 变为 `succeeded` 或 `failed`；`log` 包含它的日志行，`error` 说明失败原因。面板一次只运行一个任务：另一个任务运行期间，新任务会返回带 `busy` 的 `409`。
+反复请求 `GET /api/jobs/{id}`，直到它的 `status` 变为 `succeeded` 或 `failed`；`log` 包含它的日志行，`error` 说明失败原因。面板一次只运行一个任务：另一个任务运行期间，新任务会返回带 `busy` 的 `409`。磁盘占用扫描与其他任务同时运行，同一时间只运行一次扫描。
 
 ## 示例 {#examples}
 
@@ -145,7 +145,7 @@ curl -fsS -X POST -H "Authorization: Bearer $NEFO_KEY" "$NEFO/api/sites/3/git/de
 curl -s -X POST -H "Authorization: Bearer $NEFO_KEY" "$NEFO/api/sites/3/ssl"
 ```
 
-它返回 `202` 和任务。如果要改为通过 Cloudflare DNS 验证（通配符名称需要这样做），发送 `-H "Content-Type: application/json" -d '{"dns": true}'`。
+它返回 `202` 和任务。如果要改为在托管该域名的 DNS 服务商处通过 DNS 验证（通配符名称需要这样做），发送 `-H "Content-Type: application/json" -d '{"dns": true}'`。
 
 要安装你自己的证书（例如在另一台服务器上续期的证书），发送 PEM 格式的证书及其证书链和私钥，总共最多 256 KB。`jq` 可以根据文件生成 JSON：
 

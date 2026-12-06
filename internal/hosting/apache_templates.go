@@ -116,6 +116,7 @@ var apacheVhostTmpl = func() *template.Template {
 	template.Must(t.New("geo").Parse(apacheGeo))
 	template.Must(t.New("upstream").Parse(apacheUpstream))
 	template.Must(t.New("remoteip").Parse(apacheRemoteIP))
+	template.Must(t.New("proxyheaders").Parse(apacheProxyHeaders))
 	return t
 }()
 
@@ -334,8 +335,7 @@ const apacheBody = `
 {{- else if .ProxyPort}}
 
     ProxyPreserveHost On
-    RequestHeader set X-Real-IP expr=%{REMOTE_ADDR}
-    RequestHeader set X-Forwarded-Proto expr=%{REQUEST_SCHEME}
+{{- template "proxyheaders" .}}
     ProxyPass /.well-known/acme-challenge/ !
     ProxyPass / http://127.0.0.1:{{.ProxyPort}}/ upgrade=websocket timeout=300
     ProxyPassReverse / http://127.0.0.1:{{.ProxyPort}}/

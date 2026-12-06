@@ -5,7 +5,7 @@ description: Dasbor, tugas cron, layanan, program latar belakang, proses dan por
 
 # Alat sistem
 
-**Dasbor** menampilkan CPU, memori, disk, dan beban server secara langsung dengan riwayat 7 hari, serta mencantumkan hal yang perlu perhatian. Alat server Nefo juga mengelola tugas cron, layanan systemd, program latar belakang yang harus terus berjalan, proses dan port yang mendengarkan, upaya masuk SSH, dan terminal root di browser, serta memulai ulang panel atau me-reboot server.
+**Dasbor** menampilkan CPU, memori, disk, dan beban server secara langsung dengan riwayat hingga 90 hari, serta mencantumkan hal yang perlu perhatian. Alat server Nefo juga mengelola tugas cron, layanan systemd, program latar belakang yang harus terus berjalan, proses dan port yang mendengarkan, upaya masuk SSH, dan terminal root di browser, serta memulai ulang panel atau me-reboot server.
 
 Halaman ini membahas setiap alat tersebut, dan tempat menemukan log. Sebagian besar alat ini ada di kelompok **Server** pada menu kiri. Pembaruan sistem operasi, swap, zona waktu dan nama host, TCP BBR, dan pembersihan disk ada di halaman [Sistem](./os).
 
@@ -16,11 +16,30 @@ Halaman ini membahas setiap alat tersebut, dan tempat menemukan log. Sebagian be
 - Bagian atas halaman menampilkan nama server, sistem operasi, uptime, jumlah CPU, dan memori. Di VPS yang berupa kontainer (LXC), memori yang ditampilkan adalah batas kontainer, dengan tanda "batas kontainer" (lihat [VPS yang berupa kontainer](./first-steps#a-vps-that-is-a-container)). Tombol-tombol di sana memungkinkan Anda **Periksa pembaruan**, membuka **Terminal**, dan memakai menu **Daya**.
 - Empat pengukur menampilkan **Beban sistem**, CPU, **Memori**, dan **Disk /** secara langsung. Pengukur diperbarui setiap 5 detik. Beban sistem adalah rata-rata beban 1 menit dibagi jumlah CPU.
 - Ubin menghitung situs web, basis data, akun SFTP, tugas cron, cadangan, dan risiko keamanan. Pilih sebuah ubin untuk membuka halamannya. Jika tidak ada masalah serius yang terbuka, ubin **Risiko keamanan** menampilkan kapan [pemeriksaan keamanan](./security-check) terakhir dijalankan.
-- **Riwayat sumber daya** menggambar grafik CPU, RAM, Disk, Load, atau Network, selama 1 jam, 24 jam, atau 7 hari. Di bawah grafik ada nilai **Sekarang**, **Rata-rata**, dan **Tertinggi**. Untuk jaringan, grafik menampilkan laju **Masuk** dan **Keluar** serta totalnya untuk rentang waktu tersebut.
+- **Riwayat sumber daya** menggambar grafik CPU, RAM, Disk, Load, Network, **I/O disk**, atau **Swap**, selama 1 jam, 24 jam, 7 hari, 30 hari, atau 90 hari. Rentang yang lebih panjang muncul jika riwayat disimpan selama itu (lihat [Berapa lama riwayat disimpan](#history-retention)). Di bawah grafik ada nilai **Sekarang**, **Rata-rata**, dan **Tertinggi**. Untuk jaringan, grafik menampilkan laju **Masuk** dan **Keluar** serta totalnya untuk rentang waktu tersebut.
 - **Perlu perhatian** mencantumkan masalah yang memerlukan tindakan Anda, yang paling parah lebih dulu.
 - **Perangkat lunak terinstal** menampilkan komponen utama dan statusnya.
 
-Panel mencatat beban setiap menit dan menyimpan riwayat 7 hari. Setelah instalasi baru, grafik muncul setelah beberapa menit. Bagian bawah menu kiri juga menampilkan pemakaian CPU dan RAM saat ini.
+Panel mencatat beban setiap menit. CPU di grafik adalah rata-rata setiap menit. Setelah instalasi baru, grafik muncul setelah beberapa menit. Bagian bawah menu kiri juga menampilkan pemakaian CPU dan RAM saat ini.
+
+### I/O disk dan swap {#disk-io-and-swap}
+
+- **I/O disk** menggambar byte yang dibaca dan ditulis per detik, dengan **Baca** dan **Tulis** di atas grafik, serta **IOPS**: permintaan baca dan tulis per detik. **Tunggu I/O** adalah porsi waktu CPU yang habis untuk menunggu disk. Tunggu I/O yang tinggi saat CPU selebihnya menganggur berarti disklah yang memperlambat server.
+- Angkanya berasal dari `/proc/diskstats` milik kernel, hanya untuk disk server: `sda`, `vda`, `xvda`, `nvme0n1`, `mmcblk0`, dan sejenisnya. Partisi, perangkat loop, disk RAM, `zram`, LVM (`dm-*`), dan RAID perangkat lunak (`md*`) tidak dihitung, jadi penulisan yang sama tidak terhitung dua kali. Di dalam kontainer (LXC), apa yang dilihat kontainer bergantung pada host: tab ini bisa tetap kosong.
+- **Swap** menggambar swap yang terpakai, dengan ukurannya di atas grafik. Di server tanpa swap, tab ini memberitahukannya dan menautkan ke halaman [Sistem](./os), tempat Anda bisa menambahkan file swap.
+- Sampel yang diambil sebelum pembaruan ke versi ini tidak punya data I/O disk atau swap. Tab-tab itu mulai terisi sejak pembaruan.
+
+### Berapa lama riwayat disimpan {#history-retention}
+
+Di bawah grafik, **Simpan riwayat selama** mengatur berapa lama panel menyimpan riwayat: **7 hari** (bawaan), **30 hari**, atau **90 hari**.
+
+- Untuk 7 hari terakhir, disimpan satu titik per menit.
+- Titik yang berumur 7 sampai 30 hari dirata-ratakan per 5 menit.
+- Titik yang lebih lama dari 30 hari dirata-ratakan per jam.
+
+Rata-rata menghilangkan puncak singkat: lonjakan CPU selama satu menit tampak lebih rendah dalam rata-rata 5 menit atau per jam. Riwayat disimpan di basis data milik panel sendiri. Ukurannya sekitar 1,2 MB untuk 7 hari, 2 MB untuk 30 hari, dan 2,1 MB untuk 90 hari. Grafik 90 hari dimuat dalam sekitar sepersepuluh detik.
+
+Pilihan yang lebih pendek menghapus riwayat yang lebih lama, jadi panel bertanya terlebih dahulu. Perataan dan penghapusan berjalan di latar belakang, segera setelah Anda mengubah pengaturan lalu sekali setiap jam; jika panel berhenti di tengah jalan, proses berikutnya menyelesaikannya.
 
 ### Apa yang diperiksa "Perlu perhatian" {#what-needs-attention-checks}
 
@@ -80,6 +99,7 @@ Di setiap kolom, gunakan `*` untuk semua nilai, daftar seperti `1,15`, rentang s
 - Keluaran dan kesalahan perintah ditambahkan ke log tugas, `/var/log/panel-cron/<id>.log`, yang dimiliki pengguna tugas tersebut.
 - `%` di perintah berfungsi sebagaimana diketik: panel meng-escape-nya untuk cron.
 - Tugas berhenti berjalan jika penggunanya sudah tidak ada, misalnya setelah Anda menghapus situs web.
+- Tugas milik pengguna situs web tidak boleh mendengarkan di port (tugas itu tetap bisa terhubung ke mana pun): lihat [filter port](./security-check#bind-filter). Tugas yang berjalan sebagai root tidak difilter. Program yang harus terus mendengarkan di port tempatnya di [Program latar belakang](#background-programs), beserta port-nya.
 
 ### Menjalankan, memeriksa, dan mengubah tugas {#run-check-and-change-a-job}
 
@@ -139,7 +159,8 @@ Program latar belakang adalah perintah yang harus terus berjalan, seperti queue 
 4. Opsional, atur **Folder kerja**: folder di dalam folder situs web, seperti `app`. Kosongkan untuk memakai folder situs web itu sendiri.
 5. Masukkan **Perintah**: satu program beserta argumennya, dalam satu baris, hingga 1000 karakter.
 6. Opsional, tambahkan **Variabel lingkungan**: satu `NAME=value` per baris, hingga 20. Di server, hanya root yang bisa membacanya.
-7. Biarkan **Jalankan sekarang dan saat server dijalankan** aktif, lalu pilih **Buat**.
+7. Jika program mendengarkan di port, seperti server websocket, masukkan port-port itu di **Port yang didengarkan**: port TCP mulai 1024, dipisahkan koma, paling banyak 8. Kosongkan untuk queue worker.
+8. Biarkan **Jalankan sekarang dan saat server dijalankan** aktif, lalu pilih **Buat**.
 
 Untuk situs web PHP, tautan **Gunakan queue worker Laravel** mengisi `php8.3 artisan queue:work --sleep=3 --tries=3 --max-time=3600`, dengan versi PHP situs web.
 
@@ -150,6 +171,8 @@ Untuk situs web PHP, tautan **Gunakan queue worker Laravel** mengisi `php8.3 art
 - Saat boot, program dijalankan setelah MariaDB dan Redis.
 - Program berjalan dengan perlindungan systemd: `/usr`, `/boot`, dan `/etc` hanya-baca, `/home` dan `/root` disembunyikan, dan program punya `/tmp` sendiri.
 - Folder kerja harus ada dan tetap berada di dalam folder situs web, juga melalui tautan simbolik.
+- Program hanya boleh mendengarkan di port yang tercantum di **Port yang didengarkan**, melalui [filter port](./security-check#bind-filter). Nefo menolak port yang sudah dimiliki panel, MariaDB, PostgreSQL, Redis, Memcached, situs web aplikasi, atau program lain.
+- Program yang dibuat sebelum Nefo 0.27.0 belum punya port. Daftar menampilkan "boleh mendengarkan di port apa pun sampai panel melihatnya berjalan". Selama program berjalan, panel memeriksanya setiap jam dan menyimpan port yang didengarkannya saat itu. Menyimpan program dengan port langsung memasang filternya.
 - Keluarannya masuk ke jurnal sistem.
 
 ### Mengendalikan program {#control-a-program}

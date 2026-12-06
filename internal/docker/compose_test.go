@@ -161,6 +161,10 @@ func TestCheckConfigRules(t *testing.T) {
 		{`,"network_mode":"host"`, "compose_host_namespace: web: network_mode: host"},
 		{`,"network_mode":"bridge"`, "ok"},
 		{`,"network_mode":"service:db"`, "ok"},
+		{`,"network_mode":"container:other"`, "compose_container_namespace: web: network_mode: container:other"},
+		{`,"pid":"container:other"`, "compose_container_namespace: web: pid: container:other"},
+		{`,"ipc":"container:other"`, "compose_container_namespace: web: ipc: container:other"},
+		{`,"pid":"service:db"`, "ok"},
 		{`,"pid":"host"`, "compose_host_namespace: web: pid: host"},
 		{`,"ipc":"host"`, "compose_host_namespace: web: ipc: host"},
 		{`,"ipc":"shareable"`, "ok"},
@@ -227,6 +231,11 @@ func TestCheckConfigRules(t *testing.T) {
 		{`"secrets":{"s":{"name":"panel-x_s","environment":"TOKEN"}}`, "ok"},
 		{`"configs":{"c":{"name":"panel-x_c","file":"/etc/shadow"}}`, "compose_forbidden_mount: config c: /etc/shadow"},
 		{`"configs":{"c":{"name":"panel-x_c","file":"/var/lib/panel-compose/x/app.conf"}}`, "ok"},
+		{`"networks":{"hostnet":{"name":"host","external":true}}`, "compose_host_namespace: network hostnet: host"},
+		{`"networks":{"n":{"name":"panel-x_n","driver":"host"}}`, "compose_host_namespace: network n: host"},
+		{`"networks":{"default":{"name":"panel-x_default","ipam":{}}}`, "ok"},
+		{`"networks":{"host":{"name":"panel-x_host"}}`, "ok"},
+		{`"networks":{"b":{"name":"bridge","external":true}}`, "ok"},
 	} {
 		data := `{"name":"panel-x","services":{"web":{"image":"alpine"}},` + c.top + `}`
 		if got := code(CheckConfig([]byte(data))); got != c.want {

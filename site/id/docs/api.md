@@ -47,9 +47,9 @@ Kunci hanya baca bisa membaca rute-rute ini, dan hanya ini. Rute lain menjawab `
 | Basis data | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Cadangan | `/api/backups`, `/api/backups/remote-scan` |
 
-Jawaban-jawaban ini menyembunyikan rahasia, seperti halaman panel sendiri: token dan kata sandi peringatan, kata sandi relay email, token Cloudflare, dan kredensial penyimpanan jarak jauh.
+Jawaban-jawaban ini menyembunyikan rahasia, seperti halaman panel sendiri: token dan kata sandi peringatan, kata sandi relay email, kredensial penyedia DNS, dan kredensial penyimpanan jarak jauh.
 
-Yang ditolak untuk kunci hanya baca, antara lain: log tugas (`/api/jobs`), log aktivitas (`/api/audit`), log layanan, situs web, aplikasi, kontainer, daemon, dan tugas cron, log kueri lambat, riwayat masuk SSH, proses yang berjalan, tugas cron dan daemon (perintahnya), file Compose, pengelola file, konfigurasi Nginx, hasil pemindaian malware, kunci dan nilai Redis, kata sandi Redis, administrator WordPress, pengaturan deploy Git, impor, kata sandi basis data dan aplikasi, ekspor basis data, dan unduhan cadangan.
+Yang ditolak untuk kunci hanya baca, antara lain: log tugas (`/api/jobs`), log aktivitas (`/api/audit`), log layanan, situs web, aplikasi, kontainer, daemon, dan tugas cron, log kueri lambat, riwayat masuk SSH, proses yang berjalan, tugas cron dan daemon (perintahnya), file Compose, pengelola file, tampilan **Pemakaian disk**, konfigurasi Nginx, hasil pemindaian malware, kunci dan nilai Redis, kata sandi Redis, administrator WordPress, pengaturan deploy Git, impor, kata sandi basis data dan aplikasi, ekspor basis data, dan unduhan cadangan.
 
 ## Membuat kunci {#create-a-key}
 
@@ -87,7 +87,7 @@ Tugas panjang, seperti pencadangan, deploy, dan sertifikat, berjalan di latar be
 { "id": "a1b2c3", "kind": "backup", "target": "example.com", "status": "running", "log": [], "started": "…" }
 ```
 
-Minta `GET /api/jobs/{id}` sampai `status`-nya `succeeded` atau `failed`; `log` berisi baris-barisnya dan `error` alasan kegagalannya. Panel menjalankan satu tugas dalam satu waktu: selama tugas lain berjalan, tugas baru dijawab `409` dengan `busy`.
+Minta `GET /api/jobs/{id}` sampai `status`-nya `succeeded` atau `failed`; `log` berisi baris-barisnya dan `error` alasan kegagalannya. Panel menjalankan satu tugas dalam satu waktu: selama tugas lain berjalan, tugas baru dijawab `409` dengan `busy`. Pemindaian pemakaian disk berjalan berdampingan dengan tugas lain, satu pemindaian sekali waktu.
 
 ## Contoh {#examples}
 
@@ -145,7 +145,7 @@ Untuk mendapatkan sertifikat gratis dari Let's Encrypt (lihat [Sertifikat SSL](.
 curl -s -X POST -H "Authorization: Bearer $NEFO_KEY" "$NEFO/api/sites/3/ssl"
 ```
 
-Permintaan ini dijawab `202` dengan tugasnya. Untuk memvalidasi lewat DNS Cloudflare sebagai gantinya, yang dibutuhkan nama wildcard, kirim `-H "Content-Type: application/json" -d '{"dns": true}'`.
+Permintaan ini dijawab `202` dengan tugasnya. Untuk memvalidasi lewat DNS sebagai gantinya, di penyedia DNS yang meng-hosting domain tersebut, yang dibutuhkan nama wildcard, kirim `-H "Content-Type: application/json" -d '{"dns": true}'`.
 
 Untuk menginstal sertifikat Anda sendiri, misalnya yang diperpanjang di server lain, kirim sertifikat dengan rantainya dan kunci privatnya, dalam format PEM, total hingga 256 KB. `jq` menyusun JSON dari file-file tersebut:
 

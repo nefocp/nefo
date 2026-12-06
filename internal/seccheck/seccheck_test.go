@@ -51,9 +51,12 @@ func goodFacts(dir string) *Facts {
 		Docker: []docker.Container{{Name: "db", State: "running", Ports: "127.0.0.1:5432->5432/tcp"}},
 		Panel:  Panel{TLS: true, Users: []User{{Name: "admin", TOTP: true}}},
 		Sites: []Site{{ID: 1, Domain: "example.com", Dir: filepath.Join(dir, "www", "example.com"), SSL: true, ForceHTTPS: true,
-			CertExpiry: now.Add(60 * 24 * time.Hour)}},
-		WordPress: map[string]WordPress{"example.com": {CheckedAt: now.Add(-time.Hour)}},
-		Definers:  []Definer{},
+			CertExpiry: now.Add(60 * 24 * time.Hour), PHP: true}},
+		WordPress:  map[string]WordPress{"example.com": {CheckedAt: now.Add(-time.Hour)}},
+		Definers:   []Definer{},
+		BindFilter: &BindFilter{Working: true},
+		Guard: &Guard{CountryOn: true, CountryLoaded: true,
+			Forwards: []security.Forward{{ID: 1, Proto: "tcp", Port: 2223, ToAddr: "10.0.0.5", ToPort: 22}}},
 	}
 }
 
@@ -64,8 +67,9 @@ func goodEnv(t *testing.T, dir string) Env {
 	write(t, filepath.Join(dir, "php", "8.3", "fpm", "conf.d", "99-panel.ini"), "expose_php = Off\n", 0o644)
 	write(t, filepath.Join(dir, "redis.conf"), "bind 127.0.0.1 ::1\nrequirepass \"s3cret-value\"\n", 0o640)
 	write(t, filepath.Join(dir, "www", "example.com", "public", "index.php"), "<?php echo 1;", 0o644)
+	write(t, filepath.Join(dir, "unpriv"), "1024\n", 0o644)
 	return Env{Now: now, Passwd: filepath.Join(dir, "passwd"), Shadow: filepath.Join(dir, "shadow"), PHPDir: filepath.Join(dir, "php"),
-		RedisConf: filepath.Join(dir, "redis.conf"), Probe: func(context.Context, string, string) (int, error) { return 404, nil }}
+		RedisConf: filepath.Join(dir, "redis.conf"), UnprivPorts: filepath.Join(dir, "unpriv"), Probe: func(context.Context, string, string) (int, error) { return 404, nil }}
 }
 
 func ids(r *Report) []string {
@@ -104,8 +108,8 @@ func TestSkipped(t *testing.T) {
 	f := &Facts{Panel: Panel{TLS: true, Users: []User{{Name: "admin", TOTP: true}}}, Firewall: security.Firewall{Installed: true, Active: true},
 		Fail2ban: security.Fail2ban{Installed: true, Running: true}}
 	rep := Run(context.Background(), f, env)
-	want := []string{"ssh_root", "ssh_password", "ssh_port", "os_updates", "os_auto_updates", "os_reboot", "accounts_empty_password",
-		"public_services", "redis_password", "memcached_shared", "docker_ports", "site_https", "site_certs", "site_files", "site_permissions",
+	want := []string{"ssh_root", "ssh_password", "ssh_port", "country_block", "port_forwards", "os_updates", "os_auto_updates", "os_reboot", "accounts_empty_password",
+		"public_services", "redis_password", "memcached_shared", "docker_ports", "site_ports", "site_https", "site_certs", "site_files", "site_permissions",
 		"php_display_errors", "php_expose", "wordpress", "db_definers"}
 	if !slices.Equal(rep.Skipped, want) {
 		t.Fatalf("skipped %v", rep.Skipped)

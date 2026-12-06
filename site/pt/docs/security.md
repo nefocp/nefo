@@ -1,24 +1,24 @@
 ---
 title: Segurança
-description: Como o Nefo protege o seu próprio login, e como usar a verificação de segurança, o firewall, o fail2ban, as configurações de SSH, o firewall de aplicação web, o bloqueio por país, o bloqueio de arquivos e o verificador de malware.
+description: Como o Nefo protege o seu próprio login, e como usar a verificação de segurança, o firewall, o fail2ban e as jails dos sites, as configurações de SSH, o bloqueio por país no servidor inteiro, o redirecionamento de portas, o firewall de aplicação web, o bloqueio de arquivos e o verificador de malware.
 ---
 
 # Segurança
 
-O Nefo roda como root, por isso protege antes de tudo o seu próprio login: um endereço secreto em uma porta aleatória, HTTPS desde a primeira inicialização, autenticação de dois fatores, limites de login e um log de atividades. Ele também gerencia o firewall do servidor (ufw), o fail2ban e as configurações de SSH com proteção contra bloqueio, e protege os sites com um firewall de aplicação web, limites de requisições, endereços bloqueados e um verificador de malware.
+O Nefo roda como root, por isso protege antes de tudo o seu próprio login: um endereço secreto em uma porta aleatória, HTTPS desde a primeira inicialização, autenticação de dois fatores, limites de login e um log de atividades. Ele também gerencia o firewall do servidor (ufw), o fail2ban, as configurações de SSH, o bloqueio por país no servidor inteiro e o redirecionamento de portas com proteção contra bloqueio, e protege os sites com jails do fail2ban, um firewall de aplicação web, limites de requisições, endereços bloqueados e um verificador de malware que pode rodar com agendamento.
 
 Esta página trata de:
 
 - a proteção do próprio painel: o endereço oculto, o HTTPS, os limites de login, a autenticação de dois fatores, as sessões e o log de atividades;
 - a [verificação de segurança](./security-check), que lista as configurações que deixam o servidor exposto e onde corrigir cada uma;
-- o firewall do servidor (ufw), o fail2ban e as configurações de SSH, na página **Firewall e SSH**;
-- a segurança dos sites: o firewall de aplicação web, os limites de requisições, os endereços bloqueados, o bloqueio por país, o bloqueio de arquivos e o verificador de malware.
+- o firewall do servidor (ufw), o fail2ban com as jails dos sites, as configurações de SSH, o bloqueio por país no servidor inteiro e o redirecionamento de portas, na página **Firewall e SSH**;
+- a segurança dos sites: o firewall de aplicação web, os limites de requisições, os endereços bloqueados, o bloqueio por país, o bloqueio de arquivos e o verificador de malware, manualmente ou com agendamento.
 
 Para relatar uma vulnerabilidade, veja a [política de segurança](../security-policy).
 
 ## Verificação de segurança {#security-check}
 
-A **Verificação de segurança**, no grupo **Segurança** do menu à esquerda, roda 24 verificações rápidas do servidor, como o login por senha no SSH, o firewall, as atualizações de segurança pendentes, os bancos de dados abertos para a internet, as portas do Docker, os arquivos que um site serve por engano e os certificados. Cada ocorrência tem um link para a página que a corrige. Ela roda quando você pede e uma vez por dia. Veja [Verificação de segurança](./security-check).
+A **Verificação de segurança**, no grupo **Segurança** do menu à esquerda, roda 28 verificações rápidas do servidor, como o login por senha no SSH, o firewall, as atualizações de segurança pendentes, os bancos de dados abertos para a internet, as portas do Docker, os arquivos que um site serve por engano e os certificados. Cada ocorrência tem um link para a página que a corrige. Ela roda quando você pede e uma vez por dia. Veja [Verificação de segurança](./security-check).
 
 ## A proteção do próprio painel {#the-panel-s-own-protection}
 
@@ -198,7 +198,7 @@ As regras de acesso remoto aos bancos de dados (a porta 3306 para o MariaDB e o 
 
 ## Proteção contra força bruta (fail2ban) {#brute-force-protection-fail2ban}
 
-O fail2ban bloqueia os endereços que continuam errando o login, no SSH e no painel.
+O fail2ban bloqueia os endereços que continuam errando o login, no SSH e no painel. As [jails dos sites](#website-jails) dele também podem bloquear os endereços que atacam os seus sites.
 
 ### Instalar o fail2ban {#install-fail2ban}
 
@@ -216,6 +216,8 @@ Um endereço bloqueado não consegue chegar à porta que a jail protege. O próp
 
 O painel reescreve esse arquivo, e o filtro dele em `/etc/fail2ban/filter.d/panel.conf`, por isso não os edite manualmente. Quando você muda a porta do SSH, a jail `sshd` a acompanha.
 
+Num servidor sem o comando `iptables`, como o Debian 12 sem ufw, a forma padrão de bloqueio do fail2ban falharia sem aviso. O Nefo então faz as jails bloquearem com nftables (`banaction = nftables-multiport` nesse arquivo), e mantém a escolha do sistema onde o `iptables` existe. Ele confere isso toda vez que escreve o arquivo: quando o painel inicia (também depois de uma atualização), a cada hora, e quando você muda a porta do SSH ou as jails dos sites.
+
 ### Ver e desbloquear endereços {#see-and-unblock-addresses}
 
 A tabela lista cada **Serviço protegido**, as **Falhas recentes** dele e os endereços **Bloqueados agora**, com o número total de bloqueios. Para desbloquear um endereço, selecione **Desbloquear** ao lado dele.
@@ -225,6 +227,45 @@ Se o fail2ban estiver instalado, mas parado, inicie-o na página **Serviços**.
 ::: tip
 Se você bloqueou a si mesmo no SSH, faça login no painel a partir da sua rede atual e selecione **Desbloquear**. Você também pode rodar `fail2ban-client set sshd unbanip 203.0.113.10` no **Terminal** do painel.
 :::
+
+### Jails dos sites {#website-jails}
+
+O cartão **Jails dos sites**, embaixo da tabela, acrescenta três jails que leem os logs de acesso dos seus sites e bloqueiam os endereços que os atacam, só nas portas 80 e 443, por TCP e UDP (HTTP/3). Um endereço bloqueado continua conseguindo chegar ao SSH e ao painel. Todas as jails ficam desativadas até você ativá-las.
+
+| Jail | O que ela conta | Padrão |
+|---|---|---|
+| **Login do WordPress** (`nefo-wordpress`) | Requisições POST a `wp-login.php` e `xmlrpc.php` respondidas com 200. O WordPress mostra o formulário de novo (200) depois de uma senha errada e redireciona (302) depois de uma certa, que não é contada. Uma única requisição ao `xmlrpc.php` pode testar centenas de senhas. | 10 tentativas em 10 minutos, bloqueio por 60 minutos |
+| **Scanners de vulnerabilidades** (`nefo-scan`) | Requisições de arquivos que só um atacante procura, seja qual for a resposta: `.env`, `.git/`, `.svn/`, `.hg/`, `.DS_Store`, `.aws/`, `.ssh/`, `.htpasswd`, cópias do `wp-config.php`, arquivos de backup como `backup.zip` ou `database.sql`, `eval-stdin.php` e `phpunit/`. Também requisições de arquivos PHP que não existem (404). Os outros 404, como uma imagem que falta, não são contados. | 8 em 10 minutos, 60 minutos |
+| **Proteção por senha** (`nefo-auth`) | Nomes de usuário ou senhas errados em um site com [proteção por senha](./websites#suspend-redirect-or-password-protect-a-website), ou em uma pasta que um arquivo `.htaccess` protege (HTTP 401 com um nome de usuário). A primeira requisição do navegador não leva nome de usuário e não é contada. | 10 em 10 minutos, 60 minutos |
+
+Para ativá-las:
+
+1. Vá até **Firewall e SSH** → **Proteção contra força bruta (fail2ban)**. O fail2ban precisa estar instalado.
+2. Em **Jails dos sites**, ative as jails que você quiser.
+3. Para cada uma, defina **Tentativas**, **Em (minutos)** e **Bloquear por (minutos)**, ou selecione **Valores padrão**. As tentativas vão de 1 a 1000, a janela de tempo de 1 a 1440 minutos, e o tempo de bloqueio de 1 a 43200 minutos (30 dias).
+4. Em **Login do WordPress**, **Contar as requisições ao xmlrpc.php** vem marcado. Desmarque se você usa o Jetpack ou o app do WordPress para celular: eles fazem login pelo `xmlrpc.php`. A jail passa a contar só o `wp-login.php`.
+5. Se quiser, liste endereços em **Nunca bloquear** (veja abaixo).
+6. Selecione **Salvar**.
+
+As jails leem o log de acesso de cada site, como `example.com.access.log`, tanto no Nginx quanto no Apache e no OpenLiteSpeed. Quando você cria ou exclui um site, as jails acompanham em até um minuto. Quando uma jail bloqueia um endereço, ele aparece na tabela acima com o nome da jail, e o **Desbloquear** funciona como nas outras jails.
+
+Se o fail2ban veio de uma versão antiga do painel sem o comando `nft`, o painel instala o nftables quando você salva, com um log ao vivo, já que o fail2ban precisa dele para bloquear nas versões atuais do Debian e do Ubuntu.
+
+O Nefo grava as jails em `/etc/fail2ban/jail.d/nefo-web.conf` e os filtros delas em `/etc/fail2ban/filter.d/nefo-wordpress.conf`, `nefo-scan.conf` e `nefo-auth.conf`, e os remove quando todas as jails estão desativadas. Não os edite manualmente.
+
+#### Nunca bloquear {#never-block}
+
+**Nunca bloquear** aceita até 50 endereços ou redes, um por linha, como `203.0.113.7` ou `198.51.100.0/24`, nenhum mais amplo que uma /8 no IPv4 ou uma /16 no IPv6. Nenhuma jail os bloqueia, nem mesmo `sshd` e `panel`: o painel os grava como o `ignoreip` do fail2ban nos dois arquivos. Os endereços do próprio servidor, o loopback e os endereços do Cloudflare também nunca são bloqueados.
+
+O cartão mostra o seu próprio endereço. Quando ele não está na lista, o cartão avisa: selecione **Adicionar o meu endereço (…)** para acrescentá-lo. Faça isso se você testa os seus sites com um scanner, ou se divide a rede com outras pessoas: uma jail nunca bloqueia um endereço da lista, então os seus próprios testes não conseguem trancar você do lado de fora dos seus sites.
+
+#### Sites atrás do Cloudflare {#website-jails-behind-cloudflare}
+
+Quando os visitantes de um site chegam pelo proxy do Cloudflare, as requisições chegam ao servidor a partir dos endereços do Cloudflare, que nunca são bloqueados, então o firewall do servidor não consegue barrar esses visitantes. O cartão lista esses sites: os que têm **Os visitantes chegam pelo proxy do Cloudflare** ativado, e aqueles cujo log de acesso termina com requisições vindas dos endereços do Cloudflare. Para eles, use as regras de firewall do próprio Cloudflare.
+
+#### Quanto custam as jails dos sites {#website-jails-cost}
+
+Nenhum programa a mais roda: as jails rodam dentro do fail2ban, que já está rodando. O fail2ban verifica cada log de acesso uma vez por segundo e lê só as linhas novas. Em um teste com 61 logs de acesso e sites sem tráfego, o fail2ban como um todo usou cerca de 1,2% de um núcleo de CPU (0,8% com um log), e sua memória cresceu menos de 1 MB. Um site com muito tráfego faz o fail2ban ler mais linhas.
 
 ## Configurações de SSH {#ssh-settings}
 
@@ -312,9 +353,91 @@ As contas SFTP dos seus sites mantêm o seu próprio método de login, senha ou 
 
 Enquanto o root puder entrar com senha, o painel lista "O root pode entrar por SSH com senha" como um problema sério.
 
+## Bloqueio por país no servidor inteiro {#server-country-blocking}
+
+O bloqueio por país da página **Firewall e SSH** recusa novas conexões dos países que você escolher, em todas as portas ou nas que você escolher, para o servidor inteiro. O firewall do kernel (nftables) as descarta antes que cheguem a qualquer programa: o SSH, o painel, o e-mail, as portas publicadas do Docker, um servidor de jogos. Para bloquear países em um só site, use o [bloqueio por país](./website-protection) do próprio site.
+
+1. Vá até **Firewall e SSH** → **Bloqueio por país**.
+2. Escolha **Bloquear os países abaixo** ou **Deixar entrar só os países abaixo**.
+3. Acrescente os países: digite o nome de um país ou o código de duas letras dele, e clique nele. Você pode escolher até 100.
+4. Escolha as **Portas**: **Todas as portas**, ou qualquer uma entre **SSH (porta …)**, **O painel e as ferramentas de banco de dados (portas …)**, **Sites (portas 80 e 443)** e **Outras portas**, como `8080, 3000-3010, 51820/udp` (TCP, a menos que você acrescente `/udp`).
+5. Se quiser, liste endereços em **Nunca bloquear**, um por linha, como a rede do seu escritório.
+6. Selecione **Verificar**. Na primeira vez, o painel baixa o banco de dados de países (cerca de 5 MB) do db-ip.com. O resultado mostra quantas faixas de endereços as regras contêm e quanta memória do kernel elas ocupam, o seu endereço e o país dele, e quem está conectado agora (veja abaixo).
+7. Selecione **Salvar** e confirme.
+
+**Todas as portas** cobre todas as portas TCP e as portas UDP abaixo da faixa efêmera do servidor (geralmente abaixo de 32768): as portas UDP mais altas levam as respostas às requisições do próprio servidor, como as de DNS. **Sites (portas 80 e 443)** cobre TCP e UDP (HTTP/3). Um [redirecionamento de porta](#port-forwarding) para uma das portas que você escolheu também fica coberto na porta externa dele.
+
+Para desativá-lo, escolha **Desativado** e selecione **Salvar**.
+
+### O que o bloqueio por país recusa {#what-country-blocking-refuses}
+
+- Configurações que recusariam o seu próprio endereço no SSH, no painel ou nas ferramentas de banco de dados são recusadas, para você não se trancar do lado de fora. Acrescente antes o seu endereço em **Nunca bloquear** (**Adicionar o meu endereço (…)**), ou deixe essas portas de fora.
+- Antes de você salvar, **Verificar** lista, em **Conectados agora**, cada endereço conectado ao SSH, ao painel ou às ferramentas de banco de dados, com o país dele e se a próxima conexão dele seria **recusada** ou **permitida**. As conexões abertas continuam abertas.
+- No máximo 200.000 faixas de endereços. Bloquear muitos países grandes pode passar disso: escolha menos países, ou deixe entrar só os países de que você precisa.
+
+### O que nunca é bloqueado {#server-country-never-blocked}
+
+- As conexões que já estão abertas: só as novas são recusadas (o primeiro pacote de uma conexão TCP, e o UDP para portas abaixo da faixa efêmera).
+- As conexões do próprio servidor para esses países, como atualizações, webhooks e backups, e as respostas delas.
+- Loopback, endereços privados e outros endereços reservados (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` etc.).
+- Os endereços e as redes em **Nunca bloquear**.
+
+Os visitantes que chegam pelo Cloudflare ou por outro proxy se conectam a partir dos endereços do proxy. Para esses sites, bloqueie países no Cloudflare ou no bloqueio por país do próprio site.
+
+### Como funciona e quanto custa {#server-country-cost}
+
+As regras ficam em uma tabela própria do nftables, `inet nefo_country`, com as faixas de endereços dos países em conjuntos (sets) para IPv4 e IPv6, conferida antes do Docker e do ufw. Elas ocupam cerca de 150 bytes da memória do kernel por faixa de endereços: menos de 1 MB para a maioria dos países, cerca de 15 MB para os Estados Unidos, que têm mais faixas. Conferir uma conexão com os conjuntos não usa CPU perceptível, e nenhum programa roda em repouso.
+
+O Nefo guarda as regras em `/var/lib/nefo/firewall/country-block.nft`. Uma pequena unidade do systemd, `nefo-country-block.service`, as carrega a cada boot antes de a rede subir, e termina. Recarregar o ufw não as afeta. Os dados de países vêm do mesmo banco de dados da DB-IP usado pelo bloqueio por país dos sites, atualizado todo mês: o painel carrega as regras de novo quando chega uma nova edição, e quando você muda a porta do SSH. A aba mostra **Ativado** e quantas conexões foram recusadas desde que as regras foram carregadas.
+
+## Redirecionamento de portas {#port-forwarding}
+
+O redirecionamento de portas passa as conexões que chegam a uma porta deste servidor para outra porta deste servidor (por exemplo, da 2222 para a 22), ou para uma porta de outro host (por exemplo, da 8443 para 10.0.0.5:443). Ele precisa do ufw.
+
+1. Vá até **Firewall e SSH** → **Redirecionamento de portas**.
+2. Selecione **Adicionar redirecionamento**.
+3. Escolha o **Protocolo**: TCP ou UDP.
+4. Em **Porta neste servidor**, informe a porta que recebe as conexões.
+5. Em **Vai para**, escolha **Uma porta deste servidor**, ou **Outro host** e informe o **Endereço IPv4 do host**.
+6. Em **A porta dele**, informe a porta de destino.
+7. Se quiser, acrescente um **Comentário** de até 60 caracteres, sem aspas.
+8. Selecione **Adicionar**. Se o painel mostrar avisos, leia-os e selecione **Adicionar mesmo assim** para seguir em frente.
+
+Os redirecionamentos valem enquanto o firewall está ativado. Se ele estiver desativado, a página avisa: eles passam a valer quando você ativá-lo.
+
+A porta de destino continua fechada a conexões diretas: só entram as conexões que passam pelo redirecionamento. Os redirecionamentos para este servidor funcionam com IPv4 e IPv6, e os redirecionamentos para outro host, com IPv4. Para remover um redirecionamento, selecione o ícone da lixeira na linha dele e confirme.
+
+### O que o redirecionamento de portas recusa {#what-port-forwarding-refuses}
+
+- As portas do próprio SSH, do painel e das ferramentas de banco de dados não podem ser redirecionadas, e as portas do painel e das ferramentas de banco de dados não podem ser um destino: só o firewall decide quem chega a elas.
+- Uma porta que um programa do servidor já usa, ou uma que já está redirecionada.
+- Um programa que escuta só em `127.0.0.1`: um redirecionamento não consegue chegar a ele. Faça-o escutar em todos os endereços (`0.0.0.0`).
+- Outro host indicado por um endereço IPv6, ou por um endereço de loopback, link-local ou multicast.
+- Mais de 50 redirecionamentos.
+
+O painel avisa, e pede que você confirme com **Adicionar mesmo assim**, quando:
+
+- o firewall não deixa todos chegarem à porta de destino, mas pelo redirecionamento todos conseguem;
+- o destino é um serviço que raramente deveria ficar exposto à internet, como MySQL/MariaDB (3306), PostgreSQL (5432), Redis (6379), Memcached (11211), MongoDB (27017), Elasticsearch (9200) ou PHP-FPM (9000);
+- o destino é o SSH, o que abre o SSH em mais uma porta (o fail2ban e o bloqueio por país continuam valendo para ela);
+- nenhum programa escuta na porta de destino agora;
+- o destino é outro host: o encaminhamento IPv4 é ativado, e o host vê todas as conexões vindo do endereço deste servidor.
+
+### Como funciona {#how-port-forwarding-works}
+
+As regras ficam no ufw. O Nefo acrescenta um bloco marcado ao `/etc/ufw/after.init`, que o ufw roda cada vez que inicia ou para. O bloco roda o `/etc/ufw/nefo-forward.init`, que carrega as regras de `/etc/ufw/nefo-forward.rules` e `/etc/ufw/nefo-forward6.rules`. Assim, os redirecionamentos continuam valendo depois de um `ufw reload` e de reinicializações, e somem enquanto o ufw está desativado. Não edite esses arquivos manualmente.
+
+Para um redirecionamento para outro host, o Nefo ativa o encaminhamento IPv4 em `/etc/sysctl.d/60-nefo-forward.conf`. Quando o último redirecionamento desse tipo é removido, ele o desativa de novo se estava desativado antes e se o Docker, que também precisa dele, não estiver rodando. Quando o último redirecionamento é removido, o `after.init` fica exatamente como estava.
+
+Os bloqueios do fail2ban e o bloqueio por país continuam valendo para as conexões redirecionadas. O redirecionamento de portas não custa nada em repouso: as regras fazem parte do firewall.
+
 ## Segurança dos sites {#website-security}
 
 Cada site tem as suas próprias configurações de segurança. Vá até **Sites**, abra o site selecionando o nome dele ou **Configurações**, e use as abas em **Segurança**.
+
+### Portas que um site não pode tomar {#bind-filter}
+
+O código de cada site roda como o próprio usuário Linux, mas qualquer programa pode escutar em uma porta livre a partir de 1024. Desde a 0.27.0, o filtro de portas do Nefo mantém o código dos sites longe das portas do Redis, dos bancos de dados e dos apps dos outros sites; sem ele, um site invadido poderia tomá-las enquanto eles reiniciam. O PHP, as tarefas cron, as tarefas do `at` e os comandos que o Nefo roda com o usuário de um site não podem escutar em nenhuma porta; um site de app pode escutar na própria porta, e um programa em segundo plano nas portas que recebeu. As conexões de saída não são afetadas, e o root nunca é filtrado. A [verificação de segurança](./security-check#bind-filter) avisa quando o filtro não funciona no servidor.
 
 ### Firewall de aplicação web {#web-application-firewall}
 
@@ -373,7 +496,7 @@ O verificador lê a pasta do site, como `/var/www/example.com`. Ele pula as past
 
 Cada ocorrência mostra o arquivo, a linha e um trecho curto. Um arquivo PHP em uma pasta de uploads que só contém um comentário, como o `index.php` "Silence is golden" do WordPress, não é relatado.
 
-O painel guarda a última verificação de cada site. Ele não verifica com agendamento: inicie uma verificação quando quiser.
+O painel guarda a última verificação de cada site. Para verificar todos os sites com agendamento, veja [Verificação agendada de todos os sites](#scheduled-malware-scan).
 
 ### Quarentena e restauração {#quarantine-and-restore}
 
@@ -398,6 +521,30 @@ O ClamAV é um mecanismo de verificação extra e opcional.
 2. Em **Verificação de malware**, marque **Verificar também com o ClamAV (mais lento, precisa de cerca de 1,4 GB de memória livre)** e selecione **Verificar agora**.
 
 O ClamAV precisa de cerca de 1,4 GB de memória livre durante a verificação, por isso ele serve para servidores com 2 GB ou mais. Se houver menos memória livre, o painel pula o ClamAV e avisa no relatório. O ClamAV roda com a menor prioridade de CPU e pula os arquivos com mais de 25 MB. As ocorrências dele são marcadas como alto.
+
+### Verificação agendada de todos os sites {#scheduled-malware-scan}
+
+O painel pode verificar todos os sites com agendamento e enviar um alerta quando encontrar arquivos suspeitos novos. Ela fica desativada até você ativá-la.
+
+1. Vá até **Sites** → (qualquer site) → **Verificação de malware**. O cartão **Verificação agendada de todos os sites** é o mesmo em todos os sites.
+2. Ative **Verificar todos os sites num agendamento**.
+3. Escolha a **Frequência**: **Todo dia** ou **Toda semana**, o **Dia** para uma verificação semanal, e o **Horário (do servidor)**. O padrão é toda semana, no domingo às 03:00.
+4. Deixe marcado **Enviar um alerta quando forem encontrados arquivos suspeitos novos (pelos canais de Configurações → Alertas)** para receber um alerta. Configure os canais em [Alertas](./mail-alerts).
+5. Se o ClamAV estiver instalado, você pode marcar **Verificar também com o ClamAV (precisa de cerca de 1,4 GB de memória livre)**.
+6. Selecione **Salvar**.
+
+Um novo agendamento começa no próximo horário dele, não no que acabou de passar. **Verificar todos os sites agora** inicia uma rodada na hora.
+
+Como uma rodada funciona:
+
+- Ela verifica os sites um após o outro, com a menor prioridade de CPU e de disco (como `nice -n 19 ionice -c 3`), e atualiza o relatório de verificação de cada site.
+- Antes de cada site, ela confere se o servidor está ocupado: uma carga média no último minuto de pelo menos um por CPU, ou menos de 150 MB de memória disponível. Nesse caso, ela espera, conferindo de novo a cada minuto. Depois de 15 minutos, ela pausa, e tenta de novo a cada hora, no mesmo dia, com os sites que ainda não verificou. Se o servidor continuar ocupado quando o dia terminar, a rodada para: o alerta lista o que ela encontrou até ali, e a próxima rodada começa no próximo horário agendado.
+- Uma rodada interrompida por uma reinicialização do painel continua pouco depois, no mesmo dia.
+- As ocorrências novas são as que a verificação anterior do site não relatou: um arquivo novo, ou um arquivo alterado desde então. No fim da rodada, um único alerta as lista (até 30 arquivos). Nada vai para a quarentena sozinho: confira as ocorrências na aba **Verificação de malware** de cada site e decida.
+
+O cartão mostra a próxima verificação, o progresso de uma rodada em andamento, uma pausa e o motivo dela, e o resultado da última rodada com as ocorrências novas. Cada rodada também fica registrada no [log de atividades](#activity-log).
+
+A verificação custa leituras de disco e tempo de CPU enquanto roda, com a menor prioridade, e nada em repouso. Com o ClamAV, ela também precisa de cerca de 1,4 GB de memória livre enquanto o ClamAV verifica.
 
 ### Bloqueio por país e bloqueio de arquivos {#country-blocking-and-file-lock}
 

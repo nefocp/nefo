@@ -1,13 +1,13 @@
 ---
 title: Sistem
-description: Instal pembaruan sistem operasi, aktifkan pembaruan keamanan otomatis, tambahkan swap, atur zona waktu, sinkronisasi jam, dan nama host, aktifkan TCP BBR, dan kosongkan ruang disk.
+description: Instal pembaruan sistem operasi, aktifkan pembaruan keamanan otomatis, tambahkan swap, atur zona waktu, sinkronisasi jam, dan nama host, aktifkan TCP BBR, cari tahu apa yang memakai disk, dan kosongkan ruang disk.
 ---
 
 # Sistem
 
-Halaman **Sistem** menginstal pembaruan sistem operasi, dengan pembaruan keamanan yang ditandai dan diperiksa setiap beberapa jam, mengaktifkan pembaruan keamanan otomatis, membuat file swap, mengatur zona waktu, sinkronisasi jam, dan nama host, mengaktifkan TCP BBR, dan mengosongkan ruang disk. Setiap perubahan di halaman ini dicatat di log aktivitas.
+Halaman **Sistem** menginstal pembaruan sistem operasi, dengan pembaruan keamanan yang ditandai dan diperiksa setiap beberapa jam, mengaktifkan pembaruan keamanan otomatis, membuat file swap, mengatur zona waktu, sinkronisasi jam, dan nama host, mengaktifkan TCP BBR, menunjukkan apa yang memakai ruang disk, dan mengosongkannya. Setiap perubahan di halaman ini dicatat di log aktivitas.
 
-Halaman ini ada di kelompok **Server** pada menu kiri. Halaman ini punya lima tab: **Pembaruan**, **Swap**, **Waktu & nama**, **Jaringan**, dan **Pembersihan**. Log aktivitas ada di **Akun** → **Aktivitas terbaru**.
+Halaman ini ada di kelompok **Server** pada menu kiri. Halaman ini punya enam tab: **Pembaruan**, **Swap**, **Waktu & nama**, **Jaringan**, **Pemakaian disk**, dan **Pembersihan**. Log aktivitas ada di **Akun** → **Aktivitas terbaru**.
 
 Perubahan yang lama, seperti menginstal pembaruan atau membuat file swap, berjalan sebagai tugas latar belakang: halaman menampilkan progresnya, dan hanya satu tugas yang berjalan dalam satu waktu.
 
@@ -121,6 +121,29 @@ BBR adalah congestion control dari Google. BBR sering membuat situs web dan undu
 Koneksi baru langsung memakai BBR. Antrean `fq` berlaku untuk kartu jaringan setelah server dimulai ulang berikutnya; sementara itu BBR tetap bekerja baik tanpanya.
 
 Panel menolak jika kernel yang berjalan tidak punya BBR, dan di dalam kontainer, tempat pengaturan kernel tidak bisa diubah. Dalam hal itu panel tidak menyimpan apa pun. Menonaktifkan BBR menghapus kedua file dan kembali ke `cubic` dan `fq_codel`. Jika BBR disiapkan di luar panel, sakelarnya berwarna abu-abu.
+
+## Pemakaian disk {#disk-usage}
+
+Tab **Pemakaian disk** menampilkan setiap disk lokal dengan ruang terpakai dan kosongnya, dan setelah pemindaian, apa yang memakai ruang itu.
+
+1. Pilih **Pindai sekarang**. Pemindaian berjalan sebagai tugas dengan log langsung. **Hentikan** mengakhirinya, dan pemindaian terakhir yang selesai tetap disimpan.
+2. Pilih sebuah disk. **Folder terbesar** mencantumkan folder di tingkat teratasnya, dari yang terbesar, dengan bilah untuk bagian masing-masing. Pilih folder untuk melihat isinya, dan bagian jalur di atas daftar untuk kembali. **File dan folder yang lebih kecil** menjumlahkan sisanya.
+3. **File terbesar** mencantumkan file terbesar berukuran 1 MB atau lebih di disk itu: 10 file pertama, dan hingga 30 jika Anda meminta lebih banyak.
+4. **Buka di File** membuka folder, atau folder sebuah file, di [pengelola file](./files), tempat Anda bisa menghapus yang tidak diperlukan.
+
+Cara kerja pemindaian:
+
+- Pemindaian mengukur setiap disk lokal (ext4, XFS, btrfs, ZFS, dan lainnya) dari tempat disk itu di-mount dan tetap di disk itu, seperti `du -x`. Sistem file jaringan tidak dihitung.
+- Titik mount di dalam disk tidak dihitung dan dicantumkan, jadi bind mount tidak dihitung dua kali. Dari `/`, pemindaian melewati `/proc`, `/sys`, `/dev`, dan `/run`.
+- Tautan simbolik tidak pernah diikuti. File dengan beberapa hard link dihitung sekali. Ukuran adalah ruang yang dipakai file di disk.
+- `/var/lib/docker` dihitung sebagai satu item: kosongkan ruangnya dengan **Docker** di tab **Pembersihan**, atau di halaman Docker, jangan pernah dengan menghapus file di sana. Dengan cara yang sama, tab ini mengarahkan dari `/var/log` dan `/var/cache/apt` ke **Pembersihan**, dan dari file swap ke **Swap**.
+- Pemindaian berjalan dengan prioritas CPU terendah dan prioritas disk rendah (seperti `nice -n 19 ionice -c2 -n7`), jadi situs web tetap cepat dan pemindaian tetap maju saat disk sibuk. Pemindaian berhenti setelah 5 juta item atau 10 menit dan memberitahukannya: ukurannya saat itu lebih kecil dari sebenarnya.
+- Pemindaian berjalan berdampingan dengan tugas lain: cadangan, pembaruan, dan lainnya tidak menunggunya. Hanya satu pemindaian yang berjalan sekali waktu.
+- Tidak ada yang berjalan di antara pemindaian, dan tidak ada yang tertinggal di memori. Pemindaian terakhir disimpan beserta waktunya di `/var/lib/nefo/diskusage.json`, yang hanya bisa dibaca root.
+
+Saat disk `/` terisi 85%, **Perlu perhatian** di dasbor dan ikon lonceng menampilkan peringatan, dan mulai 90% sebuah item kritis. Keduanya mengarah ke tab ini.
+
+Untuk mengukur satu folder, gunakan [**Ukuran folder**](./files#folder-sizes) di pengelola file.
 
 ## Pembersihan disk {#disk-cleanup}
 

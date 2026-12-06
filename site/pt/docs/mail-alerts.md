@@ -1,13 +1,13 @@
 ---
 title: E-mail e alertas
-description: Deixe os seus sites enviarem e-mail por um provedor SMTP, e receba alertas por Telegram, e-mail, Discord, Slack ou um webhook quando o servidor precisa de atenção ou alguém faz login.
+description: Deixe os seus sites enviarem e-mail por um provedor SMTP, e receba alertas por Telegram, e-mail, Discord, Slack ou um webhook quando o servidor precisa de atenção, alguém faz login ou um domínio está prestes a vencer, além de um relatório diário.
 ---
 
 # E-mail e alertas
 
-O Nefo não tem servidor de e-mail. Os sites enviam e-mail pelo Postfix, como um relay só de envio para o seu provedor SMTP (Gmail, SendGrid, Amazon SES e outros). Os alertas chegam até você por Telegram, e-mail, Discord, Slack ou um webhook assinado quando a CPU, a memória ou o disco estão altos, um serviço para, um backup falha, um site cai ou alguém faz login.
+O Nefo não tem servidor de e-mail. Os sites enviam e-mail pelo Postfix, como um relay só de envio para o seu provedor SMTP (Gmail, SendGrid, Amazon SES e outros). Os alertas chegam até você por Telegram, e-mail, Discord, Slack ou um webhook assinado quando a CPU, a memória ou o disco estão altos, um serviço para, um backup falha, um site cai, alguém faz login ou um domínio está prestes a vencer. Um breve relatório diário pode chegar pelo mesmo caminho.
 
-Esta página trata das duas coisas: enviar e-mail a partir dos sites, e os alertas. Para configurar os registros DNS de um provedor de e-mail (MX, SPF, DMARC), veja [DNS (Cloudflare)](./dns#set-up-email-records).
+Esta página trata das duas coisas: enviar e-mail a partir dos sites, e os alertas. Para configurar os registros DNS de um provedor de e-mail (MX, SPF, DMARC), veja [DNS](./dns#set-up-email-records).
 
 ## Sem servidor de e-mail, de propósito {#no-mail-server-by-design}
 
@@ -96,11 +96,28 @@ O painel verifica o servidor a cada minuto. Cada problema é avisado uma vez, de
 | **Logins no painel** | alguém faz login no painel: todas as vezes, ou só de um endereço novo | **Nenhum alerta** |
 | **Avisar quando a verificação diária encontrar um novo problema** (na página **Verificação de segurança**) | a [verificação de segurança](./security-check) diária encontra um novo problema crítico ou aviso | desativado |
 | **Avisar quando arquivos PHP mudarem** (a aba **Bloqueio de arquivos** de um site) | a verificação diária de um site bloqueado encontra arquivos PHP alterados, acrescentados ou removidos (veja [Bloqueio de arquivos](./website-protection#alerts-when-php-files-change)) | desativado |
+| **Avisar 30, 14, 7 e 1 dia antes de o domínio de um site vencer** (em **Vencimento de domínios**) | o domínio de um site vence em 30, 14, 7 ou 1 dia, ou já venceu (veja [Alertas de vencimento de domínios](#domain-expiry)) | desativado |
 
 - Defina um limite como 0 para desativá-lo. Os outros limites precisam estar entre 10 e 100.
 - Os serviços vigiados são o servidor web (Nginx, Apache ou OpenLiteSpeed), o PHP-FPM, o MariaDB ou o MySQL, o PostgreSQL, o Redis, o Memcached e o fail2ban, quando instalados.
 - Nada é verificado até que pelo menos um canal esteja configurado.
 - O monitoramento de sites é ativado em cada site, e as verificações dele rodam mesmo sem canal: a aba **Monitoramento** mostra os resultados. Os alertas de site fora do ar se repetem a cada 6 horas, como os outros. Veja [Sites](./websites#monitoring).
+
+### Principais processos nos alertas de CPU e memória {#top-processes}
+
+Um alerta de CPU ou de memória termina com os 5 processos que mais usam CPU ou memória no momento em que o alerta é enviado: o nome do programa, o usuário dele, o ID do processo e a parcela de uso. Por exemplo:
+
+```
+[server1] ⚠️ CPU usage has been 97% on average for 5 minutes.
+Top processes by CPU:
+- php-fpm8.3 (shop, PID 4121): 61% CPU
+- mariadbd (mysql, PID 812): 22% CPU
+- nginx (www-data, PID 950): 4% CPU
+- node (app, PID 3307): 2% CPU
+- fail2ban-server (root, PID 640): 1% CPU
+```
+
+Para a memória, cada linha mostra a memória em MB e a parcela de uso, como `412 MB, 21%`. Só o nome do programa é enviado, nunca a linha de comando dele, que pode conter senhas. A lista só é lida quando um alerta sai (em meio segundo); o painel não registra os processos entre um alerta e outro. Os alertas resolvidos não têm lista.
 
 ### Alertas de login {#sign-in-alerts}
 
@@ -135,6 +152,72 @@ Como funciona:
 - Se o painel ficou parado por mais de uma hora, ele só lê a última hora do log do SSH quando volta.
 - As tentativas malsucedidas são senhas erradas e nomes de conta desconhecidos. Com o login por senha desativado, as chaves recusadas não contam. No máximo um alerta de rajada é enviado por hora.
 - Para bloquear os endereços que continuam tentando, instale o fail2ban na página **Firewall e SSH**. Veja [Proteção contra força bruta](./security#brute-force-protection-fail2ban).
+
+### Alertas de vencimento de domínios {#domain-expiry}
+
+Receba um aviso antes que o domínio de um site vença no registro (registry), para que ele possa ser renovado a tempo.
+
+1. Vá até **Configurações** → **Alertas** e configure pelo menos um canal.
+2. Em **Vencimento de domínios**, marque **Avisar 30, 14, 7 e 1 dia antes de o domínio de um site vencer**.
+3. Clique em **Salvar**.
+
+```
+[server1] 📅 The domain example.com expires in 14 days, on 2027-01-13. Websites: shop.example.com. Renew it at your registrar.
+```
+
+Como funciona:
+
+- O painel verifica o domínio registrado de cada site e dos aliases dele: `shop.example.com` e `www.example.com` contam como `example.com`, e `example.co.uk` conta como ele mesmo. Domínios de teste (`.test`, `.local`, `.internal` e afins) e endereços IP nunca são verificados.
+- Ele consulta o registro por RDAP, o sucessor do WHOIS, uma vez por dia por domínio, com as consultas espalhadas ao longo do dia e no máximo uma requisição por minuto. A lista de registros vem da IANA e é baixada uma vez por mês. O WHOIS nunca é usado.
+- **Privacidade:** cada registro vê o endereço deste servidor e quais domínios ele consulta; a IANA, para a lista, vê só o endereço. É por isso que a verificação vem desativada por padrão.
+- Alguns domínios de país não têm servidor RDAP, como `.io`, `.de`, `.vn`, `.co`, `.me`, `.jp`, `.ru` e `.eu`. O vencimento deles aparece como desconhecido, e nenhum alerta é enviado para eles.
+- Cada aviso é enviado uma vez: a 30, 14, 7 e 1 dia da data, e mais uma vez quando o domínio venceu. Um domínio que já está vencido quando é encontrado recebe só esse último alerta. Se o domínio for renovado, os avisos recomeçam a partir da nova data.
+- Na aba **Visão geral** de um site, **Registro do domínio** mostra a data e os dias que faltam. **Não verificar** deixa aquele site de fora. Veja [Sites](./websites#open-a-website-s-settings).
+- Quando o painel não consegue alcançar um registro, ele tenta de novo 6 horas depois e mantém a última data conhecida.
+
+### Relatório diário {#daily-report}
+
+Uma vez por dia, o painel pode enviar um breve resumo das últimas 24 horas pelos canais de alerta.
+
+1. Vá até **Configurações** → **Alertas** e configure pelo menos um canal.
+2. Em **Relatório diário**, marque **Enviar um relatório diário**.
+3. Escolha a hora em **Às**, no fuso horário do servidor (definido na página [Sistema](./os)). O padrão é 08:00.
+4. Se quiser, marque os canais em **Por**. Sem nenhum marcado, o relatório vai para todos os canais configurados.
+5. Clique em **Salvar**. **Enviar um relatório de teste** envia agora mesmo um relatório das últimas 24 horas, com as configurações salvas.
+
+O relatório é um texto simples que cabe em uma única mensagem do Telegram, do Discord ou do Slack, ou em um e-mail curto, com o assunto "Daily report:" (relatório diário) seguido do nome do servidor. Por exemplo:
+
+```
+[server1] 📊 Daily report, Dec 5 08:00 to Dec 6 08:00
+Server: CPU 12% on average, 85% at most; memory 41%, 63% at most; disk 47% full, 20.8 GB free; swap 120 MB of 2.0 GB used.
+Websites with failed checks: shop.example.com 98.6% up, down now.
+Certificates ending soon: blog.example.com (5 days).
+Domains ending soon: example.com (12 days).
+Backups: 4 made, 1 failed: shop_db.
+Panel sign-ins: 2 (admin from 203.0.113.10 ×2); 5 failed attempts.
+SSH sign-ins: 1 (root from 198.51.100.7); 57 failed attempts.
+Security check: 1 critical, 2 warnings; new: Root can sign in over SSH with a password.
+Updates: 3 security updates waiting (12 in all). A restart is needed to finish installing updates.
+Malware scan: findings in shop.example.com (3).
+— Nefo
+```
+
+| Linha | O que diz |
+|---|---|
+| **Server** | as médias e os picos de CPU e memória, o uso do disco e o espaço livre, o swap |
+| **Websites** | os [sites monitorados](./websites#monitoring) que falharam em uma verificação, com o uptime deles, e se estão fora do ar agora |
+| **Certificates ending soon** | os certificados HTTPS que terminam em até 14 dias |
+| **Domains ending soon** | os domínios que vencem em até 30 dias, quando os alertas de vencimento de domínios estão ativados |
+| **Backups** | os backups feitos e os que falharam |
+| **Panel sign-ins**, **SSH sign-ins** | quem fez login e de onde, e as tentativas malsucedidas |
+| **Security check** | os problemas abertos depois da última [verificação de segurança](./security-check), e os que são novos desde o último relatório |
+| **Updates** | as atualizações do sistema pendentes, as de segurança primeiro, e se é preciso reiniciar |
+| **Malware scan** | os sites em que uma verificação nas últimas 24 horas encontrou algo |
+
+- Uma linha fica de fora quando o painel não tem nada a dizer sobre ela, por exemplo a linha dos sites quando nenhum site é monitorado, ou a linha da verificação de segurança antes da primeira verificação.
+- As listas longas são cortadas em alguns nomes seguidos de "and … more" (e mais …), para que o relatório fique abaixo de 2000 caracteres, o limite do Discord.
+- O relatório é enviado uma vez por dia, nos primeiros minutos da hora escolhida. Se o painel ficar parado durante essa hora inteira, o relatório daquele dia é pulado. Um fuso horário alterado na página [Sistema](./os) vale na hora para o próximo relatório. Uma mudança feita fora do painel também vale se substituir `/etc/localtime`, como faz o `timedatectl`; se não, só depois que o painel reinicia.
+- O relatório não roda nenhuma verificação por conta própria: ele lê o que o painel já sabe.
 
 ### Receber alertas pelo Telegram {#get-alerts-by-telegram}
 
@@ -192,7 +275,7 @@ Cada alerta é um `POST` com `Content-Type: application/json` e este corpo:
 | `server` | O nome do host do servidor |
 | `text` | O alerta, sem o nome do servidor. Os problemas resolvidos começam com "✅ Resolved:" (resolvido) |
 | `time` | Quando ele foi enviado, em UTC, no formato RFC 3339 |
-| `kind` | `alert`, ou `test` para **Enviar um teste** |
+| `kind` | `alert`, `test` para **Enviar um teste**, ou `report` para o [relatório diário](#daily-report) e **Enviar um relatório de teste** |
 
 Qualquer resposta 2xx conta como entregue. O painel espera no máximo 10 segundos, não segue redirecionamentos e não mostra a resposta do receptor, só o código de status dela.
 
@@ -223,7 +306,7 @@ As URLs do Discord, do Slack e do webhook contêm o token delas, por isso depois
 
 ### Enviar um alerta de teste {#send-a-test-alert}
 
-**Enviar um teste** envia uma mensagem de teste por todos os canais salvos. Ele usa as configurações salvas, por isso selecione **Salvar** antes. O resultado mostra uma linha por canal, **Telegram**, **E-mail**, **Discord**, **Slack** ou **Webhook**, com **enviado** ou o erro. Se nenhum canal estiver configurado, o painel diz "Configure um canal primeiro e salve."
+**Enviar um teste** envia uma mensagem de teste por todos os canais salvos. **Enviar um relatório de teste** envia um [relatório diário](#daily-report) do mesmo jeito, pelos canais do relatório. Ele usa as configurações salvas, por isso selecione **Salvar** antes. O resultado mostra uma linha por canal, **Telegram**, **E-mail**, **Discord**, **Slack** ou **Webhook**, com **enviado** ou o erro. Se nenhum canal estiver configurado, o painel diz "Configure um canal primeiro e salve."
 
 Para o Discord, o Slack e o webhook, o erro é um destes:
 

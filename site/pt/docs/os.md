@@ -1,13 +1,13 @@
 ---
 title: Sistema
-description: Instale as atualizações do sistema operacional, ative as atualizações de segurança automáticas, acrescente swap, defina o fuso horário, a sincronização do relógio e o nome do host, ative o TCP BBR e libere espaço em disco.
+description: Instale as atualizações do sistema operacional, ative as atualizações de segurança automáticas, acrescente swap, defina o fuso horário, a sincronização do relógio e o nome do host, ative o TCP BBR, descubra o que ocupa o disco e libere espaço.
 ---
 
 # Sistema
 
-A página **Sistema** instala as atualizações do sistema operacional, com as atualizações de segurança marcadas e verificadas a cada poucas horas, ativa as atualizações de segurança automáticas, cria um arquivo de swap, define o fuso horário, a sincronização do relógio e o nome do host, ativa o TCP BBR e libera espaço em disco. Cada alteração feita nela fica registrada no log de atividades.
+A página **Sistema** instala as atualizações do sistema operacional, com as atualizações de segurança marcadas e verificadas a cada poucas horas, ativa as atualizações de segurança automáticas, cria um arquivo de swap, define o fuso horário, a sincronização do relógio e o nome do host, ativa o TCP BBR, mostra o que ocupa o disco e libera espaço. Cada alteração feita nela fica registrada no log de atividades.
 
-A página fica no grupo **Servidor** do menu à esquerda. Ela tem cinco abas: **Atualizações**, **Swap**, **Hora e nome**, **Rede** e **Limpeza**. O log de atividades fica em **Conta** → **Atividade recente**.
+A página fica no grupo **Servidor** do menu à esquerda. Ela tem seis abas: **Atualizações**, **Swap**, **Hora e nome**, **Rede**, **Uso do disco** e **Limpeza**. O log de atividades fica em **Conta** → **Atividade recente**.
 
 As alterações demoradas, como instalar atualizações ou criar um arquivo de swap, rodam como uma tarefa em segundo plano: a página mostra o progresso delas, e só uma tarefa roda por vez.
 
@@ -121,6 +121,29 @@ O BBR é um controle de congestionamento do Google. Ele costuma deixar os sites 
 As novas conexões usam o BBR na hora. A fila `fq` vale para as placas de rede depois da próxima reinicialização; o BBR funciona bem sem ela nesse meio-tempo.
 
 O painel recusa quando o kernel em execução não tem o BBR, e em um contêiner, onde as configurações do kernel não podem ser alteradas. Ele então não guarda nada. Desativar o BBR exclui os dois arquivos e volta para `cubic` e `fq_codel`. Quando o BBR foi configurado fora do painel, a chave fica acinzentada.
+
+## Uso do disco {#disk-usage}
+
+A aba **Uso do disco** mostra cada disco local com o espaço usado e livre e, depois de uma análise, o que ocupa o espaço.
+
+1. Selecione **Analisar agora**. A análise roda como uma tarefa com log ao vivo. **Parar** encerra a análise, e a última análise concluída é mantida.
+2. Selecione um disco. **Maiores pastas** lista as pastas do nível superior dele, da maior para a menor, com uma barra para a parte de cada uma. Selecione uma pasta para ver o que há nela, e uma parte do caminho acima da lista para voltar. **Arquivos e pastas menores** soma o resto.
+3. **Maiores arquivos** lista os maiores arquivos de 1 MB ou mais desse disco: primeiro 10, e até 30 quando você pede para ver mais.
+4. **Abrir em Arquivos** abre uma pasta, ou a pasta de um arquivo, no [gerenciador de arquivos](./files), onde você pode excluir o que não precisa.
+
+Como a análise funciona:
+
+- Ela mede cada disco local (ext4, XFS, btrfs, ZFS e outros) a partir de onde ele está montado e não sai dele, como `du -x`. Sistemas de arquivos de rede ficam de fora.
+- Pontos de montagem dentro de um disco ficam de fora e são listados, então uma montagem bind não é contada duas vezes. A partir de `/`, a análise pula `/proc`, `/sys`, `/dev` e `/run`.
+- Links simbólicos nunca são seguidos. Um arquivo com vários hard links conta uma vez. Os tamanhos são o espaço que os arquivos ocupam no disco.
+- `/var/lib/docker` conta como um item só: libere o espaço dele com **Docker** na aba **Limpeza**, ou na página do Docker, nunca excluindo arquivos lá. Do mesmo jeito, a aba aponta de `/var/log` e `/var/cache/apt` para **Limpeza**, e do arquivo de swap para **Swap**.
+- Ela roda com a menor prioridade de CPU e uma prioridade de disco baixa (como `nice -n 19 ionice -c2 -n7`), então os sites continuam rápidos e a análise avança mesmo com o disco ocupado. Ela para após 5 milhões de itens ou 10 minutos e avisa: os tamanhos ficam então menores do que são.
+- Ela roda ao lado das outras tarefas: backups, atualizações e o resto não esperam por ela. Só uma análise roda por vez.
+- Nada roda entre as análises, e nada fica na memória. A última análise é guardada, com o horário, em `/var/lib/nefo/diskusage.json`, que só o root pode ler.
+
+Quando o disco de `/` chega a 85% de ocupação, **Precisa de atenção** no dashboard e o sino mostram um aviso, e a partir de 90% um item crítico. Ambos levam a esta aba.
+
+Para medir uma única pasta, use [**Tamanho das pastas**](./files#folder-sizes) no gerenciador de arquivos.
 
 ## Limpeza de disco {#disk-cleanup}
 

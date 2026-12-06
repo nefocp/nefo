@@ -30,7 +30,7 @@
     "websites": "Website",
     "import": "Nhập website",
     "ssl": "Chứng chỉ SSL",
-    "dns": "DNS (Cloudflare)",
+    "dns": "DNS",
     "git-deploy": "Triển khai từ Git",
     "wordpress": "Công cụ WordPress",
     "apps": "Kho ứng dụng",
@@ -175,8 +175,8 @@
         },
         "security": {
           "label": "Kiểm tra bảo mật",
-          "caption": "<b>24 mục kiểm tra máy chủ</b>, mục nào cũng ghi rõ phát hiện gì và có liên kết tới chỗ sửa.",
-          "alt": "Trang Kiểm tra bảo mật: 24 mục kiểm tra máy chủ, mỗi mục kèm kết quả và liên kết tới chỗ sửa"
+          "caption": "<b>28 mục kiểm tra máy chủ</b>, mục nào cũng ghi rõ phát hiện gì và có liên kết tới chỗ sửa.",
+          "alt": "Trang Kiểm tra bảo mật: 28 mục kiểm tra máy chủ, mỗi mục kèm kết quả và liên kết tới chỗ sửa"
         },
         "software": {
           "label": "Phần mềm",
@@ -197,7 +197,7 @@
           "p": "Mỗi website có user Linux riêng, cài đặt PHP riêng và chứng chỉ SSL miễn phí, chạy trên Nginx, Apache hoặc OpenLiteSpeed.",
           "ticks": [
             "PHP 5.6 đến 8.6 chạy song song, mỗi website chọn một phiên bản",
-            "Chứng chỉ Let's Encrypt tự gia hạn, wildcard qua DNS Cloudflare, hoặc chứng chỉ của bạn",
+            "Chứng chỉ Let's Encrypt tự gia hạn, wildcard qua nhà cung cấp DNS của bạn, hoặc chứng chỉ của bạn",
             "SFTP chỉ vào được thư mục của website, đăng nhập bằng mật khẩu hoặc khoá SSH",
             "Nhân bản website, tạo bản staging cho WordPress, tự triển khai từ Git mỗi lần push",
             "Chuyển website từ bản sao lưu đầy đủ của cPanel, hoặc từ file nén mã nguồn kèm file SQL"
@@ -235,12 +235,12 @@
         "sec": {
           "kicker": "Bảo mật",
           "h3": "Kiểm tra bảo mật cho cả máy chủ",
-          "p": "24 mục kiểm tra nhanh, chạy khi bạn bấm hoặc mỗi ngày một lần, mục nào cũng ghi rõ phát hiện gì và chỉ chỗ sửa. Giữa hai lần kiểm tra không có gì chạy nền.",
+          "p": "28 mục kiểm tra nhanh, chạy khi bạn bấm hoặc mỗi ngày một lần, mục nào cũng ghi rõ phát hiện gì và chỉ chỗ sửa. Giữa hai lần kiểm tra không có gì chạy nền.",
           "ticks": [
             "SSH, tường lửa, bản cập nhật đang chờ, cơ sở dữ liệu hay Redis mở ra internet, cổng Docker đi vòng qua ufw",
             "File truy cập được qua HTTP, chứng chỉ SSL, cấu hình PHP",
-            "Tường lửa ứng dụng web (ModSecurity với bộ luật OWASP), giới hạn truy cập, chặn IP, chặn theo quốc gia",
-            "Khoá file để PHP không sửa được mã nguồn website; quét mã độc và cách ly file nghi ngờ",
+            "Tường lửa ứng dụng web (ModSecurity với bộ luật OWASP), giới hạn truy cập, chặn IP, jail fail2ban cho website, chặn theo quốc gia cho một website hoặc cả máy chủ",
+            "Khoá file để PHP không sửa được mã nguồn website; quét mã độc và cách ly file nghi ngờ, quét định kỳ mọi website hằng ngày hoặc hằng tuần",
             "Cảnh báo khi có người đăng nhập SSH, hoặc đăng nhập sai dồn dập"
           ],
           "alt": "Kết quả kiểm tra bảo mật trong Nefo",
@@ -276,19 +276,19 @@
         },
         "monitoring": {
           "title": "Theo dõi máy chủ",
-          "text": "Tải theo thời gian thực, lịch sử 7 ngày, theo dõi uptime từng website."
+          "text": "Tải theo thời gian thực, lịch sử đến 90 ngày, theo dõi uptime từng website."
         },
         "alerts": {
           "title": "Cảnh báo",
           "text": "Qua Telegram, e-mail, Discord, Slack hoặc webhook có chữ ký."
         },
         "dns": {
-          "title": "DNS Cloudflare",
-          "text": "Bản ghi DNS, xoá cache, và MX, SPF, DMARC cho nhà cung cấp e-mail của bạn."
+          "title": "Bản ghi DNS",
+          "text": "Ở Cloudflare, Route 53, Hetzner và sáu nhà cung cấp khác, kèm MX, SPF, DMARC cho nhà cung cấp e-mail của bạn."
         },
         "wordpress": {
           "title": "Công cụ WordPress",
-          "text": "Cập nhật kèm sao lưu cơ sở dữ liệu trước, bản staging, chế độ bảo trì."
+          "text": "Đăng nhập WP Admin từ panel, cập nhật kèm sao lưu cơ sở dữ liệu trước, kiểm tra file, bản staging."
         },
         "docker": {
           "title": "Docker",
@@ -386,7 +386,7 @@
           "mark": "yes"
         },
         {
-          "label": "Chống tự khoá mình khi sửa tường lửa và SSH",
+          "label": "Chống tự khoá mình khi sửa tường lửa, SSH và chặn quốc gia",
           "us": "Có",
           "them": "Hiếm",
           "mark": "yes"

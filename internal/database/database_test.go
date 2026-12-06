@@ -25,6 +25,9 @@ type fakeRunner struct {
 	onPipe func(ctx context.Context, stdin io.Reader, name string, args []string) error
 	// output, when set, answers a program first (when it says so).
 	output func(name string, args []string) (string, bool)
+	// stream, when set, runs in place of a program whose output is
+	// streamed (mariadb-check).
+	stream func(w io.Writer, name string, args []string) error
 }
 
 func (f *fakeRunner) Output(ctx context.Context, name string, args ...string) (string, error) {
@@ -50,6 +53,10 @@ func (f *fakeRunner) Output(ctx context.Context, name string, args ...string) (s
 }
 
 func (f *fakeRunner) Stream(ctx context.Context, w io.Writer, name string, args ...string) error {
+	if f.stream != nil {
+		f.cmds = append(f.cmds, strings.Join(append([]string{name}, args...), " "))
+		return f.stream(w, name, args)
+	}
 	return nil
 }
 

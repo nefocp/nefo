@@ -1,11 +1,11 @@
 ---
 title: Ferramentas do WordPress
-description: Verifique e atualize os seus sites WordPress com um backup do banco de dados antes, e use o modo de manutenção, o modo de depuração, as atualizações automáticas, a redefinição de senhas e as cópias de staging.
+description: Verifique e atualize os seus sites WordPress com um backup do banco de dados antes, entre no WP Admin com um clique, gerencie plugins e temas, verifique os arquivos com o wordpress.org, e use o modo de manutenção, as cópias de staging e mais.
 ---
 
 # Ferramentas do WordPress
 
-As ferramentas do WordPress do Nefo mostram a versão e as atualizações pendentes de cada site WordPress, e atualizam o WordPress, os plugins e os temas com um clique, depois de um backup do banco de dados. Elas também ativam e desativam o modo de manutenção, o modo de depuração e as atualizações automáticas, redefinem senhas de administradores e fazem uma cópia de staging que você pode enviar de volta para o site em produção.
+As ferramentas do WordPress do Nefo mostram a versão e as atualizações pendentes de cada site WordPress, e atualizam o WordPress, os plugins e os temas com um clique, depois de um backup do banco de dados. Elas também fazem você entrar no WP Admin sem senha, instalam e excluem plugins e temas, verificam os arquivos com o wordpress.org e reinstalam o núcleo, ativam e desativam o modo de manutenção, o modo de depuração, as atualizações automáticas e a indexação pelos buscadores, redefinem senhas de administradores e fazem uma cópia de staging que você pode enviar de volta para o site em produção.
 
 Elas funcionam para os sites WordPress que o Nefo instalou: pela [loja de aplicativos](./apps), com o botão **Instalar WordPress** de um site PHP vazio, ou como uma cópia de staging. Um WordPress que você mesmo enviou não aparece. O item **WordPress** do menu à esquerda aparece assim que o servidor tem um site WordPress.
 
@@ -29,11 +29,34 @@ Abra **WordPress** no menu à esquerda. Para cada site, a tabela mostra:
 | **Site** | O domínio e a versão do PHP. Clique nele para abrir a aba **WordPress** do site. |
 | **Versão** | A versão do WordPress, com "WordPress … disponível" quando há uma mais nova, ou "Atualizado". |
 | **Plugins e temas** | Quantos há e quantos têm atualização. **Mostrar as … atualizações disponíveis** os lista. |
-| **Modos** | **Manutenção**, **Depuração** e **Atualizações automáticas**, quando estão ativados. |
+| **Modos** | **Manutenção**, **Depuração**, **Atualizações automáticas** e **Oculto dos buscadores**, quando estão ativados. |
 
 O Nefo verifica cada site quando a página abre. **Verificar de novo**, no topo, verifica todos os sites de novo; o mesmo item no menu de um site verifica só esse site. Se um site não puder ser verificado, por exemplo porque o banco de dados dele está fora do ar, a linha diz "Não foi possível verificar o site:" e por quê.
 
-O menu no final de cada linha contém as ações abaixo. As mesmas ações e chaves ficam na aba **WordPress** de cada site, junto com o **WP Admin**.
+O **WP Admin** de cada linha faz você entrar no painel do site: veja [Entrar no WP Admin](#sign-in-to-wp-admin). O menu no final da linha contém as outras ações abaixo. As mesmas ações e chaves ficam na aba **WordPress** de cada site.
+
+## Entrar no WP Admin {#sign-in-to-wp-admin}
+
+O **WP Admin** na linha de um site, ou na aba **WordPress** do site, abre o painel do site em uma nova aba, já conectado. Você não precisa da senha do WordPress, e ela não é alterada.
+
+1. Clique em **WP Admin**.
+2. Escolha a conta em **Administrador**. O Nefo lembra a sua escolha para a próxima vez.
+3. Clique em **Abrir o WP Admin**.
+
+Se o navegador bloquear a nova aba, permita pop-ups para o painel. **Página de login do WordPress** abre a página de login do próprio WordPress em vez disso.
+
+Como funciona:
+
+- O Nefo adiciona ao site um pequeno plugin must-use, `wp-content/mu-plugins/nefo-login.php`, que pertence ao usuário do site. Ele é adicionado na primeira vez que você entra dessa forma, e mantido atualizado quando o Nefo é atualizado.
+- Cada entrada cria um código aleatório novo. O banco de dados do site guarda só um hash dele, ligado ao site e à conta. O código vai para o site em um formulário que a nova aba envia (um POST), então ele nunca aparece na barra de endereço, no histórico do navegador, nos logs de acesso do servidor web nem em um cabeçalho `Referer`.
+- O código funciona uma única vez, dentro de um minuto, e só enquanto a conta ainda for de administrador. Um código usado, expirado ou errado mostra uma página de erro e não conecta ninguém.
+- Só uma pessoa conectada ao painel pode fazer isso: [chaves de API](./api) não podem. Cada entrada fica no [log de atividades](./security#activity-log), com o site e a conta.
+
+Funciona com HTTPS forçado e com Nginx, Apache e OpenLiteSpeed. Se o site tiver uma senha na aba **Bloquear acesso**, o navegador pede essa senha primeiro. O login pelo painel pula os plugins de dois fatores do WordPress: a verificação é o seu próprio login no painel, com a [autenticação de dois fatores](./security#two-factor-authentication) dele. Alguns plugins que pedem o código depois de cada login ainda podem pedi-lo.
+
+O Nefo recusa quando o site está suspenso ou em modo de manutenção, e quando o endereço do site no WordPress (**Configurações** → **Geral**) não é um dos domínios do site.
+
+A chave **Acesso pelo painel** na aba **WordPress** do site mostra se o plugin está lá. Desativá-la exclui o plugin e os códigos não usados. O próximo clique em **WP Admin** o adiciona de novo.
 
 ## Atualizar o WordPress, os plugins e os temas {#update-wordpress-plugins-and-themes}
 
@@ -71,6 +94,14 @@ Desative-o com **Desativar o modo de depuração** quando terminar.
 
 A configuração vale para os plugins e os temas instalados no momento em que você a ativa. Para plugins e temas que você acrescentar depois, desative-a e ative-a de novo.
 
+## Mecanismos de busca {#search-engines}
+
+**Pedir aos mecanismos de busca que não indexem o site** ativa a opção do próprio WordPress para isso (**Configurações** → **Leitura** no WP Admin): cada página passa a ter uma tag `noindex`, e nos dias seguintes o site some do Google e de outros resultados de busca. **Permitir que os mecanismos de busca indexem o site** desativa a opção de novo. Na aba **WordPress** do site, é a chave **Mecanismos de busca**. Se o site usa o cache de páginas, o Nefo o esvazia para que as páginas mostrem a mudança na hora.
+
+Enquanto um site pede para não ser indexado, a coluna **Modos** diz **Oculto dos buscadores**. Em um site em produção isso aparece como aviso, porque costuma ser uma sobra da construção do site. As cópias de staging ficam ocultas de propósito.
+
+Um mecanismo de busca ainda pode listar uma página para a qual outros sites apontam. Para manter um site privado, proteja-o com uma senha na aba **Bloquear acesso** dele.
+
 ## Redefinir a senha de um administrador {#reset-an-administrator-password}
 
 1. Escolha **Redefinir a senha de um administrador**.
@@ -79,6 +110,35 @@ A configuração vale para os plugins e os temas instalados no momento em que vo
 4. Clique em **Definir senha**.
 
 O Nefo mostra a nova senha uma única vez, com um botão **Entrar**. A sessão da conta é encerrada em todos os dispositivos.
+
+## Plugins e temas {#plugins-and-themes}
+
+Escolha **Plugins e temas** no menu de um site, ou na aba **WordPress** do site. A janela lista os plugins e os temas, com a versão, a atualização disponível e o status.
+
+- **Instalar** um plugin ou tema do wordpress.org: digite o slug dele, a última parte do endereço (para `wordpress.org/plugins/classic-editor` é `classic-editor`). Deixe **Ativar depois de instalar** marcado para ativá-lo na hora.
+- **Enviar um arquivo zip** instala um plugin ou tema de um arquivo zip de até 256 MB, como um que você comprou. Ele substitui o plugin ou tema de mesmo nome.
+- **Ativar** ou **Desativar** um plugin. **Ativar** um tema o torna o tema do site.
+- **Excluir** um plugin ou tema: digite o nome dele para confirmar. Para um plugin, **Excluir também os dados do plugin** fica marcado: antes roda a rotina de desinstalação do próprio plugin, que apaga o que ele salvou no banco de dados, como o WP Admin faz ao excluir um plugin. Desmarque para manter esses dados, por exemplo para instalar o plugin de novo mais tarde com as configurações dele. **Fazer antes um backup dos arquivos e do banco de dados do site (na página Backups)** fica marcado, a menos que você desmarque. Um plugin ativo é desativado antes. O tema ativo e o tema pai dele não podem ser excluídos.
+
+Instalações e exclusões rodam como tarefas com log, com o próprio usuário do site. Temas não têm rotina de desinstalação: excluir um tema exclui os arquivos dele. Plugins must-use e drop-ins não aparecem na lista. Em um site com os arquivos bloqueados, o Nefo os desbloqueia para a mudança e os bloqueia de novo depois.
+
+## Verificar os arquivos {#check-the-files}
+
+Escolha **Verificar arquivos** no menu de um site, ou na aba **WordPress** do site, e clique em **Verificar arquivos**. O Nefo compara os arquivos do site com os checksums que o wordpress.org publica:
+
+- **Núcleo do WordPress**: os arquivos da versão e do idioma instalados. Cada arquivo diferente aparece como **Alterado**, **Adicionado** (um arquivo em `wp-admin` ou `wp-includes`, ou um arquivo `wp-*.php` na pasta principal, que não faz parte do WordPress) ou **Faltando**.
+- **Plugins**: cada plugin do wordpress.org, comparado com os arquivos da versão instalada. Plugins que não estão no wordpress.org, como os pagos, são citados, mas não verificados.
+
+Arquivos alterados podem ser sinal de um site invadido, ou de alguém que editou um arquivo à mão. O resultado fica guardado até a próxima verificação. Para reparar um plugin, atualize-o, ou exclua-o e instale de novo em **Plugins e temas**.
+
+### Reinstalar o núcleo do WordPress {#reinstall-wordpress-core}
+
+**Reinstalar o núcleo…** baixa de novo do wordpress.org a mesma versão e o mesmo idioma do WordPress, e grava por cima dos arquivos do núcleo do site. Digite o domínio para confirmar.
+
+1. O Nefo faz um backup dos arquivos e do banco de dados do site. O backup fica na página [Backups](./backups). Se o backup falhar, nada é alterado.
+2. Os arquivos de `wp-admin`, `wp-includes` e da pasta principal são substituídos pelos do wordpress.org, que pertencem ao usuário do site. O `wp-config.php` e o `wp-content` (temas, plugins, uploads) não são tocados.
+3. Com **Excluir também os arquivos adicionados em wp-admin e wp-includes**, os arquivos dali que não fazem parte do WordPress são excluídos. Arquivos extras na pasta principal são só listados: exclua-os em **Arquivos** se não precisar deles.
+4. O Nefo verifica os arquivos de novo e mostra o resultado.
 
 ## Fazer uma cópia de staging {#make-a-staging-copy}
 

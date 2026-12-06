@@ -78,6 +78,16 @@ systemctl daemon-reload
 rm /usr/local/bin/nefo
 ```
 
+Sau đó xóa các drop-in của [bộ lọc cổng](./security-check#bind-filter) cho PHP-FPM, cron và at, cùng các chương trình của bộ lọc:
+
+```sh
+rm -f /etc/systemd/system/*.service.d/nefo-bind.conf
+systemctl daemon-reload
+rm -rf /sys/fs/bpf/nefo
+```
+
+Các dịch vụ đang chạy vẫn giữ bộ lọc cho đến khi khởi động lại. Unit của website ứng dụng và chương trình nền vẫn còn dòng `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: khi chương trình đó không còn, systemd bỏ qua dòng này, và chúng khởi động mà không có bộ lọc.
+
 ## 6. Đóng cổng của panel {#_6-close-the-panel-s-port}
 
 Nếu ufw đang bật, hãy xóa các luật cho cổng của panel và cổng của công cụ database. Chúng có ghi chú `Nefo` và `Nefo DB tools`.

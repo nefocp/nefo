@@ -53,7 +53,7 @@ Cuando el navegador no puede conectarse, o espera y luego se rinde, el panel no 
    fail2ban-client set panel unbanip 198.51.100.7
    ```
 
-   Para SSH, usa el jail `sshd` en lugar de `panel`.
+   Para SSH, usa la jail `sshd` en lugar de `panel`.
 
 ### "Demasiados intentos fallidos" {#too-many-failed-attempts}
 
@@ -128,7 +128,7 @@ Cada línea empieza con el dominio y las direcciones a las que apunta. Si esas n
 
 **Detrás del proxy de Cloudflare:**
 
-- Para un sitio web, define el registro como "DNS only" mientras se solicita el certificado, o marca **Validar mediante DNS (Cloudflare)** en la pestaña **SSL / HTTPS** del sitio web. La validación por DNS necesita un token de API de Cloudflare, que agregas en **Configuración** → **Cloudflare**. Los nombres comodín (`*.example.com`) siempre necesitan validación por DNS.
+- Para un sitio web, define el registro como "DNS only" mientras se solicita el certificado, o marca **Validar mediante DNS** en la pestaña **SSL / HTTPS** del sitio web. La validación por DNS necesita la cuenta del proveedor de DNS del dominio, que agregas en **Configuración** → **Proveedores de DNS**. Los nombres comodín (`*.example.com`) siempre necesitan validación por DNS.
 - Para el dominio propio del panel, el registro debe apuntar directamente al servidor, sin el proxy.
 
 **Para el dominio propio del panel,** la pestaña **Certificado** dice "Esto necesita el servidor web" hasta que instales uno, porque el servidor web es el que responde a Let's Encrypt en el puerto 80. Instálalo primero en la página **Sitios web**.

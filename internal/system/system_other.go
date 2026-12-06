@@ -28,3 +28,9 @@ func (c *Collector) Stats() (Stats, error) {
 
 // NetCounters is only implemented on Linux.
 func NetCounters() map[string]NetCounter { return nil }
+
+// DiskCounters is only implemented on Linux.
+func DiskCounters() map[string]DiskCounter { return nil }
+
+// ReadCPUTimes is only implemented on Linux.
+func ReadCPUTimes() (CPUTimes, bool) { return CPUTimes{}, false }

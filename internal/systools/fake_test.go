@@ -183,8 +183,12 @@ func newTest(t *testing.T) *testEnv {
 		VarLog:         in("var/log"),
 		KeepLogs:       []string{in("var/log/nginx"), in("var/log/journal")},
 		DockerBin:      in("usr/bin/docker"),
+		Mountinfo:      in("proc/self/mountinfo"),
+		DockerData:     in("var/lib/docker"),
+		DiskUsageFile:  in("var/lib/nefo/diskusage.json"),
 	}
 	m.now = func() time.Time { return e.now }
+	m.fsUsage = func(string) (int64, int64, int64, error) { return 40 << 30, 10 << 30, 30 << 30, nil }
 	m.hostname = func() (string, error) { return "old-name", nil }
 	m.diskFree = func(string) (uint64, string, error) { return e.free, e.fsType, nil }
 	m.trustedDir = func(fs.FileInfo) bool { return true }

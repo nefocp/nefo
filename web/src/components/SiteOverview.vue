@@ -1,7 +1,10 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { api } from '../api.js'
 import { daysLeft } from '../attention.js'
+import { errorMessage } from '../errors.js'
+import { toast } from '../toast.js'
 import { appName } from '../logos.js'
 import { SERVER_NAMES } from '../webservers.js'
 import Icon from './Icon.vue'
@@ -68,6 +71,42 @@ function saveNote() {
   if (v !== (props.site.note || '')) emit('note', v)
 }
 
+// Domain registration: when the website's domains end at their registry,
+// looked up by the panel once a day over RDAP when the domain expiry alerts
+// are on (Settings → Alerts). A website can be left out.
+const reg = ref(null) // { enabled, ignored, domains: [{ domain, status, expires }] }
+const regBusy = ref(false)
+async function loadReg() {
+  try {
+    reg.value = await api('GET', `api/sites/${props.site.id}/domain-expiry`)
+  } catch {
+    reg.value = null
+  }
+}
+watch(() => props.site.id, loadReg, { immediate: true })
+async function setRegIgnored(ignore) {
+  regBusy.value = true
+  try {
+    reg.value = await api('PUT', `api/sites/${props.site.id}/domain-expiry`, { ignore })
+  } catch (e) {
+    toast(errorMessage(e), 'crit', 6000)
+  } finally {
+    regBusy.value = false
+  }
+}
+function regText(d) {
+  if (d.status === 'ok' && d.expires) {
+    const n = daysLeft(d.expires)
+    return n < 0 ? t('drawer.reg_ended', { date: fmtDate(d.expires) }) : t('drawer.reg_until', { date: fmtDate(d.expires), left: t('drawer.reg_left', { n }, n) })
+  }
+  return t('drawer.reg_' + (d.status || 'waiting'), { tld: d.domain.slice(d.domain.indexOf('.')) })
+}
+function regClass(d) {
+  if (d.status !== 'ok' || !d.expires) return 'muted'
+  const n = daysLeft(d.expires)
+  return n <= 7 ? 'text-crit' : n <= 30 ? 'text-warn' : ''
+}
+
 const cloning = ref(false)
 const wafText = computed(() => (props.site.waf === 'block' ? t('drawer.waf_block') : props.site.waf === 'detect' ? t('drawer.waf_detect') : t('drawer.off')))
 </script>
@@ -115,6 +154,23 @@ const wafText = computed(() => (props.site.waf === 'block' ? t('drawer.waf_block
         <div v-if="database"><dt>{{ t('nav.databases') }}</dt><dd class="mono">{{ database.name }}</dd></div>
         <div><dt>{{ t('drawer.created') }}</dt><dd>{{ fmtDate(site.created_at) }}</dd></div>
         <div v-if="site.expires_at"><dt>{{ t('drawer.expires') }}</dt><dd>{{ fmtDate(new Date(new Date(site.expires_at).getTime() - 86400000)) }}</dd></div>
+        <div v-if="reg && reg.domains.length">
+          <dt>{{ t('drawer.reg') }}</dt>
+          <template v-if="!reg.enabled">
+            <dd class="muted">{{ t('drawer.reg_off') }}</dd>
+            <RouterLink class="small" :to="{ name: 'settings', query: { tab: 'alerts' } }">{{ t('drawer.reg_turn_on') }}</RouterLink>
+          </template>
+          <template v-else-if="reg.ignored">
+            <dd class="muted">{{ t('drawer.reg_ignored') }}</dd>
+            <button type="button" class="link-btn small" :disabled="regBusy" @click="setRegIgnored(false)">{{ t('drawer.reg_watch') }}</button>
+          </template>
+          <template v-else>
+            <dd v-for="d in reg.domains" :key="d.domain" :class="regClass(d)" :title="d.error || undefined">
+              <template v-if="reg.domains.length > 1">{{ d.domain }}: </template>{{ regText(d) }}
+            </dd>
+            <button type="button" class="link-btn small" :disabled="regBusy" @click="setRegIgnored(true)">{{ t('drawer.reg_ignore') }}</button>
+          </template>
+        </div>
       </dl>
     </section>
 

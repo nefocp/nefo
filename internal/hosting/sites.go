@@ -349,9 +349,13 @@ func (m *Manager) DeleteSite(ctx context.Context, id int64, confirm string) ([]s
 	if dir := m.pageCacheDir(site.Domain); dir != "" {
 		warn(os.RemoveAll(dir))
 	}
-	logs, _ := filepath.Glob(filepath.Join(m.web().logDir(), site.Domain+".*.log*"))
-	for _, l := range logs {
-		warn(os.Remove(l))
+	// Its own logs only: a glob of <domain>.*.log* also matched those of
+	// <domain>.<more>, another website's.
+	for _, err := range removeSiteLogs(m.web().logDir(), site.Domain, "access", "error") {
+		warn(err)
+	}
+	for _, err := range removeSiteLogs(m.paths.PHPSlow, site.Domain) {
+		warn(err)
 	}
 	if err := m.store.DeleteSite(ctx, site.ID); err != nil {
 		return warnings, err
@@ -500,7 +504,7 @@ func (m *Manager) writePool(site *store.Site) error {
 }
 
 func (m *Manager) poolBytes(site *store.Site) ([]byte, error) {
-	return renderPool(poolData{
+	d := poolData{
 		Domain:   site.Domain,
 		User:     site.SysUser,
 		Root:     m.paths.siteRoot(site.Domain),
@@ -514,7 +518,11 @@ func (m *Manager) poolBytes(site *store.Site) ([]byte, error) {
 
 		MaxInputVars: appMaxInputVars(site.App),
 		PHP:          site.PHPVersion,
-	})
+	}
+	if err := m.phpTimes(site, &d); err != nil {
+		return nil, err
+	}
+	return renderPool(d)
 }
 
 // deleteUser removes a site's Linux account and group.

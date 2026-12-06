@@ -31,10 +31,10 @@ Cada servidor tem uma única conta do painel, `admin`. O Nefo não tem logins se
 ### Sites {#websites}
 
 - Hospede sites PHP, estáticos e de app (Node.js, Python ou Java) no Nginx, no Apache ou no OpenLiteSpeed, e sites de proxy reverso que encaminham para outro endereço. Cada site tem o seu próprio usuário Linux e, se você quiser, uma conta SFTP presa à pasta dele. Clone um site para um novo domínio, e exclua um com um backup antes. Veja [Sites](./websites).
-- Ative o HTTPS com certificados Let's Encrypt gratuitos que se renovam automaticamente, certificados wildcard pelo DNS do Cloudflare ou o seu próprio certificado. Veja [Certificados SSL](./ssl).
+- Ative o HTTPS com certificados Let's Encrypt gratuitos que se renovam automaticamente, certificados wildcard pelo seu provedor de DNS ou o seu próprio certificado. Veja [Certificados SSL](./ssl).
 - Bloqueie ou permita visitantes por país, e deixe o código de um site somente leitura para o PHP dele. Veja [Bloqueio por país e de arquivos](./website-protection).
 - Faça deploy a partir do GitHub, GitLab, Gitea ou qualquer servidor Git, quando você quiser ou a cada push. Veja [Deploy pelo Git](./git-deploy).
-- Mantenha sites WordPress atualizados, com um backup do banco de dados antes de cada atualização, modo de manutenção e uma cópia de staging. Veja [Ferramentas do WordPress](./wordpress).
+- Mantenha sites WordPress atualizados, com um backup do banco de dados antes de cada atualização, modo de manutenção e uma cópia de staging, entre no WP Admin pelo painel e verifique os arquivos com os checksums do WordPress.org. Veja [Ferramentas do WordPress](./wordpress).
 - Instale 42 aplicações com um clique: aplicações PHP como WordPress, Joomla, Nextcloud e Laravel, e aplicações Docker como Ghost, Uptime Kuma, n8n, Gitea, Grafana e Jellyfin. Veja [Loja de aplicativos](./apps).
 
 ### Dados {#data}
@@ -49,12 +49,12 @@ Cada servidor tem uma única conta do painel, `admin`. O Nefo não tem logins se
 
 - Instale e desinstale cada componente (servidor web, versões do PHP e o ionCube Loader, MariaDB ou MySQL, PostgreSQL, Redis, Node.js, Python, Java, Docker e mais). O Nefo se recusa a remover um componente que sites, bancos de dados ou contêineres ainda usam. Veja [Software](./software).
 - Rode contêineres Docker e projetos Compose. O Nefo verifica os arquivos Compose em busca de configurações inseguras, como contêineres privilegiados ou portas abertas para a internet. Veja [Docker](./docker).
-- Controle o firewall (ufw), o fail2ban, as configurações de SSH, um firewall de aplicação web por site e um verificador de malware. Veja [Segurança](./security).
-- Rode a verificação de segurança: 24 verificações rápidas do servidor, cada uma com um link para a correção, quando você pedir ou todo dia. Veja [Verificação de segurança](./security-check).
+- Controle o firewall (ufw) com redirecionamento de portas, o fail2ban com jails para os sites, o bloqueio por país do servidor inteiro, as configurações de SSH, um firewall de aplicação web por site e um verificador de malware com verificação agendada. Veja [Segurança](./security).
+- Rode a verificação de segurança: 28 verificações rápidas do servidor, cada uma com um link para a correção, quando você pedir ou todo dia. Veja [Verificação de segurança](./security-check).
 - Use um terminal no navegador e gerencie serviços, processos, programas em segundo plano e tarefas cron. Veja [Ferramentas do sistema](./system).
 - Acompanhe se cada site responde, com o uptime e os tempos de resposta. Veja [Monitoramento](./websites#monitoring).
 - Deixe os sites enviarem e-mail por um relay SMTP, e receba alertas por Telegram, e-mail, Discord, Slack ou um webhook, inclusive quando alguém faz login. Veja [E-mail e alertas](./mail-alerts).
-- Gerencie os registros DNS das suas zonas do Cloudflare, aponte o domínio de um site para este servidor e acrescente os registros MX, SPF e DMARC do seu provedor de e-mail. Veja [DNS (Cloudflare)](./dns).
+- Gerencie os registros DNS das suas zonas no Cloudflare e em outros provedores de DNS, aponte o domínio de um site para este servidor e acrescente os registros MX, SPF e DMARC do seu provedor de e-mail. Veja [DNS](./dns).
 
 ## A segurança do próprio painel {#security-of-the-panel-itself}
 
@@ -68,7 +68,7 @@ O Nefo roda como root, por isso protege o seu próprio login:
 ## O que o Nefo não faz {#what-nefo-doesn-t-do}
 
 - **Nenhum servidor de e-mail.** O Nefo não recebe e-mail nem hospeda caixas de correio. Os sites e os alertas enviam e-mail por um relay SMTP de um provedor de e-mail. Use um provedor de e-mail para as suas caixas de correio.
-- **Nenhum servidor DNS ou FTP.** O Nefo gerencia os registros DNS dos seus domínios no Cloudflare, e cada site pode ter uma conta SFTP no lugar do FTP.
+- **Nenhum servidor DNS ou FTP.** O Nefo gerencia os registros DNS dos seus domínios no seu provedor de DNS (Cloudflare, DigitalOcean, Hetzner, Vultr, Akamai, Route 53, Porkbun, Namecheap ou Gandi), e cada site pode ter uma conta SFTP no lugar do FTP.
 - **Um servidor por painel.** Cada servidor roda o seu próprio Nefo. Gerenciar vários servidores em um painel não está planejado (veja o [roadmap](../roadmap#not-planned-and-why)).
 - **Nenhuma conta para clientes.** Há uma conta de administrador por servidor.
 - **Nenhuma conta de e-mail, DNS ou FTP na importação.** Uma importação do cPanel traz os sites, os bancos de dados, os certificados e as tarefas cron. Veja [O que não é importado](./import#what-is-not-imported).
@@ -102,7 +102,7 @@ Por conta própria, o painel só se conecta a outros servidores para estas taref
 Todo o resto só acontece porque você pediu:
 
 - **Atualizações:** o Nefo só procura uma nova versão quando você clica em **Procurar atualizações** ou roda `nefo update`. Ele nunca se atualiza sozinho. Veja [Atualização](./update).
-- **Coisas que você configura:** alertas (Telegram, o seu servidor SMTP, Discord, Slack ou o seu webhook), monitoramento de sites (os seus sites, pelo domínio, como um visitante), backups remotos (o seu armazenamento S3 ou SFTP, ou o Google Drive), a validação por DNS e a página DNS (a API do Cloudflare), o relay de e-mail (o seu provedor de e-mail) e o bloqueio por país, que baixa o banco de dados de países da DB-IP e a lista de endereços do Cloudflare uma vez por mês enquanto um site o usa (a lista do Cloudflare, também enquanto um site está com **Os visitantes chegam pelo proxy do Cloudflare** ativado).
+- **Coisas que você configura:** alertas (Telegram, o seu servidor SMTP, Discord, Slack ou o seu webhook), monitoramento de sites (os seus sites, pelo domínio, como um visitante), backups remotos (o seu armazenamento S3 ou SFTP, ou o Google Drive), a validação por DNS e a página DNS (as APIs dos seus provedores de DNS), o relay de e-mail (o seu provedor de e-mail) e o bloqueio por país, que baixa o banco de dados de países da DB-IP e a lista de endereços do Cloudflare uma vez por mês enquanto um site o usa (a lista do Cloudflare, também enquanto um site está com **Os visitantes chegam pelo proxy do Cloudflare** ativado).
 - **Software que você instala:** os pacotes vêm da sua distribuição pelo apt, e alguns componentes vêm dos seus próprios projetos, como o Node.js do nodejs.org, as versões extras do PHP do repositório packages.sury.org, o OpenLiteSpeed do repositório da LiteSpeed, as versões do MariaDB e do PostgreSQL dos repositórios dos seus projetos quando você as escolhe, e o ionCube Loader da ionCube. Alguns softwares instalados se conectam por conta própria: o ClamAV, por exemplo, baixa os seus bancos de dados de vírus.
 
 A verificação de segurança não envia nada para fora do servidor. A maioria das requisições do painel se identifica como `Nefo/<version>`. Elas não incluem informações sobre o seu servidor ou os seus sites além do que a tarefa precisa, como os nomes de domínio em um pedido de certificado.

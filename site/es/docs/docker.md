@@ -113,7 +113,8 @@ Antes de guardar un proyecto, y antes de cada inicio y actualización, el panel 
 | Se rechaza | Por qué |
 |---|---|
 | `privileged: true` | Un contenedor privilegiado tiene control total del servidor |
-| `network_mode`, `pid`, `ipc`, `userns_mode` o `cgroup` definidos como `host` | El contenedor compartiría el propio espacio de nombres del servidor |
+| `network_mode`, `pid`, `ipc`, `userns_mode` o `cgroup` definidos como `host`, o una red llamada `host` o con el driver `host` | El contenedor compartiría el propio espacio de nombres del servidor |
+| `network_mode`, `pid` o `ipc` definidos como `container:<name>` para un contenedor de fuera del proyecto | El contenedor compartiría la red o los procesos de otro contenedor. Para un servicio del mismo proyecto, usa `service:<name>` |
 | Cualquier `cap_add` | Privilegios adicionales para el contenedor |
 | Cualquier `devices` o `device_cgroup_rules` | Dispositivos del host entregados a un contenedor |
 | `security_opt` distinto de `no-new-privileges` | Opciones como `seccomp=unconfined` o `apparmor=unconfined` debilitan el aislamiento del contenedor |
@@ -158,7 +159,7 @@ Un sitio web puede reenviar a sus visitantes al puerto de un contenedor en `127.
 6. Deja vacío **Comando de inicio (opcional)**: Docker ejecuta la aplicación.
 7. Selecciona **Crear sitio web**.
 
-El puerto debe estar entre 1024 y 65535, y no ser el puerto del panel, 3306 (MariaDB), 6379 (Redis) ni 7809 (donde Nefo 0.25 y anteriores recibían los webhooks de Git). Dos sitios web de aplicaciones no pueden usar el mismo puerto.
+El puerto debe estar entre 1024 y 65535, y no ser el puerto del panel, 3306 (MariaDB), 5432 (PostgreSQL), 6379 (Redis), 11211 (Memcached), 33060 (el protocolo X de MySQL) ni 7809 (donde Nefo 0.25 y anteriores recibían los webhooks de Git). Dos sitios web de aplicaciones no pueden usar el mismo puerto, y un sitio web de aplicación no puede usar el puerto de un [programa en segundo plano](./system#background-programs).
 
 Después obtén un certificado para el sitio: consulta [Certificados SSL](./ssl). Consulta [Sitios web](./websites) para los demás ajustes del sitio.
 

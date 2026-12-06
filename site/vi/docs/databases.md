@@ -1,6 +1,6 @@
 ---
 title: Cơ sở dữ liệu
-description: Cài MariaDB hoặc MySQL, chọn phiên bản MariaDB, nâng cấp MariaDB, chuyển giữa MariaDB và MySQL, tạo database, nhập và xuất SQL, mở truy cập từ xa, xem log truy vấn chậm, và dùng Adminer, phpMyAdmin cùng trình duyệt key Redis.
+description: Cài MariaDB hoặc MySQL, chọn phiên bản MariaDB, nâng cấp MariaDB, chuyển giữa MariaDB và MySQL, tạo database, nhập và xuất SQL, kiểm tra và sửa chữa bảng, khôi phục database đã xóa, mở truy cập từ xa, xem log truy vấn chậm, và dùng Adminer, phpMyAdmin cùng trình duyệt key Redis.
 ---
 
 # Cơ sở dữ liệu
@@ -12,8 +12,10 @@ Trang này hướng dẫn:
 - chọn MariaDB hay MySQL và phiên bản MariaDB, cách cài, cách Nefo tinh chỉnh nó cho máy chủ nhỏ, cách nâng cấp MariaDB, và cách chuyển từ cái này sang cái kia;
 - tạo database, xem thông tin đăng nhập và đổi mật khẩu;
 - nhập và xuất SQL;
+- kiểm tra, sửa chữa và tối ưu bảng;
 - mở truy cập từ xa cho từng database;
 - log truy vấn chậm;
+- xóa database, và khôi phục nó trong những ngày sau đó;
 - Adminer và phpMyAdmin, giao diện database ngay trên trình duyệt;
 - trình duyệt key Redis, ở thẻ **Redis** của cùng trang, và trạng thái của Memcached.
 
@@ -317,6 +319,30 @@ Tệp chỉ được chứa SQL. Các lệnh riêng của client, như `\!` (ch�
 Nếu tệp dùng database khác, ví dụ `USE other_db`, `CREATE DATABASE other_db` hoặc `INSERT INTO other_db.posts`, MariaDB từ chối câu lệnh đó và việc nhập dừng lại với thông báo bắt đầu bằng "File SQL dùng một database khác là other_db." Những gì tệp đã làm trước dòng đó vẫn còn trong database. Hãy xóa các dòng `CREATE DATABASE` và `USE` khỏi tệp, hoặc xuất lại database mà không dùng `--databases`, rồi nhập lại với ô **Xóa trống database trước (xóa toàn bộ bảng)** được đánh dấu. Các dòng `CREATE DATABASE` và `USE` ghi đúng tên database này thì không sao.
 :::
 
+## Kiểm tra và sửa chữa bảng {#tables-and-repair}
+
+Mở menu của database và chọn **Bảng và sửa chữa**. Cửa sổ liệt kê các bảng của database cùng **Engine**, **Số dòng**, **Dữ liệu**, **Chỉ mục** và dung lượng **Chưa dùng** (dung lượng mà các dòng đã xóa để lại trong bảng). Số dòng của bảng InnoDB là số ước tính.
+
+Đánh dấu các bảng cần xử lý, hoặc không đánh dấu bảng nào để xử lý tất cả, rồi chọn:
+
+| Nút | Tác dụng |
+|---|---|
+| **Kiểm tra** | Tìm bảng bị hỏng (`CHECK TABLE`) |
+| **Sửa chữa** | Sửa bảng MyISAM và Aria (`REPAIR TABLE`) |
+| **Tối ưu** | Dựng lại bảng để lấy lại dung lượng của các dòng đã xóa (`OPTIMIZE TABLE`) |
+| **Phân tích** | Làm mới số liệu thống kê mà máy chủ dùng để lập kế hoạch truy vấn (`ANALYZE TABLE`) |
+| **Chuyển sang InnoDB** | Chép bảng MyISAM và Aria thành bảng InnoDB (`ALTER TABLE … ENGINE=InnoDB`) |
+
+Mỗi thao tác chạy như một tác vụ. Nhật ký của tác vụ ghi những gì máy chủ báo về từng bảng và kết thúc bằng một dòng đếm, ví dụ "Done in 3s: 12 OK, 0 with notes, 0 with warnings, 1 with errors".
+
+Panel chạy `mariadb-check` (`mysqlcheck` trên MySQL) bằng user riêng của database, user này chỉ truy cập được database này. Mật khẩu của user được ghi vào một tệp tạm chỉ root đọc được, không bao giờ nằm trên dòng lệnh. Nếu panel không biết mật khẩu của user đó, trước tiên hãy đặt mật khẩu mới cho nó bằng **Đổi mật khẩu**.
+
+Bảng InnoDB tự sửa khi MariaDB khởi động, nên **Sửa chữa** báo rằng chúng không hỗ trợ thao tác này. Bảng InnoDB bị hỏng cần được khôi phục từ bản sao lưu.
+
+::: warning
+**Tối ưu** và **Chuyển sang InnoDB** dựng lại từng bảng, và bảng bị khóa trong lúc đó: website có thể phải chờ. Hãy chạy chúng khi website ít truy cập. **Tối ưu** cần dung lượng đĩa trống cỡ bảng lớn nhất, cộng thêm 100 MB; việc chuyển đổi cần khoảng gấp đôi dung lượng các bảng. Panel từ chối khi đĩa còn ít hơn thế. Hãy sao lưu trước khi chuyển đổi: InnoDB chịu được sự cố tốt hơn và khóa từng dòng thay vì cả bảng, nhưng tốn nhiều dung lượng đĩa hơn.
+:::
+
 ## Mở truy cập từ xa {#allow-remote-access}
 
 Mặc định MariaDB chỉ nhận kết nối từ chính máy chủ. Bạn có thể cho phép một số địa chỉ kết nối tới một database, ví dụ công cụ báo cáo trên máy tính ở văn phòng.
@@ -550,11 +576,33 @@ Trình duyệt đăng nhập bằng tài khoản riêng của panel, qua Unix so
 1. Mở menu của database và chọn **Xóa**.
 2. Gõ tên database để xác nhận và chọn **Xóa**.
 
+Thao tác này xóa database, toàn bộ bảng và user của nó. Các user từ xa, luật tường lửa và lịch sao lưu tự động của database cũng bị xóa theo. Các bản sao lưu đã tạo vẫn được giữ ở trang **Sao lưu**.
+
+Trước khi xóa bất cứ thứ gì, Nefo xuất database vào `/var/backups/panel/db-deleted/`, một thư mục chỉ root đọc được, và giữ bản sao đó trong 7 ngày. Việc xóa chạy như một tác vụ; nhật ký của tác vụ cho biết bản sao được giữ đến khi nào. Nếu xuất không thành công, database không bị xóa.
+
+Khi bạn xóa một website, các database của nó được giữ lại trừ khi bạn đánh dấu **Xóa luôn các database của website**: chúng vẫn nằm ở đây, không gắn với website nào. Khôi phục bản sao lưu của website sẽ gắn chúng lại. Khi đánh dấu **Xóa luôn các database của website**, các database của website cũng được đưa vào **Database đã xóa** (xem [Xóa website](./websites#delete-a-website)).
+
+### Database đã xóa {#deleted-databases}
+
+Danh sách **Database đã xóa**, nằm bên dưới các database, hiện từng bản sao cùng dung lượng, thời điểm database bị xóa và số ngày còn lại trước khi bản sao bị xóa.
+
+- **Khôi phục** tạo lại database và user của nó với dữ liệu như lúc bị xóa, chạy như một tác vụ. User nhận lại mật khẩu cũ, và database được gắn lại với website của nó, nếu website vẫn còn. Truy cập từ xa không được bật lại: hãy cho phép lại các địa chỉ ở **Truy cập từ xa**. Nếu panel không biết mật khẩu cũ, user nhận một mật khẩu mới: xem nó bằng **Xem đăng nhập** và điền vào cài đặt của website.
+- **Xóa ngay** xóa bản sao. Sau đó không thể khôi phục được nữa.
+- **Giữ trong** đặt số ngày giữ bản sao, từ 1 đến 90. Chọn **Lưu**. Các bản sao cũ hơn bị xóa trong vòng một giờ.
+
+Việc khôi phục bị từ chối khi đang có database hoặc user cùng tên ("Đã có một database hoặc user tên shop. Hãy xóa hoặc đổi tên nó rồi khôi phục."), hoặc khi đĩa còn ít dung lượng trống hơn mức database cần.
+
+Khi khôi phục, user được toàn quyền trên database của chính nó, như lúc mới tạo. Các quyền khác mà user từng có, chẳng hạn trên database khác, không được cấp lại: nhật ký của tác vụ liệt kê các quyền đó.
+
+### Khi không tạo được bản sao {#when-no-copy-can-be-made}
+
+Panel cần chỗ cho bản sao: dung lượng đĩa trống cỡ dung lượng database, cộng thêm 100 MB. Panel kiểm tra điều này trước khi xóa bất cứ thứ gì. Nếu đĩa quá đầy, hoặc MariaDB không chạy, panel từ chối với thông báo như "Không đủ dung lượng đĩa trống để giữ một bản sao của database trước khi xóa (cần, còn trống: 1250 MB, 800 MB)". Hãy giải phóng dung lượng, hoặc đánh dấu **Xóa mà không giữ bản sao** và chọn **Xóa** lần nữa.
+
 ::: danger
-Thao tác này xóa database, toàn bộ bảng và user của nó. Không thể hoàn tác. Các user từ xa, luật tường lửa và lịch sao lưu tự động của database cũng bị xóa theo. Các bản sao lưu đã tạo vẫn được giữ ở trang **Sao lưu**.
+**Xóa mà không giữ bản sao** xóa database ngay lập tức, và không thể hoàn tác.
 :::
 
-Khi bạn xóa một website, các database của nó được giữ lại trừ khi bạn đánh dấu **Xóa luôn các database của website**: chúng vẫn nằm ở đây, không gắn với website nào. Khôi phục bản sao lưu của website sẽ gắn chúng lại.
+Qua API: `DELETE /api/databases/{id}` với `{"confirm": "shop"}` trả về 202 kèm tác vụ; thêm `"skip_copy": true` để xóa ngay mà không giữ bản sao (200). `GET /api/db/deleted` liệt kê các bản sao, `POST /api/db/deleted/{id}/restore` khôi phục một bản và `DELETE /api/db/deleted/{id}` xóa nó.
 
 ## Gỡ MariaDB {#uninstall-mariadb}
 

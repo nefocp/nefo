@@ -113,7 +113,8 @@ Antes de salvar um projeto, e antes de cada início e atualização, o painel pe
 | Recusado | Por quê |
 |---|---|
 | `privileged: true` | Um contêiner privilegiado tem controle total do servidor |
-| `network_mode`, `pid`, `ipc`, `userns_mode` ou `cgroup` definidos como `host` | O contêiner compartilharia o próprio namespace do servidor |
+| `network_mode`, `pid`, `ipc`, `userns_mode` ou `cgroup` definidos como `host`, ou uma rede chamada `host` ou com o driver `host` | O contêiner compartilharia o próprio namespace do servidor |
+| `network_mode`, `pid` ou `ipc` definidos como `container:<name>` para um contêiner fora do projeto | O contêiner compartilharia a rede ou os processos de outro contêiner. Para um serviço do mesmo projeto, use `service:<name>` |
 | Qualquer `cap_add` | Privilégios extras para o contêiner |
 | Qualquer `devices` ou `device_cgroup_rules` | Dispositivos do host entregues a um contêiner |
 | `security_opt` que não seja `no-new-privileges` | Opções como `seccomp=unconfined` ou `apparmor=unconfined` enfraquecem o isolamento do contêiner |
@@ -158,7 +159,7 @@ Um site pode encaminhar os visitantes para a porta de um contêiner em `127.0.0.
 6. Deixe **Comando de início (opcional)** vazio: o Docker roda o app.
 7. Selecione **Criar site**.
 
-A porta precisa estar entre 1024 e 65535, e não pode ser a porta do painel, a 3306 (MariaDB), a 6379 (Redis) nem a 7809 (onde o Nefo 0.25 e anteriores recebiam os webhooks do Git). Dois sites de app não podem usar a mesma porta.
+A porta precisa estar entre 1024 e 65535, e não pode ser a porta do painel, a 3306 (MariaDB), a 5432 (PostgreSQL), a 6379 (Redis), a 11211 (Memcached), a 33060 (o protocolo X do MySQL) nem a 7809 (onde o Nefo 0.25 e anteriores recebiam os webhooks do Git). Dois sites de app não podem usar a mesma porta, e um site de app não pode usar a porta de um [programa em segundo plano](./system#background-programs).
 
 Depois obtenha um certificado para o site, veja [Certificados SSL](./ssl). Veja [Sites](./websites) para as outras configurações do site.
 

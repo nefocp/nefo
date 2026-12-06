@@ -4,12 +4,14 @@ import { useI18n } from 'vue-i18n'
 import { api } from '../api.js'
 import { errorMessage } from '../errors.js'
 import { toast } from '../toast.js'
-import { PROXIABLE, panelHost } from '../dns.js'
+import { PROXIABLE, panelHost, accountError } from '../dns.js'
 import Icon from './Icon.vue'
 import Modal from './Modal.vue'
 
-// "Point DNS here": the A (and AAAA) records of the site's names at
-// Cloudflare, shown as a preview (now → after) before anything changes.
+// "Point DNS here": the A (and AAAA) records of the site's names at the
+// DNS provider account whose zone holds each name, shown as a preview
+// (now → after) before anything changes. The proxy switch is only there
+// when a zone of the plan is at Cloudflare.
 const props = defineProps({
   site: { type: Object, required: true },
 })
@@ -61,6 +63,16 @@ const changes = computed(() => plan.value?.changes || [])
 const pending = computed(() => changes.value.filter((c) => c.action !== 'keep'))
 const panelWarn = computed(() => opts.proxied && panelHost && (plan.value?.zones || []).some((z) => panelHost === z.name || panelHost.endsWith('.' + z.name)))
 const inactive = computed(() => (plan.value?.zones || []).filter((z) => z.status !== 'active'))
+const hasProxy = computed(() => (plan.value?.zones || []).some((z) => z.proxy))
+const failed = computed(() => plan.value?.failed || [])
+// The account of each zone, shown under the names when the plan uses
+// several accounts.
+const zoneAccount = computed(() => {
+  const m = {}
+  for (const z of plan.value?.zones || []) m[z.name] = z.account_name
+  return m
+})
+const manyAccounts = computed(() => new Set((plan.value?.zones || []).map((z) => z.account)).size > 1)
 
 function toggle(key) {
   opts[key] = !opts[key]
@@ -79,7 +91,7 @@ async function apply() {
   } catch (e) {
     error.value = errorMessage(e)
     busy.value = false
-    // Show what is at Cloudflare now: after a refusal some changes may be made.
+    // Show what is at the DNS provider now: after a refusal some changes may be made.
     await preview(true)
   } finally {
     busy.value = false
@@ -109,7 +121,7 @@ async function apply() {
             <small v-if="!opts.no_ipv6 && plan && !plan.detected_ipv6" class="muted">{{ t('dns.point_ipv6_none') }}</small>
           </div>
         </div>
-        <div class="opt">
+        <div v-if="hasProxy || opts.proxied" class="opt">
           <div class="opt-text">
             <div class="opt-title">{{ t('dns.proxy') }}</div>
             <div class="opt-hint">{{ t('dns.point_proxy_hint') }}</div>
@@ -119,7 +131,11 @@ async function apply() {
 
         <p v-if="panelWarn" class="alert alert-warn">{{ t('dns.warn_panel', { host: panelHost }) }}</p>
         <p v-if="opts.proxied && plan && !plan.ssl_dns" class="alert alert-warn">{{ t('dns.warn_http01') }}</p>
-        <p v-for="z in inactive" :key="z.id" class="alert alert-warn">{{ t('dns.zone_not_active', { zone: z.name, status: z.status }) }}</p>
+        <template v-for="z in inactive" :key="z.id">
+          <p v-if="z.status === 'API access off'" class="alert alert-warn">{{ t('dns.zone_api_off', { zone: z.name }) }}</p>
+          <p v-else class="alert alert-warn">{{ t('dns.zone_not_active', { zone: z.name, status: z.status, provider: z.provider_name }) }}</p>
+        </template>
+        <p v-for="a in failed" :key="a.id" class="alert alert-warn pre-wrap"><strong>{{ t('dns.account_failed', { account: a.name }) }}</strong> {{ accountError(a) }}</p>
 
         <span v-if="busy && !plan" class="skel" style="display: block; height: 120px; border-radius: 10px"></span>
         <template v-if="plan">
@@ -136,7 +152,10 @@ async function apply() {
               </thead>
               <tbody>
                 <tr v-for="(c, i) in changes" :key="i" :class="{ 'row-keep': c.action === 'keep' }">
-                  <td class="mono">{{ c.name }}</td>
+                  <td class="mono">
+                    {{ c.name }}
+                    <div v-if="manyAccounts" class="name-ico-sub">{{ zoneAccount[c.zone] }}</div>
+                  </td>
                   <td class="mono">{{ c.type }}</td>
                   <td class="mono small">{{ cell(c.old, c.old_proxied, c.type) }}</td>
                   <td class="mono small">{{ c.action === 'delete' ? t('dns.point_removed') : cell(c.new, c.proxied, c.type) }}</td>

@@ -1,13 +1,13 @@
 ---
 title: Backups
-description: Back up websites, databases, folders and apps on a schedule with retention, to this server, S3-compatible storage, an SFTP server or Google Drive, encrypted if you like, and restore them in one click, also on a new server.
+description: Back up websites, databases, folders, apps and the panel's own settings every few hours, every day or every week with retention, to this server, S3-compatible storage, an SFTP server or Google Drive, encrypted if you like, and restore them in one click, also on a new server.
 ---
 
 # Backups
 
-Nefo backs up websites, databases, folders and App store apps as `.tar.gz` archives, by hand or on a daily or weekly schedule with retention. It keeps each backup on the server and can upload a copy to S3-compatible storage, an SFTP server or Google Drive, encrypted with a passphrase if you like. A restore needs only the backup and its name typed to confirm, also on a new server.
+Nefo backs up websites, databases, folders, App store apps and its own settings as `.tar.gz` archives, by hand or on a schedule with retention: every few hours, every day or every week, for one website or for all of them. It keeps each backup on the server and can upload a copy to S3-compatible storage, an SFTP server or Google Drive, encrypted with a passphrase if you like. A restore needs only the backup and its name typed to confirm, also on a new server.
 
-This page covers what a backup contains, backing up by hand and on a schedule, remote storage and its encryption, restoring, and alerts when a backup fails. To restore on another server, see [Restore on a new server](./restore-new-server).
+This page covers what a backup contains, backing up by hand and on a schedule, the panel's own settings, remote storage and its encryption, restoring, and alerts when a backup fails. To restore on another server, or to move a whole server, see [Restore on a new server](./restore-new-server).
 
 ## What a backup contains
 
@@ -17,6 +17,7 @@ This page covers what a backup contains, backing up by hand and on a schedule, r
 | **Database** | An SQL dump of one database |
 | **Folder** | Any folder of the server, such as `/etc/nginx` or `/opt/app`, with owners, permissions and symbolic links |
 | **App** | A Docker app from the App store: its folder in `/var/lib/panel-apps`, its saved passwords, its containers' data and dumps of its databases (see [App backups](#app-backups)) |
+| **Panel settings** | What the panel set up on this server beyond the websites' own backups: the websites' settings and certificates, cron jobs, background programs, SFTP keys, firewall rules, alerts, storages and schedules (see [Panel settings](#panel-settings)) |
 
 Link a database to its website when you create it (see [Databases](./databases#create-a-database)), so the website's backup includes it. Website backups leave out symbolic links and special files.
 
@@ -34,6 +35,7 @@ Every backup is first saved on this server, in `/var/backups/panel`:
 /var/backups/panel/site/example.com/example.com_20261126-030000.tar.gz
 /var/backups/panel/database/shop/shop_20261126-030000.tar.gz
 /var/backups/panel/folder/etc_nginx-1a2b3c4d/etc_nginx_20261126-030000.tar.gz
+/var/backups/panel/panel/web1/web1_20261126-030500.tar.gz
 ```
 
 The folders have mode `0700` and the files `0600`. The panel also records a SHA-256 checksum of each archive. Local backups take disk space, so keep an eye on the disk and on how many backups your schedules keep.
@@ -43,8 +45,8 @@ To copy a backup to your computer, open its menu and select **Download**.
 ## Back up now
 
 1. Go to **Backups** and select **Back up now**.
-2. Choose **Website**, **Database**, **Folder** or **App**. **App** is there once an app from the App store is installed.
-3. Pick the website, database or app in **Backup of**, or type a **Folder path** such as `/etc/nginx`. Folders backed up before are suggested.
+2. Choose **Website**, **Database**, **Folder**, **App** or **Panel settings**. **App** is there once an app from the App store is installed.
+3. Pick the website, database or app in **Backup of**, or type a **Folder path** such as `/etc/nginx`. Folders backed up before are suggested. For **Panel settings**, **Backup of** is this server's host name.
 4. If remote storage is set up, you can tick **Also upload to remote storage**.
 5. Select **Back up now**.
 
@@ -61,19 +63,21 @@ The panel refuses these folders, any folder inside them, and any folder that con
 - the panel's data, `/var/lib/nefo`, and its backups, `/var/backups/panel`;
 - `/var/lib/panel-sftp`, `/var/lib/panel-acme` and `/var/lib/panel-quarantine`.
 
-So `/var` and `/var/lib` can't be backed up as a whole, but `/var/www` or `/etc` can.
+So `/var` and `/var/lib` can't be backed up as a whole, but `/var/www` or `/etc` can. The panel's own settings have a kind of their own, **Panel settings** (see [Panel settings](#panel-settings)): it saves what a new server needs, without the panel's sign-in and the keys that belong to this machine.
 
 A folder whose path goes through a symbolic link that a user other than root could have made or changed is refused too, for a backup and for a restore: a website's user could otherwise put a link in place of a folder below the website, and the restore would empty and fill the folder the link points to, such as `/etc/profile.d`. Links that only root can change, such as `/lib` → `/usr/lib`, are followed. Use the folder's real path.
 
 ## Automatic backups
 
 1. Go to **Backups** and select **Add schedule**.
-2. Choose **Website**, **Database**, **Folder** or **App**, and the target.
-3. In **When**, choose **Every day** or **Every week**. For a weekly backup, choose the **Day**.
-4. Choose the **Hour**. It is the server's time, and the form shows its UTC offset.
-5. Enter the **Number of backups to keep**, from 1 to 365.
-6. Optional: tick **Also upload to remote storage**.
-7. Select **Save schedule**.
+2. Choose **Website**, **Database**, **Folder**, **App** or **Panel settings**.
+3. In **Backup of**, pick the target, or **All websites**, **All databases** or **All apps** (see [All websites, databases or apps](#all-websites-databases-or-apps)).
+4. For websites, optional: list **Files to leave out** (see [Leave files out](#leave-files-out)).
+5. In **When**, choose **Every few hours**, **Every day** or **Every week**. Every few hours: choose the interval in **Every**. Every week: choose the **Day**.
+6. Choose the **Hour**, or for every few hours the hour of the first run in **First run at**. It is the server's time, and the form shows its UTC offset.
+7. Enter the **Number of backups to keep**, from 1 to 365.
+8. Optional: tick **Also upload to remote storage**.
+9. Select **Save schedule**.
 
 For a website there is a shortcut: **Websites** → (site) → **Backups** → **Every day at 03:00**. It keeps 7 backups.
 
@@ -81,17 +85,70 @@ The **Automatic backups** tab lists the schedules with their last run, **Done** 
 
 How schedules run:
 
-- The panel checks every minute. If another task is running, the backup waits for the next minute.
+- The panel checks every minute. If another task is running, the backup waits for the next minute. Schedules never run two at a time.
 - If the server was off at the planned hour, the backup runs once the panel is running again.
 - A new schedule waits for its first planned hour. To have a backup right away, use **Back up now** too.
+- A schedule for one target starts on the hour. A schedule for all websites, databases or apps, and one for the panel settings, starts 5 to 25 minutes past the hour, so two of them set to the same hour don't wait on each other.
+- Scheduled backups run at a lower priority (`nice` 10, and the lowest disk priority of `ionice`'s best-effort class), so the websites keep their speed while the archive is packed. A backup made with **Back up now** runs at normal priority.
+
+### Every few hours
+
+**Every few hours** runs the backup every 1, 2, 3, 4, 6, 8 or 12 hours, at the same hours every day: every 6 hours from 03:00 runs at 03:00, 09:00, 15:00 and 21:00. **First run at** offers only the hours before the first interval ends, since the other hours are the same schedule.
+
+Each run is a full backup, with the size of a full backup. With **Number of backups to keep** at 24 and every hour, the backups of the last day are kept. Keep an eye on the disk, and on the storage's space when the copies are uploaded.
+
+### All websites, databases or apps
+
+**All websites**, **All databases** and **All apps** in **Backup of** back up every website, every database (MariaDB or MySQL, and PostgreSQL) or every App store app on the server, each in a backup of its own, one after another in one task. The ones added later are included at the next run, without a change to the schedule.
+
+- Tick the ones the schedule should skip in **Leave out**. The **Automatic backups** tab lists them after **Not backed up:**.
+- The number of backups to keep counts for each one: a schedule for all websites that keeps 7 keeps the 7 newest backups of each website.
+- If the backup of one fails, the others still run, and the schedule shows **Failed** with the error of each one that failed.
+- A website that runs a Docker app also gets its app backup, as with a schedule for that website alone.
+
+### Leave files out
+
+A website schedule can leave out files the website doesn't need back after a restore: caches, `node_modules`, logs. Enter one pattern per line in **Files to leave out**. The patterns are relative to the website's folder, like a short `.gitignore`:
+
+| Pattern | Leaves out |
+|---|---|
+| `wp-content/cache/` | Every folder `wp-content/cache` at any depth, such as `public/wp-content/cache`, and everything in it. A name ending in `/` matches folders only |
+| `node_modules/` | Every folder named `node_modules`, at any depth |
+| `*.log` | Every file whose name ends in `.log`, anywhere |
+| `/error_log` | `error_log` in the website's folder only: a leading `/` matches at the top only |
+| `/public/storage/` | The folder `public/storage` of the website's folder only: a leading `/` anchors the whole pattern to the top |
+
+`*` stands for any characters and `?` for one character, always within one name, and `[…]` for one of a set of characters. There is no `**`. A schedule can have up to 50 patterns of up to 200 characters each. The **Automatic backups** tab lists them after **Leaves out:**, and the backup's log says what it left out.
+
+A backup records the patterns it used. When you restore it, the website's current files that match them stay as they are, instead of being deleted with the rest: a backup that leaves out `wp-content/uploads/` doesn't empty that folder when it is restored.
 
 ### Retention
 
-After each scheduled backup, the panel deletes the oldest backups made by that schedule beyond the number to keep, on this server and in remote storage. Backups you made by hand are never deleted automatically.
+After each scheduled backup, the panel deletes the oldest backups made by that schedule beyond the number to keep, on this server and in remote storage. For a schedule of all websites, databases or apps, it counts the backups of each one apart. Backups you made by hand are never deleted automatically.
 
 The backup Nefo makes before it deletes a website (**Back up the website first**) counts as one made by hand: it is never deleted automatically. Its name ends in `_before-delete_<date>-<time>.tar.gz`.
 
-Deleting a schedule stops it. Its existing backups stay. Deleting a website, a database or an app also deletes its schedules, and its backups stay on the **Backups** page.
+Deleting a schedule stops it. Its existing backups stay. Deleting a website, a database or an app also deletes its schedules, and its backups stay on the **Backups** page. A schedule for all websites, databases or apps stays: it backs up the others.
+
+## Panel settings
+
+A website's backup brings back its files and databases. What the panel set up around them is in a backup of its own, of the kind **Panel settings**. Together with the websites' backups on the same storage, it moves the whole server to a new one (see [Move a whole server](./restore-new-server#move-a-whole-server)).
+
+It holds:
+
+- the software that was installed: the web server, PHP versions, MariaDB or MySQL, PostgreSQL, Redis, Node.js versions, Docker, fail2ban;
+- the list of websites, databases and apps, and for each website the settings its own backup doesn't carry: PHP limits, password protection, redirects, HTTPS and HSTS, page cache, protection and blocked addresses, its certificate with the private key, its SFTP keys, its Git deploy with the webhook secret, its uptime monitoring, its Redis access, its PHP slow log and time limit, and whether the domain expiry check leaves it out;
+- cron jobs, background programs, the firewall's rules and port forwards and whether it was on, the website jails, country blocking and the malware scan schedule, the alert channels and the daily report, the remote storages with their keys, the backup schedules, the DNS provider accounts with their credentials, the mail relay, and how long the monitoring history and deleted databases are kept.
+
+It never holds the panel's administrator account (its password and two-factor key), its sessions, its API keys, or `/etc/nefo/config.json` with the panel's port, entrance, TLS and the keys that sign sessions: a new server keeps its own. SFTP passwords and Git deploy keys aren't in it either.
+
+Back it up like any other kind: **Back up now** → **Panel settings**, or a schedule. A schedule for the panel settings every day, uploaded to the storage next to a schedule for **All websites**, keeps everything a new server needs on the storage. The archive is small, mostly the certificates: a few kilobytes for each website, made in a second or two.
+
+::: warning
+The panel settings hold secrets: the certificates' private keys, the storages' keys, the alert channels' tokens, the DNS providers' credentials. Like the other backups, they are readable by root only on this server. Encrypt the remote copies (see [Encrypt the copies](#encrypt-the-copies)).
+:::
+
+**Restore on this server** on a panel settings backup doesn't overwrite anything: it lists what the backup would set up here, and applies only what you tick. See [Move a whole server](./restore-new-server#move-a-whole-server).
 
 ## Remote storage
 
@@ -285,6 +342,7 @@ What a restore replaces:
 | **Database** | The database is dropped, created again empty, and filled from the dump |
 | **Folder** | The backup is unpacked next to the current content first. Only when that worked is the folder's content replaced, so a broken backup leaves the folder as it was. Files added since the backup are deleted. Owners, permissions and symbolic links come back. A missing folder is created |
 | **App** | The app's containers stop, its data is replaced, the containers start again and the database dumps are loaded. The passwords saved in the backup come back too. The Compose file and the secret files are written again by the panel, never taken from the backup (see [App backups](#app-backups)) |
+| **Panel settings** | Nothing is replaced. **Restore on this server** lists what the backup would add here and applies what you tick, skipping what exists (see [Move a whole server](./restore-new-server#move-a-whole-server)) |
 
 The dumps of website and database backups are loaded like an [import](./databases#import) on the **Databases** page: as a temporary MariaDB or MySQL user that can use only that database, so a dump never writes into another database.
 
@@ -308,6 +366,8 @@ Backups made by Nefo 0.24.1 or later record each website's type, so a website th
 ## Restore on another server
 
 A new server with Nefo can find the backups on your remote storage with **Find backups**, add them to its list, and restore them, websites included. You need the storage's access details, and the passphrase if the copies are encrypted. See [Restore on a new server](./restore-new-server).
+
+To move a whole server, back up its **Panel settings** too, next to its websites: the new server then restores the websites with their settings, certificates, cron jobs, background programs and the rest in one go. See [Move a whole server](./restore-new-server#move-a-whole-server).
 
 ## App backups
 

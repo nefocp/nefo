@@ -113,7 +113,8 @@ Trước khi lưu một dự án, và trước mỗi lần khởi động hay c�
 | Bị từ chối | Lý do |
 |---|---|
 | `privileged: true` | Container đặc quyền có toàn quyền trên máy chủ |
-| `network_mode`, `pid`, `ipc`, `userns_mode` hoặc `cgroup` đặt là `host` | Container sẽ dùng chung namespace của máy chủ |
+| `network_mode`, `pid`, `ipc`, `userns_mode` hoặc `cgroup` đặt là `host`, hoặc một mạng tên `host` hay dùng driver `host` | Container sẽ dùng chung namespace của máy chủ |
+| `network_mode`, `pid` hoặc `ipc` đặt là `container:<name>` với một container nằm ngoài dự án | Container sẽ dùng chung mạng hoặc tiến trình của một container khác. Với một service trong cùng dự án, hãy dùng `service:<name>` |
 | Bất kỳ `cap_add` nào | Cấp thêm đặc quyền cho container |
 | Bất kỳ `devices` hoặc `device_cgroup_rules` nào | Giao thiết bị của máy chủ cho container |
 | `security_opt` khác `no-new-privileges` | Các tùy chọn như `seccomp=unconfined` hoặc `apparmor=unconfined` nới lỏng giới hạn bảo mật của container |
@@ -158,7 +159,7 @@ Một website có thể chuyển khách truy cập tới cổng của container 
 6. Để trống ô **Lệnh khởi động (không bắt buộc)**: Docker đã chạy ứng dụng.
 7. Chọn **Tạo website**.
 
-Cổng phải nằm trong khoảng 1024 đến 65535, và không được là cổng của panel, 3306 (MariaDB), 6379 (Redis) hay 7809 (nơi Nefo 0.25 trở về trước nhận webhook Git). Hai website ứng dụng không dùng chung một cổng được.
+Cổng phải nằm trong khoảng 1024 đến 65535, và không được là cổng của panel, 3306 (MariaDB), 5432 (PostgreSQL), 6379 (Redis), 11211 (Memcached), 33060 (giao thức X của MySQL) hay 7809 (nơi Nefo 0.25 trở về trước nhận webhook Git). Hai website ứng dụng không dùng chung một cổng được, và website ứng dụng không dùng được cổng của một [chương trình nền](./system#background-programs).
 
 Sau đó hãy lấy chứng chỉ cho site, xem [Chứng chỉ SSL](./ssl). Xem trang [Website](./websites) về các thiết lập khác của site.
 

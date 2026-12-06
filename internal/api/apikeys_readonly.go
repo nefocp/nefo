@@ -46,6 +46,7 @@ var readOnlyScope = map[string]readScope{
 	"GET /api/system/timezones":     readMonitor,
 	"GET /api/system/network":       readMonitor,
 	"GET /api/system/cleanup":       readMonitor,
+	"GET /api/system/disk-usage":    readContent, // the names of folders and files of the whole server
 	"GET /api/system/processes":     readCommand, // full command lines
 	"GET /api/system/ssh-logins":    readLog,     // from the journal
 	"GET /api/audit":                readLog,     // a mistyped password can be a "username"
@@ -62,9 +63,15 @@ var readOnlyScope = map[string]readScope{
 	"GET /api/security":             readMonitor,
 	"GET /api/security/ssh/keys":    readMonitor, // public keys
 	"GET /api/security/check":       readMonitor,
-	"GET /api/jobs":                 readLog,
-	"GET /api/jobs/{id}":            readLog,
-	"GET /api/jobs/summary":         readLog, // each job's last log line and error
+	// Website jails, country blocking, port forwarding, the malware scan
+	// schedule (guard.go): settings, no secrets.
+	"GET /api/security/fail2ban/web": readMonitor,
+	"GET /api/security/country":      readMonitor,
+	"GET /api/security/forwards":     readMonitor,
+	"GET /api/malware/schedule":      readMonitor,
+	"GET /api/jobs":                  readLog,
+	"GET /api/jobs/{id}":             readLog,
+	"GET /api/jobs/summary":          readLog, // each job's last log line and error
 
 	// Websites.
 	"GET /api/web/status":               readMonitor,
@@ -77,10 +84,12 @@ var readOnlyScope = map[string]readScope{
 	"GET /api/sites/{id}/stats":         readMonitor, // pages without query strings, referrer hosts
 	"GET /api/sites/{id}/monitor":       readMonitor,
 	"GET /api/uptime":                   readMonitor,
+	"GET /api/sites/{id}/domain-expiry": readMonitor, // registration expiry of the website's domains
 	"GET /api/sites/{id}/nginx":         readContent, // custom configuration text
 	"GET /api/sites/{id}/scan":          readContent, // snippets of the matching files
 	"GET /api/sites/{id}/git":           readSecret,  // the webhook secret
 	"GET /api/sites/{id}/logs":          readLog,
+	"GET /api/sites/{id}/php-slowlog":   readMonitor, // two numbers of settings
 	"GET /api/sites/{id}/app/logs":      readLog,
 	"GET /api/import":                   readSecret, // database passwords, cron lines of the archive
 	"GET /api/import/{id}":              readSecret,
@@ -93,6 +102,14 @@ var readOnlyScope = map[string]readScope{
 	"GET /api/java-versions":            readMonitor,
 	"GET /api/dns/zones":                readMonitor,
 	"GET /api/dns/zones/{zone}/records": readMonitor,
+
+	// DNS provider accounts (agent dns2).
+	"GET /api/settings/dns-providers":  readMonitor, // without any credential field for read-only keys
+	"GET /api/sites/{id}/dns-provider": readMonitor, // which account's zone holds each name
+	// WordPress sign-in, file checks, plugins and themes (wordpress_tools.go).
+	"GET /api/wordpress/signin":          readSession, // the page a WP Admin sign-in is posted from
+	"GET /api/wordpress/{id}/extensions": readMonitor,
+	"GET /api/wordpress/{id}/integrity":  readContent, // names of the site's changed files
 
 	// Apps.
 	"GET /api/apps":                              readMonitor,
@@ -122,6 +139,8 @@ var readOnlyScope = map[string]readScope{
 	"GET /api/databases/{id}/remote":               readMonitor,
 	"GET /api/databases/{id}/credentials":          readSecret,
 	"GET /api/databases/{id}/export":               readDownload,
+	"GET /api/databases/{id}/tables":               readMonitor, // names, engines, sizes, row counts
+	"GET /api/db/deleted":                          readMonitor, // deleted databases kept for a while (no secrets)
 	"GET /api/postgres/status":                     readMonitor,
 	"GET /api/postgres/versions":                   readMonitor,
 	"GET /api/postgres/dumps":                      readMonitor,
@@ -129,6 +148,7 @@ var readOnlyScope = map[string]readScope{
 	"GET /api/postgres/databases/{id}/remote":      readMonitor,
 	"GET /api/postgres/databases/{id}/credentials": readSecret,
 	"GET /api/postgres/databases/{id}/export":      readDownload,
+	"GET /api/postgres/databases/{id}/tables":      readMonitor,
 	"GET /api/memcached":                           readMonitor,
 	"GET /api/redis":                               readMonitor,
 	"GET /api/redis/keys":                          readContent, // key names: session IDs, tokens
@@ -143,6 +163,8 @@ var readOnlyScope = map[string]readScope{
 	"GET /api/files/search":           readContent,
 	"GET /api/files/trash":            readContent,
 	"GET /api/files/download":         readDownload,
+	"GET /api/files/size":             readContent,
+	"GET /api/files/preview":          readDownload,
 	"GET /api/backups":                readMonitor, // storage secrets masked
 	"GET /api/backups/remote-scan":    readMonitor,
 	"GET /api/backups/{id}/download":  readDownload,

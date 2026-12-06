@@ -20,6 +20,8 @@ The first time any website on the server uses country blocking, Nefo downloads t
 
 Country blocking works on every type of website, reverse proxy websites included. Each website has its own setting.
 
+To refuse countries on every port of the server, SSH and the panel included, use [country blocking for the whole server](./security#server-country-blocking) on the **Firewall & SSH** page instead.
+
 Blocked visitors get **403 Forbidden**. To show your own page instead, put a `403.html` file in the website's `public` folder and point the web server's 403 error page at it in **Websites** → (site) → **Nginx configuration** (Nginx: `error_page 403 /403.html;`; Apache: `ErrorDocument 403 /403.html`, which also works in `.htaccess`; OpenLiteSpeed: an `errorpage 403` block). Blocked visitors may load `/403.html` itself.
 
 ### What is never blocked

@@ -1,8 +1,9 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../api.js'
 import { errorMessage } from '../errors.js'
+import { accountError } from '../dns.js'
 
 // hideStatus drops the first line (the certificate now) when the page
 // around already shows it, as the site drawer does.
@@ -12,20 +13,41 @@ const { t, locale } = useI18n()
 
 const wildcard = computed(() => (props.site.aliases || []).some((a) => a.startsWith('*.')))
 const dns = ref(props.site.ssl_dns || wildcard.value)
-const cloudflare = ref(null)
+// Which DNS provider account holds each name, asked when DNS validation is
+// ticked (it lists the accounts' zones).
+const via = ref(null)
+const viaError = ref('')
 const cert = ref('')
 const key = ref('')
 const error = ref('')
 const saving = ref(false)
 const warnings = ref([])
 
-onMounted(async () => {
+async function loadVia() {
+  if (!dns.value || via.value) return
+  viaError.value = ''
   try {
-    cloudflare.value = await api('GET', 'api/settings/cloudflare')
-  } catch {
-    cloudflare.value = { configured: false }
+    via.value = await api('GET', `api/sites/${props.site.id}/dns-provider`)
+  } catch (e) {
+    viaError.value = errorMessage(e)
   }
+}
+watch(dns, loadVia, { immediate: true })
+const missing = computed(() => (via.value?.names || []).filter((n) => !n.zone).map((n) => n.name))
+// The accounts the names are validated through, with their names.
+const viaGroups = computed(() => {
+  const groups = []
+  for (const n of via.value?.names || []) {
+    if (!n.zone) continue
+    let g = groups.find((x) => x.account === n.account)
+    if (!g) groups.push((g = { account: n.account, names: [] }))
+    g.names.push(n.name)
+  }
+  return groups
 })
+// When the accounts could not be asked, the request may still work: the
+// job's log says why if not.
+const dnsReady = computed(() => !!viaError.value || (!!via.value && via.value.configured && !missing.value.length))
 
 const fmt = (v) => new Date(v).toLocaleDateString(locale.value, { year: 'numeric', month: 'short', day: 'numeric' })
 
@@ -80,11 +102,24 @@ function readFile(ev, target) {
         <input v-model="dns" type="checkbox" :disabled="wildcard" /><span>{{ t('ssl.dns') }}</span>
       </label>
       <small class="muted">{{ wildcard ? t('ssl.dns_wildcard') : t('ssl.dns_hint') }}</small>
-      <p v-if="dns && cloudflare && !cloudflare.configured" class="alert alert-warn">
-        {{ t('ssl.dns_no_token') }} <RouterLink :to="{ name: 'settings' }" @click="emit('close')">{{ t('nav.settings') }}</RouterLink>
-      </p>
+      <template v-if="dns">
+        <span v-if="!via && !viaError" class="skel" style="display: block; height: 38px; border-radius: 10px"></span>
+        <p v-if="viaError" class="alert alert-crit pre-wrap" role="alert">{{ viaError }}</p>
+        <p v-if="via && !via.configured" class="alert alert-warn">
+          {{ t('ssl.dns_no_token') }} <RouterLink :to="{ name: 'settings', query: { tab: 'dns' } }" @click="emit('close')">{{ t('ssl.dns_settings') }}</RouterLink>
+        </p>
+        <template v-else-if="via">
+          <p v-for="g in viaGroups" :key="g.account" class="ssl-via small">
+            <span class="tag tag-ok">{{ g.account }}</span> <span class="mono">{{ g.names.join(', ') }}</span>
+          </p>
+          <p v-if="missing.length" class="alert alert-warn">
+            {{ t('ssl.dns_missing', { names: missing.join(', ') }) }} <RouterLink :to="{ name: 'settings', query: { tab: 'dns' } }" @click="emit('close')">{{ t('ssl.dns_settings') }}</RouterLink>
+          </p>
+          <p v-for="a in via.failed" :key="a.id" class="alert alert-warn pre-wrap"><strong>{{ t('dns.account_failed', { account: a.name }) }}</strong> {{ accountError(a) }}</p>
+        </template>
+      </template>
       <div class="row">
-        <button type="button" class="btn btn-primary" :disabled="busy || (dns && !cloudflare?.configured)" @click="issue">
+        <button type="button" class="btn btn-primary" :disabled="busy || (dns && !dnsReady)" @click="issue">
           {{ site.ssl && site.ssl_source !== 'custom' ? t('websites.reissue') : t('ssl.le_get') }}
         </button>
       </div>
@@ -116,5 +151,6 @@ function readFile(ev, target) {
 .ssl-part { border-top: 1px solid var(--border); padding-top: 12px; }
 .ssl-part h3 { margin: 0 0 4px; font-size: 14px; }
 .ssl-now { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ssl-via { margin: 0; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
 .no-status > .ssl-part:first-of-type { border-top: 0; padding-top: 0; }
 </style>

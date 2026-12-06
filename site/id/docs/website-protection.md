@@ -20,6 +20,8 @@ Saat pemblokiran negara dipakai pertama kali oleh situs web mana pun di server, 
 
 Pemblokiran negara berfungsi di semua jenis situs web, termasuk situs web reverse proxy. Setiap situs web punya pengaturannya sendiri.
 
+Untuk menolak negara di setiap port server, termasuk SSH dan panel, gunakan [pemblokiran negara untuk seluruh server](./security#server-country-blocking) di halaman **Firewall & SSH**.
+
 Pengunjung yang diblokir mendapat **403 Forbidden**. Untuk menampilkan halaman Anda sendiri, letakkan file `403.html` di folder `public` situs web dan arahkan halaman kesalahan 403 server web ke file itu di **Situs web** → (situs) → **Konfigurasi Nginx** (Nginx: `error_page 403 /403.html;`; Apache: `ErrorDocument 403 /403.html`, yang juga berfungsi di `.htaccess`; OpenLiteSpeed: blok `errorpage 403`). Pengunjung yang diblokir tetap boleh memuat `/403.html` itu sendiri.
 
 ### Apa yang tidak pernah diblokir {#what-is-never-blocked}

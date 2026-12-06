@@ -1,11 +1,11 @@
 ---
 title: Tệp tin
-description: Duyệt, sửa, tải lên, tải về, tìm kiếm, nén và giải nén file ngay trên trình duyệt, và khôi phục các mục đã xóa từ thùng rác.
+description: Duyệt, sửa, tải lên, tải về, tìm kiếm, sao chép, di chuyển, nén và giải nén file ngay trên trình duyệt, xem trước ảnh và media, đo dung lượng thư mục, đổi chủ sở hữu, sửa quyền của website, và khôi phục các mục đã xóa từ thùng rác.
 ---
 
 # Tệp tin
 
-Trang **Tệp tin** của Nefo là trình quản lý file ngay trên trình duyệt: duyệt thư mục, sửa file văn bản tối đa 2 MB, tải lên tối đa 4 GB mỗi lần, tải về, tải file từ URL, tìm theo tên hoặc nội dung, nén và giải nén, và khôi phục các mục đã xóa từ thùng rác giữ trong 30 ngày. Bên trong thư mục của một website, trình quản lý file làm việc bằng user của website và không ra được ngoài thư mục đó.
+Trang **Tệp tin** của Nefo là trình quản lý file ngay trên trình duyệt: duyệt thư mục, sửa file văn bản tối đa 2 MB, xem trước ảnh, video và âm thanh, tải lên tối đa 4 GB mỗi lần, tải về, tải file từ URL, tìm theo tên hoặc nội dung, sao chép và di chuyển nhiều mục cùng lúc, nén và giải nén, đo dung lượng thư mục, đổi chủ sở hữu và sửa chủ sở hữu và quyền của website, và khôi phục các mục đã xóa từ thùng rác giữ trong 30 ngày. Bên trong thư mục của một website, trình quản lý file làm việc bằng user của website và không ra được ngoài thư mục đó.
 
 Trang này hướng dẫn từng việc trên. Panel chạy bằng quyền root, nên trang này cũng giải thích bạn được vào đâu và panel từ chối thay đổi những gì.
 
@@ -26,7 +26,7 @@ Bên trong thư mục của một website, ví dụ `/var/www/example.com`, mọ
 
 - Đường dẫn không thể leo ra ngoài bằng `..`, và liên kết tượng trưng không thể trỏ ra ngoài thư mục. Một site bị hack có cài sẵn liên kết tới `/etc` cũng không lừa được panel động vào file hệ thống.
 - File và thư mục mới thuộc về user của website, để PHP của site dùng được chúng.
-- Không thể di chuyển, nén hay giải nén giữa thư mục của một website và thư mục khác. Thay vào đó, hãy tải file về rồi tải lên chỗ bạn cần.
+- Không thể sao chép, di chuyển, nén hay giải nén giữa thư mục của một website và thư mục khác. Thay vào đó, hãy tải file về rồi tải lên chỗ bạn cần.
 - Khi file của website đang [bị khóa](./website-protection#lock-a-website-s-files), bạn chỉ thay đổi được các thư mục cho phép ghi của nó và các thư mục `tmp` và `logs`. Ở những chỗ khác trong thư mục website, trình quản lý file từ chối và báo rằng file đang bị khóa. Ở đó nó cũng không thay đổi gì qua liên kết tượng trưng, vì user của website có thể đặt trong thư mục được ghi một liên kết trỏ vào thư mục bị khóa.
 
 Các thư mục sau không thể xóa, đổi tên hay đổi quyền:
@@ -45,6 +45,22 @@ Các thư mục sau không thể xóa, đổi tên hay đổi quyền:
 Trình soạn thảo mở được file văn bản tối đa 2 MB. File nhị phân và file lớn hơn bị từ chối: hãy tải chúng về. FIFO và các file đặc biệt khác cũng bị từ chối, kể cả khi một file bị đổi thành chúng ngay lúc đang mở. File sau khi lưu vẫn giữ nguyên quyền và chủ sở hữu. Nếu bạn đóng trình soạn thảo khi còn thay đổi chưa lưu, panel sẽ hỏi trước.
 
 Để tạo file, chọn **File mới**, nhập tên ở ô **Tên file mới** rồi chọn **OK**. Để tạo thư mục, chọn **Thư mục mới**. File mới có quyền `0644`, thư mục mới có quyền `0755`.
+
+## Xem trước ảnh, video và âm thanh {#preview-images-video-and-audio}
+
+Chọn tên của một file ảnh, video hoặc âm thanh, hoặc mở menu của nó và chọn **Xem trước**. Bản xem trước mở trong một cửa sổ có nút **Tải về**.
+
+| Loại | Phần mở rộng | File lớn nhất |
+|---|---|---|
+| Ảnh | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.bmp`, `.ico` | 20 MB |
+| Hình vẽ SVG | `.svg` | 2 MB |
+| Video | `.mp4`, `.m4v`, `.webm`, `.ogv` | 4 GB |
+| Âm thanh | `.mp3`, `.m4a`, `.ogg`, `.oga`, `.opus`, `.wav`, `.flac` | 4 GB |
+
+- Video và âm thanh phát ngay trong trình duyệt. Trình duyệt chỉ tải những đoạn cần, nên bạn tua được cả trong file lớn.
+- File SVG có thể chứa script. Panel chỉ hiện nó như một bức ảnh, giống cách trang web hiện ảnh, nên không gì trong file chạy được. Khi mở riêng, file được tải về, không bao giờ hiện thành một trang của panel. Để sửa file SVG, mở menu của nó và chọn **Sửa**.
+- Mỗi phần mở rộng có một kiểu nội dung cố định, và panel báo trình duyệt không được đoán kiểu khác, nên một trang web đổi tên thành `.png` không bao giờ chạy được.
+- File PDF và các loại tài liệu khác không xem trước được: hãy tải về.
 
 ## Tải file lên {#upload-files}
 
@@ -121,9 +137,36 @@ Panel giải nén được file `.zip`, `.tar.gz`, `.tgz` và `.tar`:
 
 Nén và giải nén chạy dưới dạng tác vụ có log trực tiếp, nên vẫn tiếp tục khi bạn rời trang.
 
+## Sao chép và di chuyển {#copy-and-move}
+
+1. Đánh dấu các mục rồi chọn **Sao chép** hoặc **Di chuyển** trên thanh chọn. Một thanh hiện những gì bạn đã chọn và vẫn giữ nguyên khi bạn mở thư mục khác.
+2. Mở thư mục đích và chọn **Sao chép vào đây** hoặc **Di chuyển vào đây**. Nút dấu X để hủy.
+3. Nếu ở đó đã có mục trùng tên, panel hỏi cách xử lý:
+   - **Bỏ qua**: giữ nguyên những gì đang có, các mục này không được chép sang;
+   - **Thay thế**: mục đang có được chuyển vào thùng rác, có thể khôi phục lại;
+   - **Giữ cả hai**: mục mới được đặt một tên chưa dùng, ví dụ `name (1)`.
+
+Sao chép và di chuyển chạy thành tác vụ có log trực tiếp, nên vẫn tiếp tục nếu bạn rời trang. Quy tắc:
+
+- Trong thư mục của website, bản sao thuộc user của website và giữ nguyên quyền và thời gian sửa đổi. Ngoài thư mục website, bản sao của root giữ nguyên cả chủ sở hữu.
+- Liên kết tượng trưng được chép thành liên kết, không bao giờ bị đi theo. Trong thư mục của website, liên kết chỉ được chép khi nó trỏ vào bên trong thư mục đó. Các liên kết khác bị bỏ qua và ghi vào log.
+- Trong thư mục của website, panel chỉ chép những gì user của website tự đọc được. File đồng thời là hard link tới file không thuộc website, như `/etc/shadow`, bị bỏ qua, FIFO và các file đặc biệt khác cũng vậy.
+- Di chuyển trên cùng ổ đĩa chỉ là đổi tên. Di chuyển sang ổ đĩa khác sẽ chép rồi xóa bản gốc, và chỉ xóa khi đã chép đủ mọi thứ.
+- Không thể sao chép hay di chuyển giữa thư mục của website và thư mục khác, hay chép một thư mục vào chính nó, cũng không thể di chuyển các thư mục riêng của website. Bản sao cần nhiều chỗ hơn phần còn trống trên ổ đĩa bị từ chối trước khi bắt đầu. Mỗi lần sao chép hay di chuyển nhận tối đa 1.000 mục đã chọn.
+
 ## Đổi tên hoặc di chuyển {#rename-or-move}
 
 Mở menu của một mục và chọn **Đổi tên**, nhập tên mới rồi chọn **OK**. Tên mới được hiểu tương đối so với thư mục hiện tại, nên một đường dẫn như `old/index.html` hoặc `../index.html` sẽ di chuyển mục đó trong cùng website, hoặc trong cùng phần còn lại của máy chủ.
+
+## Dung lượng thư mục {#folder-sizes}
+
+Chọn **Dung lượng thư mục** trên thanh công cụ để đo thư mục hiện tại và từng thư mục bên trong. Khi đó cột **Dung lượng** hiện dung lượng của từng thư mục, và một dòng phía trên bảng hiện tổng cộng, cùng số file và thư mục. Để đo một thư mục, mở menu của nó và chọn **Tính dung lượng**.
+
+- Dung lượng là chỗ các file chiếm trên ổ đĩa, tính như `du`: file có nhiều hard link chỉ tính một lần.
+- Không bao giờ đi theo liên kết tượng trưng, và chỉ đo trên một ổ đĩa. Các điểm mount bên trong thư mục, như bind mount và ổ đĩa khác, được bỏ qua và nêu tên ở dòng phía trên bảng, nên không có gì bị tính hai lần. Khi đo từ `/`, panel cũng bỏ qua `/proc`, `/sys`, `/dev` và `/run`.
+- Việc đo chạy với mức ưu tiên CPU thấp nhất và mức ưu tiên ổ đĩa thấp, mỗi lần một thư mục, và dừng sau 1.000.000 mục hoặc 30 giây. Khi đó dung lượng bắt đầu bằng `≥`.
+
+Để xem thứ gì chiếm chỗ trên toàn máy chủ, hãy dùng [**Dung lượng đĩa**](./os#disk-usage) trên trang **Hệ thống**.
 
 ## Đổi quyền {#change-permissions}
 
@@ -131,7 +174,41 @@ Chọn giá trị quyền của một mục ở cột **Quyền**, hoặc mở m
 
 Giá trị tối đa là `0777`. Không đặt được bit setuid, setgid và sticky ở đây.
 
-Cột **Chủ sở hữu** hiện chủ sở hữu và nhóm. Trình quản lý file không đổi chủ sở hữu. Hãy dùng [Terminal](./system#terminal) cho việc đó, ví dụ `chown -R example_com:example_com /var/www/example.com/public` với user riêng của website.
+Cột **Chủ sở hữu** hiện chủ sở hữu và nhóm.
+
+## Đổi chủ sở hữu {#change-the-owner}
+
+Trong thư mục của website, các mục có thể thuộc user của website hoặc root:
+
+1. Đánh dấu các mục rồi chọn **Chủ sở hữu** trên thanh chọn, hoặc mở menu của một mục và chọn **Chủ sở hữu**.
+2. Chọn user của website hoặc **root**. Với thư mục, đánh dấu **Áp dụng cho mọi thứ bên trong thư mục** để đổi cả nội dung bên trong.
+3. Chọn **Đổi chủ sở hữu**.
+
+- Khi user của website là chủ sở hữu, PHP, ứng dụng của website và tài khoản SFTP sửa được các mục này. Các thư mục website cần ghi vào, như uploads và cache, cần như vậy.
+- Khi **root** là chủ sở hữu, nhóm của website được giữ nguyên, nên website vẫn đọc được các mục khi quyền cho phép nhóm đọc, nhưng không sửa được.
+- Liên kết tượng trưng chỉ đổi chính nó, không bao giờ đổi thứ nó trỏ tới. File đồng thời là hard link tới file không thuộc website được giữ nguyên, FIFO và các file đặc biệt khác cũng vậy.
+
+Ngoài thư mục website, trình quản lý file không đổi chủ sở hữu. Hãy dùng [Terminal](./system#terminal) cho việc đó.
+
+## Sửa chủ sở hữu và quyền {#fix-ownership-and-permissions}
+
+Sau khi file được tải lên bằng root qua SSH, hoặc một plugin đặt `777` cho thư mục của nó, file của website có thể sai chủ sở hữu hoặc sai quyền. Ở bất kỳ thư mục nào của website, chọn **Sửa quyền** trên thanh công cụ rồi xác nhận bằng **Sửa**. Mọi thứ trong thư mục website được đặt lại chủ sở hữu và quyền như khi panel tạo một website mới:
+
+| Mục | Quyền |
+|---|---|
+| Thư mục của website, `public` và `logs` | `750` |
+| `tmp` | `700` |
+| Thư mục khác | `750` |
+| File | `640`, hoặc `750` với chương trình |
+| `wp-config.php`, `.env`, và file chỉ user của website đọc được | `600` |
+
+- User của website sở hữu mọi thứ, để PHP và tài khoản SFTP cập nhật được website. Web server đọc file qua nhóm của website. Ngoài ra không ai đọc được.
+- Quyền ghi của nhóm và của người khác bị bỏ, nên thư mục uploads `777` thành `750`. File chỉ chủ sở hữu đọc được vẫn riêng tư, và file mà chủ sở hữu không có quyền ghi vẫn chỉ đọc, như `settings.php` của Drupal.
+- Không bao giờ đi theo liên kết tượng trưng: liên kết chỉ đổi chủ sở hữu của chính nó. File đồng thời là hard link tới file không thuộc website, FIFO và các file đặc biệt khác được giữ nguyên và ghi vào log.
+- Khi [file của website đang bị khóa](./website-protection#lock-a-website-s-files), panel mở khóa trong lúc sửa rồi khóa lại.
+- Ứng dụng được cài bằng các phiên bản đầu của panel giữ dữ liệu container trong thư mục `data` của website. Thư mục đó được giữ nguyên.
+
+Việc sửa chạy thành tác vụ có log trực tiếp. Với website lớn có thể mất vài phút.
 
 ## Xóa file và thùng rác {#delete-files-and-the-trash}
 

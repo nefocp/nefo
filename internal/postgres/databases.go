@@ -335,7 +335,14 @@ func (m *Manager) Delete(ctx context.Context, id int64, confirm string) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if err == nil {
+	return m.deleteLocked(ctx, d, c, err == nil)
+}
+
+// deleteLocked is Delete for a caller holding m.mu; running says whether
+// the cluster c runs (when PostgreSQL is not installed, the record only is
+// deleted). DeleteKept uses it once the database is exported (trash.go).
+func (m *Manager) deleteLocked(ctx context.Context, d *store.Database, c cluster, running bool) error {
+	if running {
 		if err := m.drop(ctx, c, d.Name, d.Username); err != nil {
 			return err
 		}
@@ -343,7 +350,7 @@ func (m *Manager) Delete(ctx context.Context, id int64, confirm string) error {
 	if hosts, herr := m.store.PGRemoteHosts(ctx, d.ID); herr != nil {
 		return herr
 	} else if len(hosts) > 0 {
-		if rerr := m.removeRemote(ctx, d, c, err == nil); rerr != nil {
+		if rerr := m.removeRemote(ctx, d, c, running); rerr != nil {
 			return rerr
 		}
 	}

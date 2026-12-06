@@ -68,7 +68,7 @@ Nefo 会拒绝无效的域名（国际化域名请用 punycode 书写，即 `xn-
 
 对于 **代理后的应用（Node.js、Python、Java…）** 类型，表单还会询问两项：
 
-- **应用监听的端口（127.0.0.1）**：1024 到 65535 之间的一个端口。Nefo 会拒绝面板自己的端口、3306（MariaDB）、6379（Redis）、7809（Nefo 0.25 及更早版本接收 Git Webhook 的端口），以及另一个应用网站使用的端口。
+- **应用监听的端口（127.0.0.1）**：1024 到 65535 之间的一个端口。Nefo 会拒绝面板自己的端口、3306（MariaDB）、5432（PostgreSQL）、6379（Redis）、11211（Memcached）、33060（MySQL 的 X 协议）、7809（Nefo 0.25 及更早版本接收 Git Webhook 的端口）、另一个应用网站使用的端口，以及某个 [后台程序](./system#background-programs) 的端口。应用只能在这个端口上监听：Nefo 的 [端口绑定过滤器](./security-check#bind-filter) 会拒绝其他任何端口。Linux 分配自动端口的范围（默认为 32768 到 60999）中的端口也可以使用：Nefo 会把它保留在 `net.ipv4.ip_local_reserved_ports` 中，这样应用重启时，出站连接无法占用它。
 - **启动命令（可选）**：一行，最多 1000 个字符，例如 `node server.js`。Nefo 以网站的 Linux 用户身份在网站的 `app` 文件夹中运行它，并设置 `PORT`、`HOST=127.0.0.1` 和 `NODE_ENV=production`。它作为 systemd 服务 `panel-app-<user>.service` 运行，停止 3 秒后会重新启动。如果程序以其他方式启动（例如在 Docker 中），请让命令留空。
 
 把你的代码放到 `/var/www/example.com/app` 中，可以通过 [SFTP](#sftp-access)，或者用 [Git 部署](./git-deploy)（它会把应用网站部署到这个文件夹）。然后在网站的设置中：
@@ -77,7 +77,7 @@ Nefo 会拒绝无效的域名（国际化域名请用 punycode 书写，即 `xn-
 2. 在 **概览** 标签页的 **应用程序** 下，点击 **安装依赖**。对于 `package.json`，Nefo 会运行 `npm ci`（没有 `package-lock.json` 时运行 `npm install`）。对于 Python，它会创建虚拟环境 `app/.venv`，并用 pip 安装 `requirements.txt`。它以网站用户的身份运行，最多 20 分钟。
 3. 点击 **重启**（或 **启动**），带着依赖运行应用。
 
-网站有启动命令时，会出现 **应用程序** 卡片。卡片上还有 **停止** 和 **应用日志**。在 **反向代理** 标签页上可以更改端口。Web 服务器把请求转发到该端口上的 `127.0.0.1`，并在 `X-Real-IP` 和 `X-Forwarded-For` 中带上访客的地址，WebSocket 连接也可以工作。如果要转发到另一台服务器，或者这台服务器上不由 Nefo 启动的服务，请改为创建 [反向代理网站](#reverse-proxy-websites)。
+网站有启动命令时，会出现 **应用程序** 卡片。卡片上还有 **停止** 和 **应用日志**。在 **反向代理** 标签页上可以更改端口。Web 服务器把请求转发到该端口上的 `127.0.0.1`，并在 `X-Real-IP` 和 `X-Forwarded-For` 中带上访客的地址（见 [应用或上游收到什么](#what-the-app-or-upstream-receives)），WebSocket 连接也可以工作。如果要转发到另一台服务器，或者这台服务器上不由 Nefo 启动的服务，请改为创建 [反向代理网站](#reverse-proxy-websites)。
 
 存在 Java 应用网站后，网站列表中会在其他类型的筛选器旁边出现 **Java** 筛选器。
 
@@ -114,7 +114,7 @@ Nefo 会显示“example.com 已创建。域名指向这台服务器后，它会
 | **转发到** | 地址，同上。 |
 | **发送的 Host 请求头** | 网站的域名：发送访客请求的域名，大多数代理后的应用都期望这样。**上游的主机名**：发送上游自己的名称（端口不是 80 或 443 时带上端口），适用于只响应自己名称的服务器。这时，重定向（`Location`）中上游自己的地址会被改为网站的地址。 |
 | **WebSocket** | 转发 WebSocket 连接（聊天、实时更新、终端）。 |
-| **X-Forwarded-\* 请求头** | 告诉上游访客的地址，以及请求是否通过 HTTPS 发来：`X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host` 和 `X-Real-IP`。关闭时，这些请求头会被删除，包括访客自己发送的。 |
+| **X-Forwarded-\* 请求头** | 告诉上游访客的地址，以及请求是否通过 HTTPS 发来：`X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host` 和 `X-Real-IP`（见下文）。关闭时，这些请求头会被删除，包括访客自己发送的。 |
 | **超时时间（秒）** | 上游最多可以用多长时间响应，5 到 3600 秒。连接本身必须在 30 秒内建立（如果超时时间更短，则以它为准）。上游更慢时，访客会看到错误页面：Nginx 为 504，Apache 为 502。 |
 | **忽略上游的证书（自签名）** | 地址为 `https://` 时显示。接受上游的任何证书。 |
 
@@ -123,6 +123,22 @@ Nefo 会显示“example.com 已创建。域名指向这台服务器后，它会
 :::
 
 没有这个选项时，Nginx 和 Apache 会根据服务器的证书颁发机构（`/etc/ssl/certs/ca-certificates.crt`）检查 `https://` 上游的证书，检查的名称是 Host 请求头中的名称：网站的域名，或者你选择的上游主机名。自签名或过期的证书会让访客看到错误页面（Nginx 为 502，Apache 为 500）。
+
+### 应用或上游收到什么 {#what-the-app-or-upstream-receives}
+
+Web 服务器按它自己看到的情况，告诉反向代理网站的上游、[应用网站](#app-websites-node-js-python) 的程序以及 [应用商店](./apps) 中的 Docker 应用访客是谁。访客自己写进请求的转发请求头永远不会到达它们：
+
+| 请求头 | 内容 |
+|---|---|
+| `X-Forwarded-For` 和 `X-Real-IP` | 访客的地址，只有这一个。位于 Cloudflare 后面并开启 **访客经由 Cloudflare 代理访问** 时，是 Cloudflare 发来的地址（见 [位于 Cloudflare 代理后面](#behind-cloudflare-s-proxy)）。 |
+| `X-Forwarded-Proto` | `https` 或 `http`，与请求实际使用的一致。 |
+| `X-Forwarded-Host` | 访客请求的域名。 |
+| `CF-Connecting-IP` | 开启 **访客经由 Cloudflare 代理访问** 时，是访客的地址，与 `X-Real-IP` 相同。关闭时会被删除：位于 Cloudflare 后面、读取这个请求头的应用（例如 Umami）只有在开启该设置后才能看到访客的地址。 |
+| `Forwarded`、`X-Forwarded-Port`、`X-Forwarded-Prefix`、`X-Forwarded-Ssl`、`True-Client-IP`、`X-Client-IP`、`Client-IP` 和 `X-Cluster-Client-IP` | 被删除。`X-Forwarded-Server` 也会被删除；Apache 会发送它自己的，值为网站的域名。 |
+
+关闭 **X-Forwarded-\* 请求头** 时，反向代理网站不发送其中任何一个。
+
+这样，信任代理请求头的应用，例如开启 `trust proxy` 的 Express、在代理后运行的 Django 或 Flask、Laravel 的受信任代理，都能看到每个访客的真实地址，无论它读取 `X-Forwarded-For` 中的第一个还是最后一个地址。访客无法冒充其他地址来绕过登录次数限制或应用按地址设置的规则。如果这台服务器本身位于另一个代理或负载均衡器后面（开启上述设置的 Cloudflare 除外），应用看到的是那个代理的地址。OpenLiteSpeed 在几个方面有所不同：见 [使用 OpenLiteSpeed 时](#with-openlitespeed)。
 
 ### Nefo 会拒绝什么 {#what-nefo-refuses}
 
@@ -146,8 +162,9 @@ OpenLiteSpeed 的转发方式与 Nginx 和 Apache 不同。**反向代理** 标�
 
 - 它从不检查 `https://` 上游的证书：不开这个选项，自签名证书也能用。
 - 不应用 **超时时间（秒）**：OpenLiteSpeed 对代理的响应没有时间限制。
-- 它不在 `X-Forwarded-For` 中发送访客的地址：它发送 `X-Forwarded-Host`，HTTPS 请求还会发送 `X-Forwarded-Proto`。关闭 **X-Forwarded-\* 请求头** 时，Nefo 会删除 `X-Forwarded-For`（`X-Real-IP` 总是会被删除）；OpenLiteSpeed 仍会发送 `X-Forwarded-Host`。
-- WebSocket 连接到达上游时不带地址的路径（是 `/live`，而不是 `/app/live`），并且不适用于 `https://` 上游。
+- 访客的地址只在 `X-Forwarded-For` 中：OpenLiteSpeed 无法发送 `X-Real-IP`。`CF-Connecting-IP` 总是被删除，因为那里没有 Cloudflare 设置：位于 Cloudflare 代理后面时，应用（包括 Umami）收到的是请求所经过的 Cloudflare 服务器的地址。即使关闭 **X-Forwarded-\* 请求头**，它也会发送 `X-Forwarded-For`、`X-Forwarded-Host` 和 `X-Forwarded-Proto`。这同样适用于应用网站和 Docker 应用。
+- 通过普通 HTTP 访问时，OpenLiteSpeed 会原样转发访客自己发送的 `X-Forwarded-Proto: https`，上游可能因此把请求当作 HTTPS 请求。开启 **将 HTTP 重定向到 HTTPS**（见 [SSL 证书](./ssl)），它转发的每个请求就都通过 HTTPS 发来。
+- WebSocket 连接到达上游时不带地址的路径（是 `/live`，而不是 `/app/live`），并且不适用于 `https://` 上游。除了 OpenLiteSpeed 自己的 `X-Forwarded-For`，它们还带着访客发送的转发请求头：从 WebSocket 连接获取访客地址的应用可能拿到伪造的地址。这同样适用于应用网站和 Docker 应用。
 - 路径、上游的 Host 请求头、密码和封禁地址与其他 Web 服务器一样。
 
 ## 打开网站的设置 {#open-a-website-s-settings}
@@ -162,6 +179,8 @@ OpenLiteSpeed 的转发方式与 Nginx 和 Apache 不同。**反向代理** 标�
 | **运维** | **WordPress**（WordPress 网站）、**Git 部署**（Docker 应用没有）、**SFTP**、**备份**、**监控**、**流量**、**日志**、**到期与暂停** |
 
 **概览** 标签页显示网站的 **文件夹**（带 **在文件管理中打开**）、它的 **Linux 用户**、域名、PHP 版本或运行环境、Web 服务器、HTTPS 和防火墙的状态。点击 **添加备注** 可以写一行（最多 200 个字符）显示在列表中域名下方的文字，例如客户名称。
+
+开启 [域名到期告警](./mail-alerts#domain-expiry) 后，**域名注册** 显示网站的域名注册到什么时候，以及还剩多少天；未开启时，它会链接到该设置。每天检查一次。**不查询** 会把这个网站的域名排除在检查之外；**重新查询** 会把它们加回来。测试域名（例如 `.test` 或 `.local`）和 IP 地址不会被检查，也不会显示这一行。
 
 ## 网站的 Linux 用户和文件夹 {#the-website-s-linux-user-and-folders}
 
@@ -183,9 +202,9 @@ Nefo 写入的 Web 服务器和 PHP-FPM 文件以“Managed by Nefo. Do not edit
 
 在 **域名** 标签页上，**额外域名** 列出打开同一个网站的其他名称，每行一个，例如 `www.example.com`。一个网站最多可以有 20 个。每个名称都必须指向这台服务器，并且只能属于一个网站。
 
-`*.example.com` 这样的通配符会响应每个子域名。它的证书需要通过 Cloudflare 进行 DNS 验证：见 [SSL 证书](./ssl)。
+`*.example.com` 这样的通配符会响应每个子域名。它的证书需要通过该域名的 DNS 服务商进行 DNS 验证：见 [SSL 证书](./ssl)。
 
-如果域名的 DNS 在 Cloudflare，同一个标签页上的 **将 DNS 指向此处…** 会在预览之后，为所有这些名称创建或更新 A（和 AAAA）记录：见 [DNS（Cloudflare）](./dns#point-a-website-to-this-server)。
+如果域名的 DNS 托管在已于 **设置** → **DNS 服务商** 中连接的服务商，同一个标签页上的 **将 DNS 指向此处…** 会在预览之后，为所有这些名称创建或更新 A（和 AAAA）记录：见 [DNS](./dns#point-a-website-to-this-server)。
 
 如果网站有 HTTPS，而你更改了它的名称，Nefo 会提示“域名已更改。请获取新证书，让 HTTPS 覆盖所有域名。”点击 **续期证书**。
 
@@ -207,6 +226,25 @@ PHP 网站的 **PHP** 标签页有以下设置：
 为了安全，Nefo 在每个网站上禁用 `exec`、`passthru`、`shell_exec`、`system`、`proc_open`、`popen` 和 `pcntl_exec`，因为它们会让被入侵的网站在服务器上运行程序。只有应用确实需要时，才在 **允许为安全起见而禁用的函数** 下勾选某一个。
 
 点击 **保存**。如果 PHP-FPM 或 Web 服务器拒绝结果，Nefo 会放回之前的设置。要安装其他 PHP 版本或扩展、ionCube Loader，或者更改 `php.ini`，见 [软件](./software)。
+
+### 慢请求 {#php-slow-log}
+
+请求的耗时超过一个阈值时，PHP-FPM 可以记下请求当时执行到代码的哪个位置，也就是它的堆栈跟踪。这样就能看出是哪个函数或插件让页面变慢。这两项设置默认都关闭。
+
+1. 打开网站的 **PHP** 标签页，找到 **慢请求**。
+2. 勾选 **记录超过阈值的慢请求**，并设置 **慢于**，范围 1 到 3600 秒。
+3. 可选：勾选 **终止运行超过以下时间的请求**，并设置秒数，范围 10 到 3600。
+4. 点击 **保存**。PHP-FPM 会重新加载网站的池。
+
+之后，每个慢请求都会在 **日志** 标签页的 **PHP 慢日志** 中添加一个条目（**打开慢日志** 会跳转到那里）：时间、脚本以及它当时所在的函数，最新的在最后。请求运行到阈值时，PHP-FPM 会写下堆栈跟踪，它大约每隔阈值的三分之一检查一次，所以请求会在超过阈值后稍晚一点才被捕获：阈值为 3 秒时，耗时 6 秒的请求一定会被捕获。
+
+日志是 `/var/log/panel-php-slow/example.com.log`，位于只有 root 能读取的文件夹中：网站的代码无法读取或修改它。它每周轮转一次，或者在超过 10 MB 时轮转，并以压缩形式保留最新的 4 个旧日志。删除网站时会删除它们。
+
+**终止运行超过以下时间的请求** 会结束运行更久的请求，包括正在等待数据库或其他服务器的请求；被终止时，访客会看到一个错误页面。上方表格中的 **脚本最长运行时间（秒）** 是 PHP 自己的限制，不计算这段等待时间。在 OpenLiteSpeed 上，Web 服务器会把被 PHP-FPM 终止的请求再次发给 PHP，总共尝试三次：访客最多要等待三倍的时限才会看到错误页面，而且每次尝试脚本都会重新开始运行。
+
+::: tip
+请求都很快时，记录慢请求不会带来任何开销。用完后请关闭它，以免日志因故意运行很久的请求（例如导入）而不断增长。
+:::
 
 ## 重写规则和你自己的指令 {#rewrite-rules-and-your-own-directives}
 
@@ -257,9 +295,9 @@ phpBB 预设适用于你自己安装的 phpBB。它把不是文件的地址发�
 要看到每位访客自己的地址，打开 **网站** → 你的网站 → **阻止访问**，开启 **访客经由 Cloudflare 代理访问**。在你开启之前，它在每个网站上都是关闭的；开启后立即生效。
 
 - Web 服务器从 Cloudflare 添加的 `CF-Connecting-IP` 请求头中获取访客的地址，但只针对来自 Cloudflare 地址的请求。任何人都可以发送这个请求头，所以对其他所有请求，它都会被忽略，以发送方自己的地址为准。在不在代理后面的网站上开启它也没有坏处。
-- 应用网站，以及发送 **X-Forwarded-\* 请求头** 的反向代理网站的上游，会在 `X-Real-IP` 请求头中收到访客的地址。
+- 应用网站、Docker 应用，以及发送 **X-Forwarded-\* 请求头** 的反向代理网站的上游，会在 `X-Real-IP` 和 `X-Forwarded-For` 中收到访客的地址，也会在 `CF-Connecting-IP` 中收到：此时 Web 服务器会把它设为同一个地址，因此不经 Cloudflare、直接发到服务器的 `CF-Connecting-IP` 不会到达应用。关闭该设置时，Web 服务器会删除 `CF-Connecting-IP`，因此读取它的应用（例如 Umami）和其他应用一样，看到的是 Cloudflare 的地址。
 - Nefo 使用国家/地区拦截所用的那份 Cloudflare 地址列表：面板内置的列表，只要有网站使用这两项设置之一，就每月从 Cloudflare 刷新一次。不会运行其他任何东西；没有网站使用它们时，也不会下载任何东西。
-- 它适用于 Nginx 和 Apache。OpenLiteSpeed 只能对整台服务器这样做，而且还会从 `X-Real-IP` 或 `X-Forwarded-For` 请求头取地址，访客经由 Cloudflare 访问时可以自行设置这些请求头，所以那里不提供这个开关。
+- 它适用于 Nginx 和 Apache。OpenLiteSpeed 只能对整台服务器这样做，而且还会从 `X-Real-IP` 或 `X-Forwarded-For` 请求头取地址，访客经由 Cloudflare 访问时可以自行设置这些请求头，所以那里不提供这个开关。在那里，应用收到的是 Cloudflare 服务器的地址，永远不会收到 `CF-Connecting-IP`。
 - 在 Apache 上，[国家/地区拦截](./website-protection#behind-cloudflare) 开启时已经会这样做。
 - 在 Nginx 上，如果网站自己的指令（见 [重写规则和你自己的指令](#rewrite-rules-and-your-own-directives)）设置了 `real_ip_header`，Nefo 会拒绝开启这项设置。请先删除这些行。
 
@@ -271,7 +309,7 @@ phpBB 预设适用于你自己安装的 phpBB。它把不是文件的地址发�
 
 ## 到期日期 {#expiry-date}
 
-在 **到期与暂停** 标签页上，设置 **到期日期**，然后点击 **保存**。网站在那一天结束之前（服务器时间）都能工作；之后 Nefo 会自动暂停它。它每小时检查一次。点击 **永不** 可以去掉日期。在最后 7 天内，列表会在域名下方显示“到期”和日期。这对付费到某个日期的客户网站很方便。
+在 **到期与暂停** 标签页上，设置 **到期日期**，然后点击 **保存**。网站在那一天结束之前（服务器时间）都能工作；之后 Nefo 会自动暂停它。它每小时检查一次。点击 **永不** 可以去掉日期。在最后 7 天内，列表会在域名下方显示“到期”和日期。这对付费到某个日期的客户网站很方便。这是网站在面板中自己的日期，不是其域名的注册期限：域名的注册期限请见 [域名到期告警](./mail-alerts#domain-expiry)。
 
 同一个标签页上有 **暂停此网站**，可以立即暂停网站。
 
@@ -309,6 +347,7 @@ SFTP 让你或客户用 FileZilla、WinSCP 或任何 SFTP 应用上传文件。�
 
 - **访问日志（Nginx）** 和 **错误日志（Nginx）**（以你的 Web 服务器命名）
 - **PHP 错误**，适用于 PHP 网站（`/var/www/example.com/logs/php-error.log`）
+- **PHP 慢日志**，适用于 PHP 网站，包含比 [慢请求](#php-slow-log) 中设置的阈值更慢的请求：取自最后 1000 行中的最新条目
 - **应用日志**，适用于应用网站和 Docker 网站
 
 ## 监控 {#monitoring}
@@ -374,10 +413,10 @@ SFTP 让你或客户用 FileZilla、WinSCP 或任何 SFTP 应用上传文件。�
 
 应用网站的副本还会得到：
 
-- 一个由 Nefo 选择的独立端口，应用会在 `PORT` 中得到它。自己设置端口的应用必须改为使用新端口；
+- 一个由 Nefo 选择的独立端口，应用会在 `PORT` 中得到它。自己设置端口的应用必须改为使用新端口。Nefo 选择的端口低于 Linux 分配自动端口的范围（默认为 32768 到 60999），因此出站连接永远不会占用它们；
 - 相同的 **运行环境** 和 **启动命令（可选）**；在命令中，旧网站的文件夹会被替换为新文件夹。副本的服务 `panel-app-<user>.service` 会在文件和数据库复制完成后启动；
 - `node_modules` 及其链接（`node_modules/.bin`），以及一个能在新文件夹中工作的 Python 虚拟环境 `app/.venv`：它的脚本、`pyvenv.cfg` 和 `.pth` 文件中的路径都指向副本的文件夹。依赖不会重新安装；
-- 网站的后台程序，命令、文件夹和变量都相同（指向旧文件夹的路径已替换），但处于 **已停止** 状态：在副本使用它自己的数据库和队列之前，它们会处理原网站的数据。请在 **后台程序** 页面启动它们。
+- 网站的后台程序，命令、文件夹和变量都相同（指向旧文件夹的路径已替换），但处于 **已停止** 状态：在副本使用它自己的数据库和队列之前，它们会处理原网站的数据。它们的 **程序监听的端口** 为空：会监听端口的程序（例如 websocket 服务器）需要一个与原网站不同的端口，在它自己的配置和该字段中都要设置。请在 **后台程序** 页面启动它们。
 
 运行环境必须仍然已安装：如果某个 Node.js 版本、Python 或 Java 已从 **软件** 页面移除，在复制开始前就会被拒绝。
 
@@ -418,7 +457,7 @@ WordPress 网站像 [预发布副本](./wordpress#make-a-staging-copy) 一样复
 2. 在 **删除此网站** 下，点击 **删除**。
 3. 对话框会在 **一同移除：** 下列出随网站一起删除的内容（它的 Docker 应用和数据、SFTP 账户、定时任务、后台程序、监控、Git 部署设置、备份计划）。
 4. 保持勾选 **先备份网站**（默认），或取消勾选。
-5. 勾选 **同时删除它的数据库** 也会删除关联的数据库。不勾选时（默认），它们会留在 **数据库** 页面上，不关联任何网站。
+5. 勾选 **同时删除它的数据库** 也会删除关联的数据库。不勾选时（默认），它们会留在 **数据库** 页面上，不关联任何网站。勾选时，Nefo 会在 [已删除的数据库](./databases#deleted-databases) 中把每个数据库的副本保留 7 天，你可以在那里恢复它。
 6. 输入域名进行确认，然后点击 **备份并删除**（不备份时为 **删除**）。
 
 ### 先做的备份 {#the-backup-made-first}
@@ -453,7 +492,7 @@ Nefo 会移除：
 - 该网站的证书、页面缓存和 Web 服务器日志
 - 网站的后台程序、以它的用户运行的定时任务、它的备份计划、监控和 Git 部署设置
 - 网站在 **文件** 中的回收站，以及它被恶意软件扫描器隔离的文件
-- 关联的数据库（如果你勾选了 **同时删除它的数据库**）
+- 关联的数据库（如果你勾选了 **同时删除它的数据库**）：每个数据库的副本会保留在 **数据库** 页面的 **已删除的数据库** 中
 
 Nefo 会保留你已经做好的备份：它们留在 **备份** 页面上。
 
@@ -461,4 +500,10 @@ WordPress 预发布副本：删除有预发布副本的正式网站会保留副�
 
 网站的 Git 部署正在运行时，Nefo 会拒绝删除它（“服务器上正在运行另一个任务。请等待它完成。”）。勾选备份时，任务会等待在备份期间开始的部署完成。如果某个清理步骤失败，网站仍会从面板中移除，Nefo 会在“部分清理步骤失败：”下列出失败的步骤（先做备份时，在任务日志中列出）。
 
-通过 API：`DELETE /api/sites/{id}`，请求体为 `{"confirm": "example.com", "delete_databases": false, "backup_first": true}`。带 `backup_first` 时，它返回 202 和任务。不带时，网站会立即被删除（返回 200 和警告）。
+### 无法保留数据库副本时 {#when-no-copy-of-a-database-can-be-made}
+
+数据库的副本需要大约等于它们的大小再加 100 MB 的可用磁盘空间，并且数据库服务器要在运行。不勾选 **先备份网站** 时，Nefo 会在删除任何内容之前检查这些条件。如果无法保留副本，什么都不会被删除，对话框会说明原因，例如“磁盘可用空间不足，无法先保留数据库的副本”。请先释放一些空间，或者勾选此时出现的 **不保留副本直接删除**，然后再次删除：这样数据库会立即被删除，并且无法找回。
+
+勾选 **先备份网站** 时，备份中包含这些数据库：无法保留副本的数据库照样会被删除，任务日志会说明这一点。
+
+通过 API：`DELETE /api/sites/{id}`，请求体为 `{"confirm": "example.com", "delete_databases": false, "backup_first": true}`。带 `backup_first` 时，它返回 202 和任务。不带时，网站会立即被删除（返回 200 和警告），或者在删除数据库并保留副本时作为任务运行（返回 202）；加上 `"skip_db_copy": true` 可以删除数据库而不保留副本。

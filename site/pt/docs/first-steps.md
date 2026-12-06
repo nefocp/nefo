@@ -130,6 +130,6 @@ O painel mantém abertos o SSH e a própria porta do painel. Se a página disser
 
 1. Abra **Verificação de segurança**, no grupo **Segurança** do menu à esquerda.
 2. Clique em **Executar a verificação**.
-3. Corrija o que aparece em **A corrigir**, começando pelas de gravidade **Crítica**: cada ocorrência tem um botão para a página que a corrige.
+3. Corrija o que aparece em **Pendentes**, começando pelas de gravidade **Crítica**: cada ocorrência tem um botão para a página que a corrige.
 
 Depois disso, a verificação roda sozinha uma vez por dia, e o dashboard mostra o que ela encontrou. Veja [Verificação de segurança](./security-check).

@@ -128,7 +128,7 @@ timedatectl
 
 **在 Cloudflare 代理后面：**
 
-- 对于网站，要么在申请证书期间把记录设为“DNS only”（仅 DNS），要么在网站的 **SSL / HTTPS** 标签页上勾选 **通过 Cloudflare DNS 验证**。DNS 验证需要一个 Cloudflare API 令牌，在 **设置** → **Cloudflare** 中添加。通配符名称（`*.example.com`）总是需要 DNS 验证。
+- 对于网站，要么在申请证书期间把记录设为“DNS only”（仅 DNS），要么在网站的 **SSL / HTTPS** 标签页上勾选 **通过 DNS 验证**。DNS 验证需要该域名所在 DNS 服务商的账户，在 **设置** → **DNS 服务商** 中添加。通配符名称（`*.example.com`）总是需要 DNS 验证。
 - 对于面板自己的域名，记录必须直接指向服务器，不经过代理。
 
 **对于面板自己的域名**，在你安装 Web 服务器之前，**证书** 标签页会显示“需要 Web 服务器”，因为由 Web 服务器在 80 端口上响应 Let's Encrypt。请先在 **网站** 页面安装它。

@@ -1,13 +1,13 @@
 ---
 title: Hệ thống
-description: Cài bản cập nhật hệ điều hành, bật tự động cập nhật bảo mật, thêm swap, đặt múi giờ, đồng bộ đồng hồ và tên máy, bật TCP BBR và giải phóng ổ đĩa.
+description: Cài bản cập nhật hệ điều hành, bật tự động cập nhật bảo mật, thêm swap, đặt múi giờ, đồng bộ đồng hồ và tên máy, bật TCP BBR, xem thứ gì chiếm ổ đĩa và giải phóng ổ đĩa.
 ---
 
 # Hệ thống
 
-Trang **Hệ thống** cài bản cập nhật hệ điều hành, được kiểm tra vài giờ một lần và có đánh dấu bản cập nhật bảo mật, bật tự động cập nhật bảo mật, tạo file swap, đặt múi giờ, đồng bộ đồng hồ và tên máy, bật TCP BBR, và giải phóng dung lượng ổ đĩa. Mọi thay đổi trên trang này đều được ghi vào nhật ký hoạt động.
+Trang **Hệ thống** cài bản cập nhật hệ điều hành, được kiểm tra vài giờ một lần và có đánh dấu bản cập nhật bảo mật, bật tự động cập nhật bảo mật, tạo file swap, đặt múi giờ, đồng bộ đồng hồ và tên máy, bật TCP BBR, cho biết thứ gì chiếm dung lượng ổ đĩa, và giải phóng dung lượng đó. Mọi thay đổi trên trang này đều được ghi vào nhật ký hoạt động.
 
-Trang nằm trong nhóm **Máy chủ** ở menu bên trái. Trang có năm thẻ: **Cập nhật**, **Bộ nhớ swap**, **Thời gian & tên máy**, **Mạng** và **Dọn dẹp**. Nhật ký hoạt động nằm ở **Tài khoản** → **Hoạt động gần đây**.
+Trang nằm trong nhóm **Máy chủ** ở menu bên trái. Trang có sáu thẻ: **Cập nhật**, **Bộ nhớ swap**, **Thời gian & tên máy**, **Mạng**, **Dung lượng đĩa** và **Dọn dẹp**. Nhật ký hoạt động nằm ở **Tài khoản** → **Hoạt động gần đây**.
 
 Các thay đổi mất thời gian, như cài bản cập nhật hay tạo file swap, chạy dưới dạng tác vụ nền: trang hiện tiến trình của chúng, và mỗi lúc chỉ chạy một tác vụ.
 
@@ -121,6 +121,29 @@ BBR là thuật toán điều khiển tắc nghẽn của Google. Nó thường 
 Kết nối mới dùng BBR ngay. Hàng đợi `fq` áp dụng cho card mạng sau lần khởi động lại tới; trong lúc đó BBR vẫn chạy tốt.
 
 Panel từ chối khi kernel đang chạy không có BBR, và trong container, nơi không đổi được thiết lập kernel. Khi đó panel không giữ lại gì. Tắt BBR sẽ xóa cả hai file và quay về `cubic` cùng `fq_codel`. Khi BBR được thiết lập bên ngoài panel, công tắc bị làm mờ.
+
+## Dung lượng đĩa {#disk-usage}
+
+Thẻ **Dung lượng đĩa** hiện từng ổ đĩa cục bộ với dung lượng đã dùng và còn trống, và sau một lần quét, cho biết thứ gì đang chiếm chỗ.
+
+1. Chọn **Quét ngay**. Lần quét chạy thành tác vụ có log trực tiếp. **Dừng** kết thúc lần quét, và kết quả của lần quét xong gần nhất được giữ lại.
+2. Chọn một ổ đĩa. **Thư mục lớn nhất** liệt kê các thư mục ở cấp trên cùng của ổ, lớn nhất trước, kèm một thanh cho phần dung lượng của từng thư mục. Chọn một thư mục để xem bên trong, và chọn một phần của đường dẫn phía trên danh sách để quay lại. **Tệp và thư mục nhỏ hơn** cộng gộp phần còn lại.
+3. **Tệp lớn nhất** liệt kê các file lớn nhất từ 1 MB trở lên trên ổ đĩa đó: 10 file đầu tiên, và tối đa 30 file khi bạn bấm xem thêm.
+4. **Mở trong Tệp tin** mở một thư mục, hoặc thư mục chứa một file, trong [trình quản lý file](./files), nơi bạn xóa được những gì không cần.
+
+Cách lần quét hoạt động:
+
+- Panel đo từng ổ đĩa cục bộ (ext4, XFS, btrfs, ZFS và các loại khác) từ nơi nó được mount và chỉ ở trên ổ đó, như `du -x`. Hệ thống file qua mạng được bỏ qua.
+- Các điểm mount bên trong một ổ đĩa được bỏ qua và liệt kê ra, nên bind mount không bị tính hai lần. Khi quét `/`, panel bỏ qua `/proc`, `/sys`, `/dev` và `/run`.
+- Không bao giờ đi theo liên kết tượng trưng. File có nhiều hard link chỉ tính một lần. Dung lượng là chỗ các file chiếm trên ổ đĩa.
+- `/var/lib/docker` được tính là một mục: hãy giải phóng nó bằng **Docker** ở thẻ **Dọn dẹp**, hoặc ở trang Docker, đừng bao giờ xóa file trong đó. Tương tự, thẻ này chỉ từ `/var/log` và `/var/cache/apt` sang **Dọn dẹp**, và từ file swap sang **Bộ nhớ swap**.
+- Lần quét chạy với mức ưu tiên CPU thấp nhất và mức ưu tiên ổ đĩa thấp (như `nice -n 19 ionice -c2 -n7`), nên website vẫn chạy nhanh và lần quét vẫn tiến lên khi ổ đĩa bận. Lần quét dừng sau 5 triệu mục hoặc 10 phút và báo điều đó: khi ấy dung lượng hiển thị thấp hơn thực tế.
+- Lần quét chạy song song với các tác vụ khác: sao lưu, cập nhật và các tác vụ còn lại không phải chờ nó. Mỗi lần chỉ chạy một lần quét.
+- Giữa các lần quét không có gì chạy, và không có gì nằm lại trong bộ nhớ. Lần quét gần nhất được giữ cùng thời điểm quét trong `/var/lib/nefo/diskusage.json`, chỉ root đọc được.
+
+Khi ổ đĩa chứa `/` đầy 85%, mục **Cần xử lý** trên trang chủ và chuông thông báo hiện một cảnh báo, và từ 90% là một mục nghiêm trọng. Cả hai đều dẫn tới thẻ này.
+
+Để đo một thư mục, hãy dùng [**Dung lượng thư mục**](./files#folder-sizes) trong trình quản lý file.
 
 ## Dọn dẹp ổ đĩa {#disk-cleanup}
 

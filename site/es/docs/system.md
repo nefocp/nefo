@@ -5,7 +5,7 @@ description: El panel principal, las tareas cron, los servicios, los programas e
 
 # Herramientas del sistema
 
-El **Panel principal** muestra en vivo la CPU, la memoria, el disco y la carga del servidor, con 7 días de historial, y enumera lo que requiere atención. Las herramientas de servidor de Nefo también administran las tareas cron, los servicios de systemd, los programas en segundo plano que deben seguir ejecutándose, los procesos y los puertos en escucha, los inicios de sesión SSH y una terminal de root en el navegador, y reinician el panel o el servidor.
+El **Panel principal** muestra en vivo la CPU, la memoria, el disco y la carga del servidor, con hasta 90 días de historial, y enumera lo que requiere atención. Las herramientas de servidor de Nefo también administran las tareas cron, los servicios de systemd, los programas en segundo plano que deben seguir ejecutándose, los procesos y los puertos en escucha, los inicios de sesión SSH y una terminal de root en el navegador, y reinician el panel o el servidor.
 
 Esta página trata de cada una de estas herramientas y de dónde encontrar los registros. La mayoría están en el grupo **Servidor** del menú de la izquierda. Las actualizaciones del sistema operativo, la swap, la zona horaria y el nombre de host, TCP BBR y la limpieza del disco están en la página [Sistema](./os).
 
@@ -16,11 +16,30 @@ El **Panel principal** se abre después de iniciar sesión.
 - La parte superior de la página muestra el nombre del servidor, el sistema operativo, el tiempo en funcionamiento, el número de CPU y la memoria. En un VPS que es un contenedor (LXC), la memoria es el límite del contenedor, marcado como "límite del contenedor" (consulta [Un VPS que es un contenedor](./first-steps#a-vps-that-is-a-container)). Los botones de allí te permiten **Buscar actualizaciones**, abrir la **Terminal** y usar el menú **Energía**.
 - Cuatro indicadores muestran en vivo la **Carga del sistema**, la CPU, la **Memoria** y el **Disco /**. Se actualizan cada 5 segundos. La carga del sistema es la carga media de 1 minuto dividida por el número de CPU.
 - Unos mosaicos cuentan los sitios web, las bases de datos, las cuentas SFTP, las tareas cron, las copias de seguridad y los riesgos de seguridad. Selecciona un mosaico para abrir su página. Cuando no hay ningún problema grave abierto, el mosaico **Riesgos de seguridad** muestra cuándo se ejecutó por última vez la [revisión de seguridad](./security-check).
-- **Historial de recursos** dibuja un gráfico de CPU, RAM, Disco, Carga o Red, en 1 hora, 24 horas o 7 días. Debajo del gráfico están los valores **Ahora**, **Promedio** y **Máximo**. Para la red, muestra las tasas de **Entrada** y **Salida** y los totales del intervalo.
+- **Historial de recursos** dibuja un gráfico de CPU, RAM, Disco, Carga, Red, **E/S de disco** o **Swap**, en 1 hora, 24 horas, 7 días, 30 días o 90 días. Los intervalos más largos aparecen cuando el historial se conserva ese tiempo (consulta [Cuánto tiempo se conserva el historial](#history-retention)). Debajo del gráfico están los valores **Ahora**, **Promedio** y **Máximo**. Para la red, muestra las tasas de **Entrada** y **Salida** y los totales del intervalo.
 - **Requiere atención** enumera los problemas que necesitan tu intervención, de más grave a menos grave.
 - **Software instalado** muestra los componentes principales y su estado.
 
-El panel anota la carga cada minuto y conserva 7 días de historial. Después de una instalación nueva, los gráficos aparecen al cabo de unos minutos. La parte inferior del menú de la izquierda también muestra el uso actual de CPU y RAM.
+El panel anota la carga cada minuto. La CPU del gráfico es el promedio de cada minuto. Después de una instalación nueva, los gráficos aparecen al cabo de unos minutos. La parte inferior del menú de la izquierda también muestra el uso actual de CPU y RAM.
+
+### E/S de disco y swap {#disk-io-and-swap}
+
+- **E/S de disco** dibuja los bytes leídos y escritos por segundo, con **Lectura** y **Escritura** encima del gráfico, y las **IOPS**: las solicitudes de lectura y de escritura por segundo. **Espera de E/S** es la parte del tiempo de CPU que se pasa esperando a los discos. Una espera de E/S alta mientras la CPU está por lo demás inactiva significa que lo que ralentiza el servidor es el disco.
+- Las cifras salen del `/proc/diskstats` del kernel, solo para los discos del servidor: `sda`, `vda`, `xvda`, `nvme0n1`, `mmcblk0` y similares. Se dejan fuera las particiones, los dispositivos loop, los discos RAM, `zram`, LVM (`dm-*`) y el RAID por software (`md*`), para que la misma escritura no se cuente dos veces. En un contenedor (LXC), lo que ve el contenedor depende del host: la pestaña puede quedar vacía.
+- **Swap** dibuja la swap en uso, con su tamaño encima del gráfico. En un servidor sin swap, la pestaña lo indica y enlaza a la página [Sistema](./os), donde puedes agregar un archivo de swap.
+- Las muestras tomadas antes de actualizar a esta versión no tienen E/S de disco ni swap. Esas pestañas se llenan a partir de la actualización.
+
+### Cuánto tiempo se conserva el historial {#history-retention}
+
+Debajo del gráfico, **Guardar el historial** define cuánto tiempo conserva el panel el historial: **7 días** (el valor predeterminado), **30 días** o **90 días**.
+
+- Los últimos 7 días conservan un punto por minuto.
+- De 7 a 30 días de antigüedad, los puntos se promedian en intervalos de 5 minutos.
+- Con más de 30 días, se promedian por hora.
+
+Los promedios pierden los picos cortos: un pico de CPU de un minuto se ve más bajo en un promedio de 5 minutos o de una hora. El historial está en la propia base de datos del panel. Ocupa unos 1.2 MB para 7 días, 2 MB para 30 días y 2.1 MB para 90 días. Un gráfico de 90 días se carga en una décima de segundo, aproximadamente.
+
+Una opción más corta borra el historial más antiguo, así que el panel pregunta antes. Los promedios y el borrado se hacen en segundo plano, justo después de cambiar el ajuste y luego una vez por hora; si el panel se detiene a medias, la siguiente pasada termina el trabajo.
 
 ### ¿Qué comprueba "Requiere atención"? {#what-needs-attention-checks}
 
@@ -80,6 +99,7 @@ En cada campo, usa `*` para todos los valores, una lista como `1,15`, un rango c
 - La salida y los errores del comando se agregan al registro de la tarea, `/var/log/panel-cron/<id>.log`, que pertenece al usuario de la tarea.
 - Un `%` en el comando funciona tal como lo escribes: el panel lo escapa para cron.
 - Una tarea deja de ejecutarse cuando su usuario ya no existe, por ejemplo después de eliminar el sitio web.
+- Una tarea del usuario de un sitio web no puede escuchar en un puerto (sí puede conectarse a cualquier lugar): consulta el [filtro de puertos](./security-check#bind-filter). Las tareas que se ejecutan como root no se filtran. Un programa que debe seguir escuchando va en [Programas en segundo plano](#background-programs), con sus puertos.
 
 ### Ejecutar, revisar y cambiar una tarea {#run-check-and-change-a-job}
 
@@ -139,7 +159,8 @@ Los programas en segundo plano son comandos que deben seguir ejecutándose, como
 4. Opcionalmente, define la **Carpeta de trabajo**: una carpeta dentro de la carpeta del sitio web, como `app`. Déjala vacía para usar la propia carpeta del sitio web.
 5. Escribe el **Comando**: un programa con sus argumentos, en una línea, de hasta 1000 caracteres.
 6. Opcionalmente, agrega **Variables de entorno**: una `NAME=value` por línea, hasta 20. En el servidor, solo root puede leerlas.
-7. Deja activado **Iniciar ahora y al iniciarse el servidor** y selecciona **Crear**.
+7. Si el programa escucha en puertos, como un servidor websocket, escríbelos en **Puertos en los que escucha**: puertos TCP desde 1024, separados por comas, 8 como máximo. Déjalo vacío para un worker de colas.
+8. Deja activado **Iniciar ahora y al iniciarse el servidor** y selecciona **Crear**.
 
 Para un sitio web PHP, el enlace **Usar el worker de colas de Laravel** completa `php8.3 artisan queue:work --sleep=3 --tries=3 --max-time=3600`, con la versión de PHP del sitio web.
 
@@ -150,6 +171,8 @@ Para un sitio web PHP, el enlace **Usar el worker de colas de Laravel** completa
 - Al arrancar, se inicia después de MariaDB y Redis.
 - Se ejecuta con las protecciones de systemd: `/usr`, `/boot` y `/etc` son de solo lectura, `/home` y `/root` están ocultos, y tiene su propio `/tmp`.
 - La carpeta de trabajo debe existir y quedarse dentro de la carpeta del sitio web, también a través de enlaces simbólicos.
+- Solo puede escuchar en los puertos de su campo **Puertos en los que escucha**, mediante el [filtro de puertos](./security-check#bind-filter). Nefo rechaza un puerto que ya use el panel, MariaDB, PostgreSQL, Redis, Memcached, un sitio web de aplicación u otro programa.
+- Un programa creado antes de Nefo 0.27.0 todavía no tiene puertos. La lista muestra "puede escuchar en cualquier puerto hasta que el panel lo vea en marcha". Mientras se ejecuta, el panel lo revisa cada hora y se queda con los puertos en los que escucha en ese momento. Guardar el programa con puertos le aplica el filtro de inmediato.
 - Su salida va al diario del sistema.
 
 ### Controlar un programa {#control-a-program}

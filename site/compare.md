@@ -48,24 +48,25 @@ The comparison was checked against the panels' own websites in November 2026. Pa
 
 - The installer picks a random port from 20000 to 49999 and a secret path of 12 letters and digits. Every other address on that port returns `404`.
 - The panel uses HTTPS from the first start. Sign-in supports two-factor authentication, and 5 failed attempts in 15 minutes lock an address out for 15 minutes. Sign-ins and changes go to an activity log.
-- API keys for scripts can be read-only, limited to the addresses you list, and set to expire. Even a full key can't open the terminal, the database tools or the account settings.
+- API keys for scripts can be read-only, limited to the addresses you list, and set to expire. Even a full key can't open the terminal, the database tools or the account settings, or sign in to WP Admin.
 
 See [Security](./docs/security) and [API keys](./docs/api).
 
 ### It refuses changes that would lock you out or break things
 
 - **Firewall:** the last rule that lets your own address reach SSH or the panel can't be deleted.
+- **Country blocking:** settings that would cut off your own address, or an SSH or panel session that is open now, are refused.
 - **SSH:** settings with which nobody could sign in are refused, such as turning off password sign-in while no account has a key.
 - **Software:** a web server, PHP version or database server that is still in use can't be uninstalled.
 - **Docker:** Compose projects are checked before they are saved or started. Privileged containers, ports open to the internet and mounts of system folders are refused.
 
 ### It checks its own server
 
-The [security check](./docs/security-check) runs 22 quick checks of the server on demand or once a day, such as SSH password sign-in, the firewall, waiting security updates, databases open to the internet, Docker ports that bypass ufw and files a website serves by mistake, and links each finding to the page that fixes it. It sends nothing outside the server.
+The [security check](./docs/security-check) runs 28 quick checks of the server on demand or once a day, such as SSH password sign-in, the firewall, waiting security updates, databases open to the internet, Docker ports that bypass ufw and files a website serves by mistake, and links each finding to the page that fixes it. It sends nothing outside the server.
 
 ### Backups survive the server
 
-Backups go to the server itself and to S3-compatible storage, an SFTP server or Google Drive, encrypted with a passphrase if you like. A new server finds them on the storage and restores the websites, with their databases. See [Restore on a new server](./docs/restore-new-server).
+Backups go to the server itself and to S3-compatible storage, an SFTP server or Google Drive, encrypted with a passphrase if you like. A new server finds them on the storage and restores the websites, with their databases, and a backup of the panel settings brings the rest along in the same task: certificates, cron jobs, firewall rules, alerts, schedules and DNS accounts. See [Restore on a new server](./docs/restore-new-server).
 
 ### Releases are signed
 
@@ -80,7 +81,7 @@ Nefo imports websites from the backups of other panels: files, databases with th
 Nefo leaves some things out on purpose (see the [roadmap](./roadmap#not-planned-and-why) for why). Choose another panel if you need one of these:
 
 - **Mail on the same server.** Nefo has no mail server: no mailboxes, no webmail, no spam filter. Websites and alerts send mail through your provider's SMTP relay. Most other panels include a mail server.
-- **Your own DNS server.** Nefo doesn't run name servers. It manages the DNS records of your domains at Cloudflare.
+- **Your own DNS server.** Nefo doesn't run name servers. It manages the DNS records of your domains at your DNS provider: Cloudflare, DigitalOcean, Hetzner, Vultr, Akamai (Linode), Amazon Route 53, Porkbun, Namecheap or Gandi.
 - **FTP.** Nefo has no FTP server. Each website can have an SFTP account, locked in the website's folder.
 - **Many servers from one place.** Each server runs its own Nefo, and you sign in to each one separately.
 - **Selling hosting.** Nefo has one administrator account per server. It has no resellers, no customer logins, no hosting plans and no quotas.

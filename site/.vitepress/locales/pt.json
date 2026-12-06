@@ -30,7 +30,7 @@
     "websites": "Sites",
     "import": "Importar sites",
     "ssl": "Certificados SSL",
-    "dns": "DNS (Cloudflare)",
+    "dns": "DNS",
     "git-deploy": "Deploy pelo Git",
     "wordpress": "Ferramentas do WordPress",
     "apps": "Loja de aplicativos",
@@ -175,8 +175,8 @@
         },
         "security": {
           "label": "Verificação de segurança",
-          "caption": "<b>24 verificações do servidor</b>, cada uma com o que foi encontrado e um link para a correção.",
-          "alt": "A página Verificação de segurança: 24 verificações do servidor, cada uma com o seu resultado e um link para a correção"
+          "caption": "<b>28 verificações do servidor</b>, cada uma com o que foi encontrado e um link para a correção.",
+          "alt": "A página Verificação de segurança: 28 verificações do servidor, cada uma com o seu resultado e um link para a correção"
         },
         "software": {
           "label": "Software",
@@ -197,7 +197,7 @@
           "p": "Cada site tem o seu próprio usuário Linux, as suas próprias configurações de PHP e um certificado gratuito, no Nginx, no Apache ou no OpenLiteSpeed.",
           "ticks": [
             "PHP 5.6 a 8.6 lado a lado, uma versão por site",
-            "Certificados Let's Encrypt que se renovam sozinhos, wildcard pelo DNS do Cloudflare, ou os seus próprios",
+            "Certificados Let's Encrypt que se renovam sozinhos, wildcard pelo seu provedor de DNS, ou os seus próprios",
             "SFTP preso à pasta do site, com senha ou chaves SSH",
             "Clone um site, crie uma cópia de staging do WordPress, faça deploy pelo Git a cada push",
             "Importe de um backup completo do cPanel, ou de um arquivo compactado do site e um dump SQL"
@@ -235,12 +235,12 @@
         "sec": {
           "kicker": "Segurança",
           "h3": "Uma verificação de segurança do servidor inteiro",
-          "p": "24 verificações rápidas, quando você pedir ou uma vez por dia, cada uma com o que foi encontrado e um link para a correção. Nada fica rodando entre uma verificação e outra.",
+          "p": "28 verificações rápidas, quando você pedir ou uma vez por dia, cada uma com o que foi encontrado e um link para a correção. Nada fica rodando entre uma verificação e outra.",
           "ticks": [
             "SSH, firewall, atualizações pendentes, bancos de dados ou Redis abertos para a internet, portas do Docker que escapam do ufw",
             "Arquivos acessíveis por HTTP, certificados, configurações do PHP",
-            "Firewall de aplicação web (ModSecurity com as regras OWASP), limites de requisições, endereços bloqueados, bloqueio por país",
-            "Bloqueio de arquivos, que deixa o código de um site somente leitura para o PHP; verificador de malware com quarentena",
+            "Firewall de aplicação web (ModSecurity com as regras OWASP), limites de requisições, endereços bloqueados, jails do fail2ban para os sites, bloqueio por país para um site ou para o servidor inteiro",
+            "Bloqueio de arquivos, que deixa o código de um site somente leitura para o PHP; verificador de malware com quarentena e uma verificação diária ou semanal de todos os sites",
             "Alertas de logins SSH e de rajadas de tentativas de login malsucedidas"
           ],
           "alt": "Os resultados da verificação de segurança no Nefo",
@@ -276,19 +276,19 @@
         },
         "monitoring": {
           "title": "Monitoramento",
-          "text": "Carga ao vivo, 7 dias de histórico, verificações de uptime por site."
+          "text": "Carga ao vivo, até 90 dias de histórico, verificações de uptime por site."
         },
         "alerts": {
           "title": "Alertas",
           "text": "Telegram, e-mail, Discord, Slack ou um webhook assinado."
         },
         "dns": {
-          "title": "DNS do Cloudflare",
-          "text": "Registros, limpeza do cache, e MX, SPF e DMARC para o seu provedor de e-mail."
+          "title": "Registros DNS",
+          "text": "No Cloudflare, Route 53, Hetzner e outros seis provedores, com MX, SPF e DMARC para o seu provedor de e-mail."
         },
         "wordpress": {
           "title": "Ferramentas do WordPress",
-          "text": "Atualizações com backup do banco de dados antes, staging, modo de manutenção."
+          "text": "Login no WP Admin pelo painel, atualizações com backup do banco de dados antes, verificação de arquivos, staging."
         },
         "docker": {
           "title": "Docker",
@@ -386,7 +386,7 @@
           "mark": "yes"
         },
         {
-          "label": "Proteção contra bloqueio no firewall e no SSH",
+          "label": "Proteção contra bloqueio no firewall, no SSH e no bloqueio por país",
           "us": "Sim",
           "them": "Rara",
           "mark": "yes"

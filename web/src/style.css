@@ -745,7 +745,14 @@ a.alert-row:hover { background: var(--hover); text-decoration: none; }
 .creds { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 20px; }
 .copy-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .copy-field .row { flex-wrap: nowrap; }
-.copy-field .secret { flex: 1; min-width: 0; }
+.copy-field .secret { flex: 1; min-width: 0; display: flex; }
+/* the value stays on one line: a longer one scrolls sideways (one tap
+   selects all of it), with a fade at the right while there is more */
+.copy-field .secret-text {
+  display: block; flex: 1; min-width: 0; font: inherit; letter-spacing: inherit; white-space: nowrap;
+  overflow-x: auto; overflow-y: hidden; user-select: all; scrollbar-width: thin;
+}
+.copy-field .secret-text.more { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 .log {
   margin: 0 0 12px; padding: 14px 16px; max-height: 340px; overflow: auto; border-radius: 12px;
   background: var(--ink); color: #cbd5e1; font-family: var(--mono); font-size: 12.5px; line-height: 1.6;

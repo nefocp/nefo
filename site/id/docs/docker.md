@@ -113,7 +113,8 @@ Sebelum menyimpan proyek, dan sebelum setiap kali proyek dijalankan dan diperbar
 | Ditolak | Alasan |
 |---|---|
 | `privileged: true` | Kontainer privileged punya kendali penuh atas server |
-| `network_mode`, `pid`, `ipc`, `userns_mode`, atau `cgroup` diatur ke `host` | Kontainer akan berbagi namespace milik server itu sendiri |
+| `network_mode`, `pid`, `ipc`, `userns_mode`, atau `cgroup` diatur ke `host`, atau jaringan bernama `host` atau dengan driver `host` | Kontainer akan berbagi namespace milik server itu sendiri |
+| `network_mode`, `pid`, atau `ipc` diatur ke `container:<name>` untuk kontainer di luar proyek | Kontainer akan berbagi jaringan atau proses kontainer lain. Untuk layanan dari proyek yang sama, gunakan `service:<name>` |
 | `cap_add` apa pun | Hak istimewa kontainer tambahan |
 | `devices` atau `device_cgroup_rules` apa pun | Perangkat host diberikan ke kontainer |
 | `security_opt` selain `no-new-privileges` | Opsi seperti `seccomp=unconfined` atau `apparmor=unconfined` melemahkan isolasi kontainer |
@@ -158,7 +159,7 @@ Situs web bisa meneruskan pengunjungnya ke port kontainer di `127.0.0.1`. Server
 6. Biarkan **Perintah mulai (opsional)** kosong: Docker yang menjalankan aplikasinya.
 7. Pilih **Buat situs web**.
 
-Port harus antara 1024 dan 65535, dan bukan port panel, 3306 (MariaDB), 6379 (Redis), atau 7809 (tempat Nefo 0.25 dan sebelumnya menerima webhook Git). Dua situs web aplikasi tidak bisa memakai port yang sama.
+Port harus antara 1024 dan 65535, dan bukan port panel, 3306 (MariaDB), 5432 (PostgreSQL), 6379 (Redis), 11211 (Memcached), 33060 (X Protocol MySQL), atau 7809 (tempat Nefo 0.25 dan sebelumnya menerima webhook Git). Dua situs web aplikasi tidak bisa memakai port yang sama, dan situs web aplikasi tidak bisa memakai port milik [program latar belakang](./system#background-programs).
 
 Lalu dapatkan sertifikat untuk situs itu, lihat [Sertifikat SSL](./ssl). Lihat [Situs web](./websites) untuk pengaturan lain situs tersebut.
 

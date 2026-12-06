@@ -1,6 +1,6 @@
 ---
 title: Basis data
-description: Instal MariaDB atau MySQL, pilih versi MariaDB, tingkatkan versi MariaDB, beralih antara MariaDB dan MySQL, buat basis data, impor dan ekspor SQL, izinkan akses jarak jauh, baca log kueri lambat, serta gunakan Adminer, phpMyAdmin, dan penjelajah kunci Redis.
+description: Instal MariaDB atau MySQL, pilih versi MariaDB, tingkatkan versi MariaDB, beralih antara MariaDB dan MySQL, buat basis data, impor dan ekspor SQL, periksa dan perbaiki tabel, pulihkan basis data yang sudah dihapus, izinkan akses jarak jauh, baca log kueri lambat, serta gunakan Adminer, phpMyAdmin, dan penjelajah kunci Redis.
 ---
 
 # Basis data
@@ -12,8 +12,10 @@ Halaman ini membahas:
 - memilih MariaDB atau MySQL dan versi MariaDB, menginstalnya, cara Nefo menyetelnya untuk server kecil, meningkatkan versi MariaDB, dan beralih dari yang satu ke yang lain;
 - membuat basis data, menampilkan login-nya, dan mengganti kata sandi;
 - impor dan ekspor SQL;
+- memeriksa, memperbaiki, dan mengoptimalkan tabel;
 - akses jarak jauh untuk satu basis data dalam satu waktu;
 - log kueri lambat;
+- menghapus basis data, dan memulihkannya dalam beberapa hari setelahnya;
 - Adminer dan phpMyAdmin, antarmuka basis data di browser Anda;
 - penjelajah kunci Redis, di tab **Redis** pada halaman yang sama, dan status Memcached.
 
@@ -317,6 +319,30 @@ File hanya boleh berisi SQL. Perintah milik klien sendiri, seperti `\!` (menjala
 Jika file memakai basis data lain, misalnya dengan `USE other_db`, `CREATE DATABASE other_db`, atau `INSERT INTO other_db.posts`, MariaDB menolak pernyataan itu dan impor berhenti dengan pesan yang diawali "File SQL ini memakai basis data lain, other_db." Apa yang sudah dilakukan file sebelum baris itu tetap ada di basis data. Hapus baris `CREATE DATABASE` dan `USE` dari file, atau ekspor ulang basis data tanpa `--databases`, lalu impor lagi dengan **Kosongkan basis data dulu (hapus semua tabelnya)** tercentang. Baris `CREATE DATABASE` dan `USE` yang menyebut basis data yang sama ini tidak masalah.
 :::
 
+## Memeriksa dan memperbaiki tabel {#tables-and-repair}
+
+Buka menu basis data dan pilih **Tabel dan perbaikan**. Jendela ini mencantumkan tabel-tabel basis data beserta **Mesin**, **Baris**, **Data**, **Indeks**, dan ruang **Tidak terpakai** (ruang yang ditinggalkan baris yang dihapus di dalam tabel). Jumlah baris tabel InnoDB adalah perkiraan.
+
+Centang tabel yang ingin diproses, atau jangan centang satu pun untuk memproses semuanya, lalu pilih:
+
+| Tombol | Fungsinya |
+|---|---|
+| **Periksa** | Mencari tabel yang rusak (`CHECK TABLE`) |
+| **Perbaiki** | Memperbaiki tabel MyISAM dan Aria (`REPAIR TABLE`) |
+| **Optimalkan** | Membangun ulang tabel untuk mengembalikan ruang dari baris yang dihapus (`OPTIMIZE TABLE`) |
+| **Analisis** | Memperbarui statistik yang dipakai server untuk merencanakan kueri (`ANALYZE TABLE`) |
+| **Ubah ke InnoDB** | Menyalin tabel MyISAM dan Aria ke tabel InnoDB (`ALTER TABLE … ENGINE=InnoDB`) |
+
+Masing-masing berjalan sebagai tugas. Log-nya menunjukkan apa yang dilaporkan server tentang setiap tabel dan diakhiri dengan hitungan, misalnya "Done in 3s: 12 OK, 0 with notes, 0 with warnings, 1 with errors".
+
+Panel menjalankan `mariadb-check` (`mysqlcheck` di MySQL) sebagai pengguna milik basis data itu sendiri, yang hanya bisa menjangkau basis data ini. Kata sandinya ditulis ke file sementara yang hanya bisa dibaca root, tidak pernah di baris perintah. Jika panel tidak tahu kata sandi pengguna itu, beri dulu kata sandi baru dengan **Kata sandi baru**.
+
+Tabel InnoDB memperbaiki dirinya sendiri saat MariaDB dijalankan, jadi **Perbaiki** melaporkan bahwa tabel itu tidak mendukungnya. Tabel InnoDB yang rusak perlu dipulihkan dari cadangan.
+
+::: warning
+**Optimalkan** dan **Ubah ke InnoDB** membangun ulang setiap tabel, dan tabel dikunci selama proses itu: situs web mungkin harus menunggu. Jalankan saat situs web sedang sepi. **Optimalkan** membutuhkan ruang disk kosong sekitar ukuran tabel terbesar, ditambah 100 MB; konversi membutuhkan sekitar dua kali ukuran tabel-tabelnya. Panel menolak jika ruang disk kurang dari itu. Buat cadangan sebelum konversi: InnoDB lebih tahan terhadap crash dan mengunci baris, bukan seluruh tabel, tetapi memakai lebih banyak ruang disk.
+:::
+
 ## Mengizinkan akses jarak jauh {#allow-remote-access}
 
 Secara bawaan, MariaDB hanya menerima koneksi dari server itu sendiri. Anda bisa mengizinkan alamat tertentu terhubung ke satu basis data, misalnya alat pelaporan di komputer kantor Anda.
@@ -550,11 +576,33 @@ Penjelajah masuk dengan akun milik panel, melalui Unix socket. Pada Redis yang t
 1. Buka menu basis data dan pilih **Hapus**.
 2. Ketik nama basis data untuk konfirmasi dan pilih **Hapus**.
 
+Ini menghapus basis data, semua tabelnya, dan penggunanya. Pengguna jarak jauh, aturan firewall, dan jadwal pencadangan otomatisnya ikut terhapus. Cadangan yang sudah dibuat tetap disimpan di halaman **Pencadangan**.
+
+Sebelum menghapus apa pun, Nefo mengekspor basis data ke `/var/backups/panel/db-deleted/`, folder yang hanya bisa dibaca root, dan menyimpan salinan itu selama 7 hari. Penghapusan berjalan sebagai tugas; log-nya menyebutkan sampai kapan salinan disimpan. Jika ekspor gagal, basis data tidak dihapus.
+
+Saat Anda menghapus situs web, basis datanya tetap disimpan kecuali Anda mencentang **Hapus juga basis datanya**: basis data itu tetap ada di sini, tidak tertaut ke situs web mana pun. Memulihkan cadangan situs web menautkannya lagi. Jika **Hapus juga basis datanya** dicentang, basis data situs web juga masuk ke **Basis data yang dihapus** (lihat [Menghapus situs web](./websites#delete-a-website)).
+
+### Basis data yang dihapus {#deleted-databases}
+
+Daftar **Basis data yang dihapus**, di bawah daftar basis data, menampilkan setiap salinan beserta ukurannya, kapan basis data itu dihapus, dan berapa hari lagi salinan itu dihapus.
+
+- **Pulihkan** membuat ulang basis data dan penggunanya dengan data yang dimilikinya saat dihapus, sebagai tugas. Pengguna mendapatkan kembali kata sandi lamanya, dan basis data ditautkan lagi ke situs webnya, jika situs web itu masih ada. Akses jarak jauh tidak diaktifkan lagi: izinkan lagi alamat-alamatnya di **Akses jarak jauh**. Jika panel tidak tahu kata sandi lamanya, pengguna mendapat kata sandi baru: lihat dengan **Tampilkan login** dan masukkan ke pengaturan situs web.
+- **Hapus sekarang** menghapus salinan. Setelah itu salinan tidak bisa dipulihkan.
+- **Simpan selama** mengatur berapa hari salinan disimpan, dari 1 sampai 90. Pilih **Simpan**. Salinan yang lebih lama dihapus dalam waktu satu jam.
+
+Pemulihan ditolak selama ada basis data atau pengguna dengan nama yang sama ("Basis data atau pengguna bernama shop sudah ada. Hapus atau ganti namanya, lalu pulihkan."), atau jika ruang disk kosong lebih kecil dari yang dibutuhkan basis data.
+
+Pemulihan memberi pengguna semua hak akses pada basis datanya sendiri, seperti saat basis data dibuat. Hak akses lain yang dimiliki pengguna, misalnya pada basis data lain, tidak dikembalikan: log tugas mencantumkannya.
+
+### Saat salinan tidak bisa dibuat {#when-no-copy-can-be-made}
+
+Panel membutuhkan ruang untuk salinan: ruang disk kosong sekitar ukuran basis data, ditambah 100 MB. Panel memeriksanya sebelum menghapus apa pun. Jika disk terlalu penuh, atau MariaDB tidak berjalan, panel menolak dengan pesan seperti "Ruang disk kosong tidak cukup untuk menyimpan salinan basis data terlebih dahulu (dibutuhkan, tersedia: 1250 MB, 800 MB)". Kosongkan sebagian ruang, atau centang **Hapus tanpa menyimpan salinan** dan pilih **Hapus** lagi.
+
 ::: danger
-Ini menghapus basis data, semua tabelnya, dan penggunanya. Tindakan ini tidak bisa dibatalkan. Pengguna jarak jauh, aturan firewall, dan jadwal pencadangan otomatisnya ikut terhapus. Cadangan yang sudah dibuat tetap disimpan di halaman **Pencadangan**.
+**Hapus tanpa menyimpan salinan** langsung menghapus basis data, dan tindakan ini tidak bisa dibatalkan.
 :::
 
-Saat Anda menghapus situs web, basis datanya tetap disimpan kecuali Anda mencentang **Hapus juga basis datanya**: basis data itu tetap ada di sini, tidak tertaut ke situs web mana pun. Memulihkan cadangan situs web menautkannya lagi.
+Dari API: `DELETE /api/databases/{id}` dengan `{"confirm": "shop"}` menjawab 202 beserta tugasnya; tambahkan `"skip_copy": true` untuk langsung menghapus tanpa salinan (200). `GET /api/db/deleted` mencantumkan salinan, `POST /api/db/deleted/{id}/restore` memulihkan satu salinan, dan `DELETE /api/db/deleted/{id}` menghapusnya.
 
 ## Mencopot MariaDB {#uninstall-mariadb}
 

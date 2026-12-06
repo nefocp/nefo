@@ -130,6 +130,6 @@ El panel mantiene abiertos SSH y el propio puerto del panel. Si la página dice 
 
 1. Abre **Revisión de seguridad**, en el grupo **Seguridad** del menú de la izquierda.
 2. Haz clic en **Ejecutar la revisión**.
-3. Corrige lo que aparece en **Por corregir**, empezando por los **Críticos**: cada hallazgo tiene un botón que lleva a la página donde se corrige.
+3. Corrige lo que aparece en **Pendientes**, empezando por los **Críticos**: cada hallazgo tiene un botón que lleva a la página donde se corrige.
 
 Después, la revisión se ejecuta sola una vez al día, y el panel principal muestra lo que encontró. Consulta [Revisión de seguridad](./security-check).

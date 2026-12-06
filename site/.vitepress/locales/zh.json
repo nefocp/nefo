@@ -30,7 +30,7 @@
     "websites": "网站",
     "import": "导入网站",
     "ssl": "SSL 证书",
-    "dns": "DNS（Cloudflare）",
+    "dns": "DNS",
     "git-deploy": "从 Git 部署",
     "wordpress": "WordPress 工具箱",
     "apps": "应用商店",
@@ -175,8 +175,8 @@
         },
         "security": {
           "label": "安全检查",
-          "caption": "<b>24 项服务器检查</b>，每项都给出发现的情况和修复入口。",
-          "alt": "“安全检查”页面：24 项服务器检查，每项都有结果和修复入口"
+          "caption": "<b>28 项服务器检查</b>，每项都给出发现的情况和修复入口。",
+          "alt": "“安全检查”页面：28 项服务器检查，每项都有结果和修复入口"
         },
         "software": {
           "label": "软件",
@@ -197,7 +197,7 @@
           "p": "每个网站都有自己的 Linux 用户、自己的 PHP 设置和免费证书，可运行在 Nginx、Apache 或 OpenLiteSpeed 上。",
           "ticks": [
             "PHP 5.6 到 8.6 并存，每个网站可用不同版本",
-            "自动续期的 Let's Encrypt 证书，通过 Cloudflare DNS 签发通配符证书，或使用你自己的证书",
+            "自动续期的 Let's Encrypt 证书，通过你的 DNS 服务商签发通配符证书，或使用你自己的证书",
             "SFTP 限制在网站文件夹内，使用密码或 SSH 密钥登录",
             "克隆网站、创建 WordPress 预发布副本、每次推送时从 Git 部署",
             "从 cPanel 完整备份导入，或从网站压缩包和 SQL 转储导入"
@@ -235,12 +235,12 @@
         "sec": {
           "kicker": "安全",
           "h3": "对整台服务器做安全检查",
-          "p": "24 项快速检查，可随时运行，也可每天运行一次，每项都给出发现的情况和修复入口。两次检查之间不会有任何程序持续运行。",
+          "p": "28 项快速检查，可随时运行，也可每天运行一次，每项都给出发现的情况和修复入口。两次检查之间不会有任何程序持续运行。",
           "ticks": [
             "SSH、防火墙、待安装的更新、对互联网开放的数据库或 Redis、绕过 ufw 的 Docker 端口",
             "可通过 HTTP 访问的文件、证书、PHP 设置",
-            "Web 应用防火墙（ModSecurity 加 OWASP 规则）、速率限制、封禁地址、国家/地区拦截",
-            "文件锁定，让网站代码对 PHP 只读；带隔离功能的恶意软件扫描器",
+            "Web 应用防火墙（ModSecurity 加 OWASP 规则）、速率限制、封禁地址、网站的 fail2ban 防护规则（jail）、针对单个网站或整台服务器的国家/地区拦截",
+            "文件锁定，让网站代码对 PHP 只读；带隔离功能的恶意软件扫描器，可每天或每周扫描所有网站",
             "SSH 登录告警，以及连续登录失败告警"
           ],
           "alt": "Nefo 中的安全检查结果",
@@ -276,19 +276,19 @@
         },
         "monitoring": {
           "title": "监控",
-          "text": "实时负载、7 天历史、按网站的可用率检查。"
+          "text": "实时负载、最长 90 天历史、按网站的可用率检查。"
         },
         "alerts": {
           "title": "告警",
           "text": "Telegram、邮件、Discord、Slack 或带签名的 Webhook。"
         },
         "dns": {
-          "title": "Cloudflare DNS",
-          "text": "记录、清除缓存，以及为你的邮件服务商设置 MX、SPF 和 DMARC。"
+          "title": "DNS 记录",
+          "text": "支持 Cloudflare、Route 53、Hetzner 等九家服务商，并可为你的邮件服务商设置 MX、SPF 和 DMARC。"
         },
         "wordpress": {
           "title": "WordPress 工具箱",
-          "text": "更新前先备份数据库、预发布副本、维护模式。"
+          "text": "从面板直接登录 WP Admin、更新前先备份数据库、文件检查、预发布副本。"
         },
         "docker": {
           "title": "Docker",
@@ -386,7 +386,7 @@
           "mark": "yes"
         },
         {
-          "label": "防火墙和 SSH 的防锁定保护",
+          "label": "防火墙、SSH 和国家/地区拦截的防锁定保护",
           "us": "有",
           "them": "少见",
           "mark": "yes"

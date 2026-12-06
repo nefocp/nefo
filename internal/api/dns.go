@@ -11,17 +11,22 @@ import (
 	"github.com/nefocp/nefo/internal/hosting"
 )
 
-// The DNS page (Cloudflare zones, records and cache) and "point this
-// website's names here" in the site drawer. Every change is in the audit
-// log; nothing here is sent anywhere but to Cloudflare.
+// The DNS page (the zones and records of every DNS provider account, and
+// Cloudflare's cache) and "point this website's names here" in the site
+// drawer. Every change is in the audit log; nothing here is sent anywhere
+// but to the DNS providers. PUT and DELETE of a record take ?name=, the
+// record's name, so that providers without a call for one record by its
+// ID only list that name's records.
 
 func (s *Server) handleDNSZones(w http.ResponseWriter, r *http.Request, a *authed) {
-	zones, err := s.hosting.DNSZones(r.Context())
+	list, err := s.hosting.DNSZones(r.Context())
 	if err != nil {
 		s.opError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"zones": zones, "editable_types": hosting.EditableTypes})
+	// accounts: each DNS provider account, with the error of those whose
+	// zones could not be listed.
+	writeJSON(w, http.StatusOK, map[string]any{"zones": list.Zones, "accounts": list.Accounts, "editable_types": hosting.EditableTypes})
 }
 
 func (s *Server) handleDNSRecords(w http.ResponseWriter, r *http.Request, a *authed) {
@@ -52,7 +57,7 @@ func (s *Server) handleUpdateDNSRecord(w http.ResponseWriter, r *http.Request, a
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	old, rec, err := s.hosting.UpdateDNSRecord(r.Context(), r.PathValue("zone"), r.PathValue("id"), req)
+	old, rec, err := s.hosting.UpdateDNSRecord(r.Context(), r.PathValue("zone"), r.PathValue("id"), r.URL.Query().Get("name"), req)
 	if err != nil {
 		s.opError(w, r, err)
 		return
@@ -62,7 +67,7 @@ func (s *Server) handleUpdateDNSRecord(w http.ResponseWriter, r *http.Request, a
 }
 
 func (s *Server) handleDeleteDNSRecord(w http.ResponseWriter, r *http.Request, a *authed) {
-	old, err := s.hosting.DeleteDNSRecord(r.Context(), r.PathValue("zone"), r.PathValue("id"))
+	old, err := s.hosting.DeleteDNSRecord(r.Context(), r.PathValue("zone"), r.PathValue("id"), r.URL.Query().Get("name"))
 	if err != nil {
 		s.opError(w, r, err)
 		return
@@ -97,7 +102,7 @@ func (s *Server) handlePurgeDNSCache(w http.ResponseWriter, r *http.Request, a *
 }
 
 // handlePointDNSPlan shows what pointing the site's names to this server
-// would change at Cloudflare. It changes nothing.
+// would change at the DNS providers. It changes nothing.
 func (s *Server) handlePointDNSPlan(w http.ResponseWriter, r *http.Request, a *authed) {
 	id, ok := siteID(r)
 	if !ok {

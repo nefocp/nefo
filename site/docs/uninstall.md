@@ -78,6 +78,16 @@ systemctl daemon-reload
 rm /usr/local/bin/nefo
 ```
 
+Then remove the [bind filter](./security-check#bind-filter)'s drop-ins of PHP-FPM, cron and at, and its programs:
+
+```sh
+rm -f /etc/systemd/system/*.service.d/nefo-bind.conf
+systemctl daemon-reload
+rm -rf /sys/fs/bpf/nefo
+```
+
+The running services keep the filter until they restart. The units of app websites and background programs still have a line `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: once the panel's program is deleted, systemd skips that line, and they start without the filter.
+
 ## 6. Close the panel's port
 
 If ufw is on, delete the rules for the panel's port and the database tools' port. They have the comments `Nefo` and `Nefo DB tools`.

@@ -128,7 +128,7 @@ Cada linha começa com o domínio e os endereços para os quais ele aponta. Se e
 
 **Atrás do proxy do Cloudflare:**
 
-- Para um site, defina o registro como "Somente DNS" enquanto o certificado é pedido, ou marque **Validar pelo DNS (Cloudflare)** na aba **SSL / HTTPS** do site. A validação por DNS precisa de um token de API do Cloudflare, que você acrescenta em **Configurações** → **Cloudflare**. Os nomes wildcard (`*.example.com`) sempre precisam de validação por DNS.
+- Para um site, defina o registro como "Somente DNS" enquanto o certificado é pedido, ou marque **Validar pelo DNS** na aba **SSL / HTTPS** do site. A validação por DNS precisa da conta do provedor de DNS do domínio, que você acrescenta em **Configurações** → **Provedores de DNS**. Os nomes wildcard (`*.example.com`) sempre precisam de validação por DNS.
 - Para o próprio domínio do painel, o registro precisa apontar direto para o servidor, sem o proxy.
 
 **Para o próprio domínio do painel,** a aba **Certificado** diz "Isso precisa do servidor web" até você instalar um, porque é o servidor web que responde ao Let's Encrypt na porta 80. Instale-o antes na página **Sites**.

@@ -27,11 +27,13 @@ export function useJob(onDone) {
     }
   }
 
-  // resume picks up a job that is still running, for example after a reload.
+  // resume picks up a job that is still running, for example after a reload:
+  // one of kinds, or without kinds any job but one that runs aside (the disk
+  // usage scan), which holds up nothing on the page.
   async function resume(kinds) {
     try {
       const { jobs } = await api('GET', 'api/jobs')
-      const running = jobs.find((j) => j.status === 'running' && (!kinds || kinds.includes(j.kind)))
+      const running = jobs.find((j) => j.status === 'running' && (kinds ? kinds.includes(j.kind) : !j.aside))
       if (running && job.value?.id !== running.id) watch(running)
     } catch {
       // not important

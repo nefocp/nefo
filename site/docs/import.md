@@ -86,7 +86,7 @@ The plan says why a domain can't be imported, for example when a website here al
 ## What is not imported
 
 - **Mail**: mailboxes, forwarders, autoresponders and filters. Nefo has no mail server. Move mail to a mail service before you turn the old server off. For mail that the websites send, see [Mail and alerts](./mail-alerts).
-- **DNS zones**: Nefo runs no DNS server. Point the domains at this server where their DNS is managed, or with [DNS (Cloudflare)](./dns).
+- **DNS zones**: Nefo runs no DNS server. Point the domains at this server where their DNS is managed, or with [DNS](./dns).
 - **FTP accounts**: websites here use SFTP, one account per website (the website's **SFTP** tab).
 - Mailing lists, PostgreSQL databases, the files of the home folder outside the document roots, and cPanel's own settings.
 

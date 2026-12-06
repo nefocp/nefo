@@ -1,13 +1,13 @@
 ---
 title: Copias de seguridad
-description: Haz copias de seguridad de sitios web, bases de datos, carpetas y aplicaciones según una programación con retención, en este servidor, en un almacenamiento compatible con S3, en un servidor SFTP o en Google Drive, cifradas si quieres, y restáuralas con un clic, también en un servidor nuevo.
+description: Haz copias de seguridad de sitios web, bases de datos, carpetas, aplicaciones y los propios ajustes del panel cada pocas horas, todos los días o todas las semanas con retención, en este servidor, en un almacenamiento compatible con S3, en un servidor SFTP o en Google Drive, cifradas si quieres, y restáuralas con un clic, también en un servidor nuevo.
 ---
 
 # Copias de seguridad
 
-Nefo hace copias de seguridad de sitios web, bases de datos, carpetas y aplicaciones de la tienda de aplicaciones como archivos comprimidos `.tar.gz`, a mano o según una programación diaria o semanal con retención. Guarda cada copia de seguridad en el servidor y puede subir una copia a un almacenamiento compatible con S3, a un servidor SFTP o a Google Drive, cifrada con una frase de contraseña si quieres. Para restaurar solo hacen falta la copia de seguridad y escribir su nombre para confirmar, también en un servidor nuevo.
+Nefo hace copias de seguridad de sitios web, bases de datos, carpetas, aplicaciones de la tienda de aplicaciones y sus propios ajustes como archivos comprimidos `.tar.gz`, a mano o según una programación con retención: cada pocas horas, todos los días o todas las semanas, para un sitio web o para todos. Guarda cada copia de seguridad en el servidor y puede subir una copia a un almacenamiento compatible con S3, a un servidor SFTP o a Google Drive, cifrada con una frase de contraseña si quieres. Para restaurar solo hacen falta la copia de seguridad y escribir su nombre para confirmar, también en un servidor nuevo.
 
-Esta página trata de lo que contiene una copia de seguridad, las copias a mano y programadas, el almacenamiento remoto y su cifrado, la restauración y las alertas cuando falla una copia de seguridad. Para restaurar en otro servidor, consulta [Restaurar en un servidor nuevo](./restore-new-server).
+Esta página trata de lo que contiene una copia de seguridad, las copias a mano y programadas, los propios ajustes del panel, el almacenamiento remoto y su cifrado, la restauración y las alertas cuando falla una copia de seguridad. Para restaurar en otro servidor, o para trasladar un servidor entero, consulta [Restaurar en un servidor nuevo](./restore-new-server).
 
 ## Qué contiene una copia de seguridad {#what-a-backup-contains}
 
@@ -17,6 +17,7 @@ Esta página trata de lo que contiene una copia de seguridad, las copias a mano 
 | **Base de datos** | Un volcado SQL de una base de datos |
 | **Carpeta** | Cualquier carpeta del servidor, como `/etc/nginx` o `/opt/app`, con propietarios, permisos y enlaces simbólicos |
 | **Aplicación** | Una aplicación Docker de la tienda de aplicaciones: su carpeta en `/var/lib/panel-apps`, sus contraseñas guardadas, los datos de sus contenedores y los volcados de sus bases de datos (consulta [Copias de seguridad de aplicaciones](#app-backups)) |
+| **Ajustes del panel** | Lo que el panel configuró en este servidor más allá de las copias de seguridad de los propios sitios web: los ajustes y certificados de los sitios web, las tareas cron, los programas en segundo plano, las claves SFTP, las reglas del firewall, las alertas, los almacenamientos y las programaciones (consulta [Ajustes del panel](#panel-settings)) |
 
 Vincula una base de datos a su sitio web al crearla (consulta [Bases de datos](./databases#create-a-database)), para que la copia de seguridad del sitio web la incluya. Las copias de seguridad de sitios web omiten los enlaces simbólicos y los archivos especiales.
 
@@ -34,6 +35,7 @@ Cada copia de seguridad se guarda primero en este servidor, en `/var/backups/pan
 /var/backups/panel/site/example.com/example.com_20261126-030000.tar.gz
 /var/backups/panel/database/shop/shop_20261126-030000.tar.gz
 /var/backups/panel/folder/etc_nginx-1a2b3c4d/etc_nginx_20261126-030000.tar.gz
+/var/backups/panel/panel/web1/web1_20261126-030500.tar.gz
 ```
 
 Las carpetas tienen el modo `0700` y los archivos `0600`. El panel también anota una suma de verificación SHA-256 de cada archivo comprimido. Las copias de seguridad locales ocupan espacio en disco, así que vigila el disco y cuántas copias conservan tus programaciones.
@@ -43,8 +45,8 @@ Para copiar una copia de seguridad a tu computadora, abre su menú y selecciona 
 ## Hacer una copia ahora {#back-up-now}
 
 1. Ve a **Copias de seguridad** y selecciona **Hacer copia ahora**.
-2. Elige **Sitio web**, **Base de datos**, **Carpeta** o **Aplicación**. **Aplicación** aparece cuando hay instalada una aplicación de la tienda de aplicaciones.
-3. Elige el sitio web, la base de datos o la aplicación en **Copia de seguridad de**, o escribe una **Ruta de la carpeta** como `/etc/nginx`. Se sugieren las carpetas de las que ya se hicieron copias de seguridad.
+2. Elige **Sitio web**, **Base de datos**, **Carpeta**, **Aplicación** o **Ajustes del panel**. **Aplicación** aparece cuando hay instalada una aplicación de la tienda de aplicaciones.
+3. Elige el sitio web, la base de datos o la aplicación en **Copia de seguridad de**, o escribe una **Ruta de la carpeta** como `/etc/nginx`. Se sugieren las carpetas de las que ya se hicieron copias de seguridad. Para **Ajustes del panel**, **Copia de seguridad de** es el nombre de host de este servidor.
 4. Si hay un almacenamiento remoto configurado, puedes marcar **Subir también al almacenamiento remoto**.
 5. Selecciona **Hacer copia ahora**.
 
@@ -61,19 +63,21 @@ El panel rechaza estas carpetas, cualquier carpeta dentro de ellas y cualquier c
 - los datos del panel, `/var/lib/nefo`, y sus copias de seguridad, `/var/backups/panel`;
 - `/var/lib/panel-sftp`, `/var/lib/panel-acme` y `/var/lib/panel-quarantine`.
 
-Así, no se puede hacer copia de seguridad de `/var` ni de `/var/lib` completos, pero sí de `/var/www` o de `/etc`.
+Así, no se puede hacer copia de seguridad de `/var` ni de `/var/lib` completos, pero sí de `/var/www` o de `/etc`. Los propios ajustes del panel tienen un tipo de copia propio, **Ajustes del panel** (consulta [Ajustes del panel](#panel-settings)): guarda lo que necesita un servidor nuevo, sin el inicio de sesión del panel ni las claves que pertenecen a esta máquina.
 
 También se rechaza una carpeta cuya ruta pasa por un enlace simbólico que pudo crear o cambiar un usuario distinto de root, tanto para la copia de seguridad como para la restauración: si no, el usuario de un sitio web podría poner un enlace en lugar de una carpeta dentro del sitio, y la restauración vaciaría y llenaría la carpeta a la que apunta el enlace, como `/etc/profile.d`. Los enlaces que solo root puede cambiar, como `/lib` → `/usr/lib`, se siguen. Usa la ruta real de la carpeta.
 
 ## Copias de seguridad automáticas {#automatic-backups}
 
 1. Ve a **Copias de seguridad** y selecciona **Agregar programación**.
-2. Elige **Sitio web**, **Base de datos**, **Carpeta** o **Aplicación**, y el destino.
-3. En **Cuándo**, elige **Todos los días** o **Todas las semanas**. Para una copia semanal, elige el **Día**.
-4. Elige la **Hora**. Es la hora del servidor, y el formulario muestra su desfase respecto de UTC.
-5. Escribe el **Número de copias que se conservan**, de 1 a 365.
-6. Opcional: marca **Subir también al almacenamiento remoto**.
-7. Selecciona **Guardar programación**.
+2. Elige **Sitio web**, **Base de datos**, **Carpeta**, **Aplicación** o **Ajustes del panel**.
+3. En **Copia de seguridad de**, elige el destino, o **Todos los sitios web**, **Todas las bases de datos** o **Todas las aplicaciones** (consulta [Todos los sitios web, bases de datos o aplicaciones](#all-websites-databases-or-apps)).
+4. Para sitios web, opcional: escribe los **Archivos que no se copian** (consulta [Dejar archivos fuera](#leave-files-out)).
+5. En **Cuándo**, elige **Cada pocas horas**, **Todos los días** o **Todas las semanas**. Cada pocas horas: elige el intervalo en **Cada**. Todas las semanas: elige el **Día**.
+6. Elige la **Hora** o, para cada pocas horas, la hora del día en **Primera a las**. Es la hora del servidor, y el formulario muestra su desfase respecto de UTC.
+7. Escribe el **Número de copias que se conservan**, de 1 a 365.
+8. Opcional: marca **Subir también al almacenamiento remoto**.
+9. Selecciona **Guardar programación**.
 
 Para un sitio web hay un atajo: **Sitios web** → (sitio) → **Copias de seguridad** → **Todos los días a las 03:00**. Conserva 7 copias de seguridad.
 
@@ -81,17 +85,70 @@ La pestaña **Copias de seguridad automáticas** muestra las programaciones con 
 
 Cómo se ejecutan las programaciones:
 
-- El panel comprueba cada minuto. Si hay otra tarea en curso, la copia de seguridad espera al minuto siguiente.
+- El panel comprueba cada minuto. Si hay otra tarea en curso, la copia de seguridad espera al minuto siguiente. Nunca se ejecutan dos programaciones a la vez.
 - Si el servidor estaba apagado a la hora prevista, la copia de seguridad se hace en cuanto el panel vuelve a funcionar.
 - Una programación nueva espera a su primera hora prevista. Para tener una copia de seguridad de inmediato, usa también **Hacer copia ahora**.
+- Una programación para un solo destino empieza a la hora en punto. Una programación para todos los sitios web, bases de datos o aplicaciones, y una para los ajustes del panel, empieza entre 5 y 25 minutos después de la hora en punto, para que dos de ellas puestas a la misma hora no tengan que esperarse.
+- Las copias de seguridad programadas se ejecutan con menor prioridad (`nice` 10, y la prioridad de disco más baja de la clase best-effort de `ionice`), así que los sitios web mantienen su velocidad mientras se empaqueta el archivo comprimido. Una copia hecha con **Hacer copia ahora** se ejecuta con prioridad normal.
+
+### Cada pocas horas {#every-few-hours}
+
+**Cada pocas horas** hace la copia de seguridad cada 1, 2, 3, 4, 6, 8 o 12 horas, a las mismas horas todos los días: cada 6 horas desde las 03:00 se ejecuta a las 03:00, 09:00, 15:00 y 21:00. **Primera a las** ofrece solo las horas anteriores al final del primer intervalo, porque las demás horas dan la misma programación.
+
+Cada ejecución es una copia de seguridad completa, con el tamaño de una copia completa. Con el **Número de copias que se conservan** en 24 y una copia cada hora, se conservan las copias del último día. Vigila el disco, y el espacio del almacenamiento cuando se suben las copias.
+
+### Todos los sitios web, bases de datos o aplicaciones {#all-websites-databases-or-apps}
+
+**Todos los sitios web**, **Todas las bases de datos** y **Todas las aplicaciones** en **Copia de seguridad de** hacen una copia de seguridad de cada sitio web, cada base de datos (MariaDB o MySQL, y PostgreSQL) o cada aplicación de la tienda de aplicaciones del servidor, cada uno en su propia copia de seguridad, uno tras otro en una sola tarea. Los que se agregan más tarde se incluyen en la siguiente ejecución, sin cambiar la programación.
+
+- Marca en **Dejar fuera** los que la programación debe omitir. La pestaña **Copias de seguridad automáticas** los muestra después de **Sin copia:**.
+- El número de copias que se conservan cuenta para cada uno: una programación para todos los sitios web que conserva 7 guarda las 7 copias más recientes de cada sitio web.
+- Si falla la copia de uno, los demás siguen, y la programación muestra **Falló** con el error de cada uno que falló.
+- Un sitio web que ejecuta una aplicación Docker también recibe su copia de seguridad de aplicación, igual que con una programación solo para ese sitio web.
+
+### Dejar archivos fuera {#leave-files-out}
+
+Una programación de sitio web puede dejar fuera los archivos que el sitio no necesita recuperar después de una restauración: cachés, `node_modules`, registros. Escribe un patrón por línea en **Archivos que no se copian**. Los patrones son relativos a la carpeta del sitio web, como un `.gitignore` corto:
+
+| Patrón | Deja fuera |
+|---|---|
+| `wp-content/cache/` | Cada carpeta `wp-content/cache`, a cualquier profundidad, como `public/wp-content/cache`, y todo lo que contiene. Un nombre que termina en `/` solo coincide con carpetas |
+| `node_modules/` | Cada carpeta llamada `node_modules`, a cualquier profundidad |
+| `*.log` | Cada archivo cuyo nombre termina en `.log`, en cualquier lugar |
+| `/error_log` | `error_log` solo en la carpeta del sitio web: una `/` al principio solo coincide en el nivel superior |
+| `/public/storage/` | Solo la carpeta `public/storage` de la carpeta del sitio web: una `/` al principio ancla todo el patrón al nivel superior |
+
+`*` y `?` representan cualquier nombre o cualquier carácter dentro de un mismo nombre, y `[…]`, uno de un conjunto de caracteres. No existe `**`. Una programación puede tener hasta 50 patrones de hasta 200 caracteres cada uno. La pestaña **Copias de seguridad automáticas** los muestra después de **Deja fuera:**, y el registro de la copia de seguridad dice lo que dejó fuera.
+
+Una copia de seguridad anota los patrones que usó. Cuando la restauras, los archivos actuales del sitio web que coinciden con ellos se quedan como están, en lugar de eliminarse con el resto: una copia de seguridad que deja fuera `wp-content/uploads/` no vacía esa carpeta cuando se restaura.
 
 ### Retención {#retention}
 
-Después de cada copia de seguridad programada, el panel elimina las copias más antiguas de esa programación que superen el número que se conserva, en este servidor y en el almacenamiento remoto. Las copias de seguridad que hiciste a mano nunca se eliminan automáticamente.
+Después de cada copia de seguridad programada, el panel elimina las copias más antiguas de esa programación que superen el número que se conserva, en este servidor y en el almacenamiento remoto. En una programación de todos los sitios web, bases de datos o aplicaciones, cuenta por separado las copias de cada uno. Las copias de seguridad que hiciste a mano nunca se eliminan automáticamente.
 
 La copia de seguridad que hace Nefo antes de eliminar un sitio web (**Hacer antes una copia de seguridad del sitio web**) cuenta como hecha a mano: nunca se elimina automáticamente. Su nombre termina en `_before-delete_<date>-<time>.tar.gz`.
 
-Eliminar una programación la detiene. Sus copias de seguridad existentes se quedan. Eliminar un sitio web, una base de datos o una aplicación también elimina sus programaciones, y sus copias de seguridad se quedan en la página **Copias de seguridad**.
+Eliminar una programación la detiene. Sus copias de seguridad existentes se quedan. Eliminar un sitio web, una base de datos o una aplicación también elimina sus programaciones, y sus copias de seguridad se quedan en la página **Copias de seguridad**. Una programación para todos los sitios web, bases de datos o aplicaciones se queda: sigue haciendo copias de los demás.
+
+## Ajustes del panel {#panel-settings}
+
+La copia de seguridad de un sitio web recupera sus archivos y sus bases de datos. Lo que el panel configuró a su alrededor está en una copia de seguridad aparte, del tipo **Ajustes del panel**. Junto con las copias de seguridad de los sitios web en el mismo almacenamiento, permite trasladar el servidor entero a uno nuevo (consulta [Trasladar un servidor entero](./restore-new-server#move-a-whole-server)).
+
+Contiene:
+
+- el software que estaba instalado: el servidor web, las versiones de PHP, MariaDB o MySQL, PostgreSQL, Redis, las versiones de Node.js, Docker, fail2ban;
+- la lista de sitios web, bases de datos y aplicaciones y, para cada sitio web, los ajustes que su propia copia de seguridad no lleva: los límites de PHP, la protección con contraseña, las redirecciones, HTTPS y HSTS, la caché de páginas, la protección y las direcciones bloqueadas, su certificado con la clave privada, sus claves SFTP, su despliegue con Git con el secreto del webhook, su monitorización, su acceso a Redis, su registro de PHP lento y su límite de tiempo, y si la comprobación de caducidad del dominio lo deja fuera;
+- las tareas cron, los programas en segundo plano, las reglas del firewall y las redirecciones de puertos y si estaba activado, las jails de los sitios web, el bloqueo por país y la programación del análisis de todos los sitios web, los canales de alerta y el informe diario, los almacenamientos remotos con sus claves, las programaciones de copias de seguridad, las cuentas de proveedores de DNS con sus credenciales, el relé de correo, y cuánto tiempo se guardan el historial de monitorización y las bases de datos eliminadas.
+
+Nunca contiene la cuenta de administrador del panel (su contraseña y su clave de dos factores), sus sesiones, sus claves de API ni `/etc/nefo/config.json`, con el puerto del panel, la ruta de entrada, TLS y las claves que firman las sesiones: un servidor nuevo conserva los suyos. Tampoco contiene las contraseñas SFTP ni las claves de despliegue de Git.
+
+Haz su copia de seguridad como la de cualquier otro tipo: **Hacer copia ahora** → **Ajustes del panel**, o una programación. Una programación diaria de los ajustes del panel, que se suba al almacenamiento junto a una programación de **Todos los sitios web**, mantiene en el almacenamiento todo lo que necesita un servidor nuevo. El archivo comprimido es pequeño, sobre todo certificados: unos pocos kilobytes por sitio web, y se hace en un segundo o dos.
+
+::: warning
+Los ajustes del panel contienen secretos: las claves privadas de los certificados, las claves de los almacenamientos, los tokens de los canales de alerta, las credenciales de los proveedores de DNS. Como las demás copias de seguridad, en este servidor solo root puede leerlos. Cifra las copias remotas (consulta [Cifrar las copias](#encrypt-the-copies)).
+:::
+
+**Restaurar en este servidor** en una copia de los ajustes del panel no sobrescribe nada: muestra lo que la copia configuraría aquí y aplica solo lo que marques. Consulta [Trasladar un servidor entero](./restore-new-server#move-a-whole-server).
 
 ## Almacenamiento remoto {#remote-storage}
 
@@ -285,6 +342,7 @@ Qué reemplaza una restauración:
 | **Base de datos** | La base de datos se elimina, se vuelve a crear vacía y se llena con el volcado |
 | **Carpeta** | Primero, la copia de seguridad se descomprime junto al contenido actual. Solo cuando eso funcionó se reemplaza el contenido de la carpeta, así que una copia de seguridad dañada deja la carpeta como estaba. Los archivos agregados desde la copia de seguridad se eliminan. Vuelven los propietarios, los permisos y los enlaces simbólicos. Una carpeta que falta se crea |
 | **Aplicación** | Los contenedores de la aplicación se detienen, sus datos se reemplazan, los contenedores se vuelven a iniciar y se cargan los volcados de las bases de datos. También vuelven las contraseñas guardadas en la copia de seguridad. El archivo Compose y los archivos de secretos los vuelve a escribir el panel; nunca se toman de la copia de seguridad (consulta [Copias de seguridad de aplicaciones](#app-backups)) |
+| **Ajustes del panel** | No se reemplaza nada. **Restaurar en este servidor** muestra lo que la copia agregaría aquí y aplica lo que marques, y omite lo que ya existe (consulta [Trasladar un servidor entero](./restore-new-server#move-a-whole-server)) |
 
 Los volcados de las copias de seguridad de sitios web y bases de datos se cargan como una [importación](./databases#import) en la página **Bases de datos**: como un usuario temporal de MariaDB o MySQL que solo puede usar esa base de datos, así que un volcado nunca escribe en otra base de datos.
 
@@ -308,6 +366,8 @@ Las copias de seguridad hechas con Nefo 0.24.1 o posterior registran el tipo de 
 ## Restaurar en otro servidor {#restore-on-another-server}
 
 Un servidor nuevo con Nefo puede encontrar las copias de seguridad de tu almacenamiento remoto con **Buscar copias de seguridad**, agregarlas a su lista y restaurarlas, sitios web incluidos. Necesitas los datos de acceso del almacenamiento, y la frase de contraseña si las copias están cifradas. Consulta [Restaurar en un servidor nuevo](./restore-new-server).
+
+Para trasladar un servidor entero, haz también una copia de sus **Ajustes del panel**, junto a sus sitios web: el servidor nuevo restaura entonces los sitios web con sus ajustes, certificados, tareas cron, programas en segundo plano y todo lo demás de una vez. Consulta [Trasladar un servidor entero](./restore-new-server#move-a-whole-server).
 
 ## Copias de seguridad de aplicaciones {#app-backups}
 

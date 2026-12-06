@@ -10,6 +10,9 @@ import RowActions from '../components/RowActions.vue'
 import WpPasswordModal from '../components/WpPasswordModal.vue'
 import WpStagingModal from '../components/WpStagingModal.vue'
 import WpPushModal from '../components/WpPushModal.vue'
+import WpLoginModal from '../components/WpLoginModal.vue'
+import WpExtensions from '../components/WpExtensions.vue'
+import WpIntegrity from '../components/WpIntegrity.vue'
 import AppLogo from '../components/AppLogo.vue'
 import { usePageMeta } from '../page.js'
 
@@ -28,6 +31,9 @@ const statuses = reactive({}) // site id → { loading, data, error }
 const pwSite = ref(null)
 const stagingSite = ref(null)
 const pushSite = ref(null) // a staging copy, pushed to pushSite.staging_of
+const loginSite = ref(null)
+const extSite = ref(null)
+const intSite = ref(null)
 const { job, running: jobRunning, watch: watchJob, resume, clear: clearJob } = useJob(onJobDone)
 
 // load shows the list at once, then checks the sites.
@@ -99,11 +105,12 @@ async function update(s) {
   }
 }
 
-// toggle changes maintenance, debug or auto-updates.
+// toggle changes maintenance, debug, auto-updates or search engines.
 async function toggle(s, what, on) {
   clearMessages()
   if (what === 'maintenance' && on && !window.confirm(t('wp.maintenance_confirm', { domain: s.domain }))) return
-  const path = { maintenance: 'maintenance', debug: 'debug', auto_updates: 'auto-updates' }[what]
+  if (what === 'search_engines' && !on && !s.staging_of && !window.confirm(t('wp.noindex_confirm', { domain: s.domain }))) return
+  const path = { maintenance: 'maintenance', debug: 'debug', auto_updates: 'auto-updates', search_engines: 'search-engines' }[what]
   try {
     await api('PUT', `api/wordpress/${s.id}/${path}`, { on })
     notice.value = t(`wp.done_${what}_${on ? 'on' : 'off'}`, { domain: s.domain })
@@ -132,7 +139,9 @@ function actions(s) {
   const d = stat(s).data
   return [
     { label: t('wp.update'), icon: 'download', inline: true, disabled: jobRunning.value, onClick: () => update(s) },
-    { label: 'WP Admin', icon: 'external', href: `${s.url}/wp-admin/` },
+    { label: 'WP Admin', icon: 'wordpress', inline: true, disabled: s.disabled || !!d?.maintenance, onClick: () => { clearMessages(); loginSite.value = s } },
+    { label: t('wp.ext_open'), icon: 'package', onClick: () => { clearMessages(); extSite.value = s } },
+    { label: t('wp.int_open'), icon: 'shieldCheck', onClick: () => { clearMessages(); intSite.value = s } },
     d?.maintenance
       ? { label: t('wp.maintenance_turn_off'), icon: 'play', onClick: () => toggle(s, 'maintenance', false) }
       : { label: t('wp.maintenance_turn_on'), icon: 'stop', disabled: !d, onClick: () => toggle(s, 'maintenance', true) },
@@ -142,6 +151,9 @@ function actions(s) {
     d?.auto_updates
       ? { label: t('wp.auto_turn_off'), icon: 'refresh', onClick: () => toggle(s, 'auto_updates', false) }
       : { label: t('wp.auto_turn_on'), icon: 'refresh', disabled: !d, onClick: () => toggle(s, 'auto_updates', true) },
+    d?.noindex
+      ? { label: t('wp.index_turn_on'), icon: 'eye', onClick: () => toggle(s, 'search_engines', true) }
+      : { label: t('wp.index_turn_off'), icon: 'eyeOff', disabled: !d, onClick: () => toggle(s, 'search_engines', false) },
     { label: t('wp.reset_password'), icon: 'key', onClick: () => { clearMessages(); pwSite.value = s } },
     { label: t('wp.clone'), icon: 'copy', disabled: jobRunning.value, onClick: () => openStaging(s) },
     s.staging_of ? { label: t('wp.push'), icon: 'upload', disabled: jobRunning.value, onClick: () => { clearMessages(); pushSite.value = s } } : null,
@@ -152,6 +164,9 @@ function actions(s) {
 const typeLabel = (u) => t(`wp.type_${u.type}`)
 const needUpdate = computed(() => sites.value.filter((s) => { const d = stat(s).data; return d && !d.error && (d.core_update || (d.updates || []).length) }).length)
 const maintenanceOn = computed(() => sites.value.filter((s) => stat(s).data?.maintenance).length)
+// A live site that asks search engines not to index it: usually left over
+// from building the site. Staging copies do it on purpose.
+const hiddenLive = (s) => !!stat(s).data?.noindex && !s.staging_of
 usePageMeta(() => ({ sub: loaded.value ? t('pg.wp_sub', { n: sites.value.length }, sites.value.length) : '' }))
 </script>
 
@@ -247,7 +262,10 @@ usePageMeta(() => ({ sub: loaded.value ? t('pg.wp_sub', { n: sites.value.length 
                       <span v-if="stat(s).data?.maintenance" class="status-pill crit">{{ t('wp.maintenance') }}</span>
                       <span v-if="stat(s).data?.debug" class="status-pill warn">{{ t('wp.debug') }}</span>
                       <span v-if="stat(s).data?.auto_updates" class="status-pill ok">{{ t('wp.auto_updates') }}</span>
-                      <span v-if="stat(s).data && !stat(s).data.maintenance && !stat(s).data.debug && !stat(s).data.auto_updates" class="muted small">—</span>
+                      <span v-if="stat(s).data?.noindex" class="status-pill" :class="hiddenLive(s) ? 'warn' : ''" :title="hiddenLive(s) ? t('wp.noindex_warn', { domain: s.domain }) : ''">
+                        <Icon v-if="hiddenLive(s)" name="eyeOff" :size="13" />{{ t('wp.noindex') }}
+                      </span>
+                      <span v-if="stat(s).data && !stat(s).data.maintenance && !stat(s).data.debug && !stat(s).data.auto_updates && !stat(s).data.noindex" class="muted small">—</span>
                     </div>
                     <p v-if="stat(s).error || stat(s).data?.error" class="small text-crit pre-wrap wp-error">
                       {{ stat(s).error || t('wp.check_failed', { detail: stat(s).data.error }) }}
@@ -266,6 +284,9 @@ usePageMeta(() => ({ sub: loaded.value ? t('pg.wp_sub', { n: sites.value.length 
     <WpPasswordModal v-if="pwSite" :site="pwSite" @close="pwSite = null" />
     <WpStagingModal v-if="stagingSite" :site="stagingSite" @close="stagingSite = null" @started="stagingStarted" />
     <WpPushModal v-if="pushSite" :site="pushSite" :live="pushSite.staging_of" @close="pushSite = null" @started="pushStarted" />
+    <WpLoginModal v-if="loginSite" :site="loginSite" @close="loginSite = null" />
+    <WpExtensions v-if="extSite" :site="extSite" @close="extSite = null" @changed="loadStatus(extSite)" />
+    <WpIntegrity v-if="intSite" :site="intSite" @close="intSite = null" />
   </div>
 </template>
 

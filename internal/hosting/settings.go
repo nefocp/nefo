@@ -184,10 +184,10 @@ func waitGone(path string, timeout time.Duration) {
 }
 
 // Log kinds for SiteLog.
-var logKinds = map[string]bool{"access": true, "error": true, "php": true}
+var logKinds = map[string]bool{"access": true, "error": true, "php": true, "slow": true}
 
-// SiteLog returns the last lines of a site's access or error log, or
-// of its PHP error log.
+// SiteLog returns the last lines of a site's access or error log, of its
+// PHP error log, or of its PHP slow log ("slow").
 func (m *Manager) SiteLog(ctx context.Context, id int64, kind string, lines int) (string, error) {
 	if !logKinds[kind] {
 		return "", usererr.New("invalid_log")
@@ -204,6 +204,9 @@ func (m *Manager) SiteLog(ctx context.Context, id int64, kind string, lines int)
 	}
 	var f *os.File
 	switch kind {
+	case "slow":
+		// Whole entries: up to 20 lines each (phpslow.go).
+		return m.readSlowLog(site.Domain, lines)
 	case "access", "error":
 		f, err = os.Open(filepath.Join(m.web().logDir(), site.Domain+"."+kind+".log"))
 	case "php":

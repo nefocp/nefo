@@ -127,7 +127,7 @@ Gogs cũng làm tương tự: ở bước 1, chọn Gogs.
 
 ### Panel kiểm tra webhook thế nào {#how-the-panel-checks-a-webhook}
 
-- GitHub, Gitea, Forgejo và Gogs ký mỗi webhook bằng secret (HMAC-SHA256). GitLab gửi chính secret đó. Webhook có chữ ký sai hoặc thiếu chữ ký nhận HTTP 401 và được ghi lại cùng địa chỉ IP của bên gửi. Với OpenLiteSpeed, vốn chuyển nguyên các header địa chỉ do bên gửi tự đặt mà không kiểm tra, nhật ký ghi `local` thay cho địa chỉ.
+- GitHub, Gitea, Forgejo và Gogs ký mỗi webhook bằng secret (HMAC-SHA256). GitLab gửi chính secret đó. Webhook có chữ ký sai hoặc thiếu chữ ký nhận HTTP 401 và được ghi lại cùng địa chỉ IP của bên gửi.
 - Mật khẩu bảo vệ và tường lửa web của website không áp dụng cho đường dẫn webhook, nên bạn không cần tạo ngoại lệ cho nó.
 - Nefo chạy mỗi lần một tác vụ. Nếu có tác vụ khác đang chạy khi push tới, việc triển khai sẽ chờ và được thử lại mỗi 15 giây, trong tối đa một giờ. Nhiều lần push trong lúc chờ chỉ cần một lần triển khai: nó lấy commit mới nhất.
 - **Tạo secret mới** sẽ thay secret. Các lần push bị từ chối cho đến khi bạn dán secret mới vào webhook của kho.

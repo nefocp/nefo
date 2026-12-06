@@ -360,6 +360,73 @@ var migrations = []string{
 		db         INTEGER NOT NULL UNIQUE,
 		created_at INTEGER NOT NULL
 	);`,
+	// 30: disk I/O, I/O wait and swap in the monitoring history (NULL for
+	// samples taken before), and span, the seconds a row covers: 60 for a
+	// sample, more for the averages that replace older samples (see
+	// metrics.go). Domain expiry (domains.go): the registration expiry of
+	// each registrable domain, looked up by RDAP, and the websites whose
+	// domains are not looked up.
+	`ALTER TABLE metrics ADD COLUMN span       INTEGER NOT NULL DEFAULT 60;
+	ALTER TABLE metrics ADD COLUMN disk_rd    REAL;
+	ALTER TABLE metrics ADD COLUMN disk_wr    REAL;
+	ALTER TABLE metrics ADD COLUMN disk_rio   REAL;
+	ALTER TABLE metrics ADD COLUMN disk_wio   REAL;
+	ALTER TABLE metrics ADD COLUMN iowait     REAL;
+	ALTER TABLE metrics ADD COLUMN swap_used  REAL;
+	ALTER TABLE metrics ADD COLUMN swap_total REAL;
+	CREATE TABLE IF NOT EXISTS domain_expiry (
+		domain         TEXT    PRIMARY KEY,
+		expires        INTEGER NOT NULL DEFAULT 0,
+		status         TEXT    NOT NULL DEFAULT '',
+		error          TEXT    NOT NULL DEFAULT '',
+		checked_at     INTEGER NOT NULL DEFAULT 0,
+		warned_level   INTEGER NOT NULL DEFAULT 0,
+		warned_expires INTEGER NOT NULL DEFAULT 0
+	) WITHOUT ROWID;
+	CREATE TABLE IF NOT EXISTS domain_ignore (
+		site_id INTEGER PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE
+	);`,
+	// 31: DNS provider accounts (see dnsaccounts.go,
+	// hosting/dnsaccounts.go): credentials is a JSON object whose keys the
+	// provider names. The Cloudflare API token of older versions (the
+	// setting cloudflare_token) becomes the first account, so existing
+	// setups keep working. The setting stays, for a downgrade: see
+	// legacyCloudflareKey in dnsaccounts.go. AUTOINCREMENT: the id of a
+	// deleted account is never given to a new one, so a zone reference
+	// "<account>-<zone>" kept somewhere never points at another account.
+	`CREATE TABLE IF NOT EXISTS dns_accounts (
+		id          INTEGER PRIMARY KEY AUTOINCREMENT,
+		provider    TEXT    NOT NULL,
+		label       TEXT    NOT NULL DEFAULT '',
+		credentials TEXT    NOT NULL,
+		created_at  INTEGER NOT NULL
+	);
+	INSERT INTO dns_accounts (provider, label, credentials, created_at)
+		SELECT 'cloudflare', '', json_object('token', value), CAST(strftime('%s', 'now') AS INTEGER)
+		FROM settings WHERE key = 'cloudflare_token' AND value <> '';`,
+	// 32: more flexible backup schedules: every few hours (frequency
+	// "hourly", every_hours), a target "*" for all websites, databases or
+	// apps (and the panel's own backup), patterns of website files to leave
+	// out and targets an "all" schedule skips (one per line). Existing
+	// schedules keep their values.
+	`ALTER TABLE backup_schedules ADD COLUMN every_hours INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE backup_schedules ADD COLUMN excludes    TEXT    NOT NULL DEFAULT '';
+	ALTER TABLE backup_schedules ADD COLUMN skip        TEXT    NOT NULL DEFAULT '';`,
+	// 33: a website's PHP-FPM slow log (request_slowlog_timeout, in
+	// seconds, 0 for off) and its hard time limit
+	// (request_terminate_timeout, 0 for none); see hosting/phpslow.go. A
+	// website without a row has neither.
+	`CREATE TABLE IF NOT EXISTS site_php (
+		site_id   INTEGER PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE,
+		slowlog   INTEGER NOT NULL DEFAULT 0,
+		terminate INTEGER NOT NULL DEFAULT 0
+	);`,
+	// 34: the TCP ports a background program may listen on ("8080,8081",
+	// "" for none); it may listen on no other (see internal/bindfilter).
+	// NULL for the existing ones: they run without the filter until the
+	// panel sees them running and fills in the ports they listen on
+	// (daemons.LearnPorts), or the administrator saves them.
+	`ALTER TABLE daemons ADD COLUMN ports TEXT;`,
 }
 
 // Open opens (and creates or upgrades) the database in dataDir.

@@ -5,7 +5,7 @@ description: O dashboard, as tarefas cron, os serviços, os programas em segundo
 
 # Ferramentas do sistema
 
-O **Dashboard** mostra ao vivo a CPU, a memória, o disco e a carga do servidor, com 7 dias de histórico, e lista o que precisa de atenção. As ferramentas de servidor do Nefo também gerenciam tarefas cron, serviços systemd, programas em segundo plano que precisam continuar rodando, processos e portas em escuta, logins SSH e um terminal root no navegador, e reiniciam o painel ou o servidor.
+O **Dashboard** mostra ao vivo a CPU, a memória, o disco e a carga do servidor, com até 90 dias de histórico, e lista o que precisa de atenção. As ferramentas de servidor do Nefo também gerenciam tarefas cron, serviços systemd, programas em segundo plano que precisam continuar rodando, processos e portas em escuta, logins SSH e um terminal root no navegador, e reiniciam o painel ou o servidor.
 
 Esta página trata de cada uma dessas ferramentas, e de onde encontrar os logs. A maioria delas fica no grupo **Servidor** do menu à esquerda. As atualizações do sistema operacional, o swap, o fuso horário e o nome do host, o TCP BBR e a limpeza de disco ficam na página [Sistema](./os).
 
@@ -16,11 +16,30 @@ O **Dashboard** abre depois do login.
 - O topo da página mostra o nome do servidor, o sistema operacional, o uptime, o número de CPUs e a memória. Em uma VPS que é um contêiner (LXC), a memória é o limite do contêiner, marcado como "limite do contêiner" (veja [Uma VPS que é um contêiner](./first-steps#a-vps-that-is-a-container)). Os botões ali permitem **Procurar atualizações**, abrir o **Terminal** e usar o menu **Energia**.
 - Quatro medidores mostram ao vivo a **Carga do sistema**, a CPU, a **Memória** e o **Disco /**. Eles se atualizam a cada 5 segundos. A carga do sistema é a média de carga de 1 minuto dividida pelo número de CPUs.
 - Os blocos contam sites, bancos de dados, contas SFTP, tarefas cron, backups e riscos de segurança. Selecione um bloco para abrir a página dele. Quando não há nenhum problema sério aberto, o bloco **Riscos de segurança** mostra quando a [verificação de segurança](./security-check) rodou pela última vez.
-- **Histórico de recursos** desenha um gráfico de CPU, RAM, disco, carga ou rede, em 1 hora, 24 horas ou 7 dias. Embaixo do gráfico ficam os valores **Agora**, **Média** e **Máximo**. Para a rede, ele mostra as taxas de **Entrada** e **Saída** e os totais do período.
+- **Histórico de recursos** desenha um gráfico de CPU, RAM, disco, carga, rede, **E/S de disco** ou **Swap**, em 1 hora, 24 horas, 7 dias, 30 dias ou 90 dias. Os períodos mais longos aparecem quando o histórico é guardado por esse tempo (veja [Por quanto tempo o histórico é guardado](#history-retention)). Embaixo do gráfico ficam os valores **Agora**, **Média** e **Máximo**. Para a rede, ele mostra as taxas de **Entrada** e **Saída** e os totais do período.
 - **Precisa de atenção** lista os problemas que precisam de você, os piores primeiro.
 - **Software instalado** mostra os principais componentes e o estado deles.
 
-O painel registra a carga a cada minuto e guarda 7 dias de histórico. Depois de uma instalação nova, os gráficos aparecem depois de alguns minutos. A parte de baixo do menu à esquerda também mostra o uso atual de CPU e RAM.
+O painel registra a carga a cada minuto. A CPU no gráfico é a média de cada minuto. Depois de uma instalação nova, os gráficos aparecem depois de alguns minutos. A parte de baixo do menu à esquerda também mostra o uso atual de CPU e RAM.
+
+### E/S de disco e swap {#disk-io-and-swap}
+
+- **E/S de disco** desenha os bytes lidos e gravados por segundo, com **Leitura** e **Gravação** acima do gráfico, e as **IOPS**: as requisições de leitura e de gravação por segundo. **Espera de E/S** é a parte do tempo de CPU gasta esperando os discos. Uma espera de E/S alta enquanto a CPU está ociosa no resto significa que é o disco que deixa o servidor lento.
+- Os números vêm do `/proc/diskstats` do kernel, só para os discos do servidor: `sda`, `vda`, `xvda`, `nvme0n1`, `mmcblk0` e afins. Partições, dispositivos loop, discos de RAM, `zram`, LVM (`dm-*`) e RAID por software (`md*`) ficam de fora, para que a mesma gravação não seja contada duas vezes. Em um contêiner (LXC), o que o contêiner vê depende do host: a aba pode ficar vazia.
+- **Swap** desenha o swap em uso, com o tamanho dele acima do gráfico. Em um servidor sem swap, a aba avisa isso e leva à página [Sistema](./os), onde você pode acrescentar um arquivo de swap.
+- As amostras coletadas antes da atualização para esta versão não têm E/S de disco nem swap. Essas abas se preenchem a partir da atualização.
+
+### Por quanto tempo o histórico é guardado {#history-retention}
+
+Embaixo do gráfico, **Manter o histórico por** define por quanto tempo o painel guarda o histórico: **7 dias** (o padrão), **30 dias** ou **90 dias**.
+
+- Os últimos 7 dias guardam um ponto por minuto.
+- De 7 a 30 dias atrás, os pontos viram médias de 5 minutos.
+- Com mais de 30 dias, eles viram médias de uma hora.
+
+As médias perdem os picos curtos: um pico de CPU de um minuto aparece mais baixo em uma média de 5 minutos ou de uma hora. O histórico fica no próprio banco de dados do painel. Ele ocupa cerca de 1,2 MB para 7 dias, 2 MB para 30 dias e 2,1 MB para 90 dias. Um gráfico de 90 dias carrega em cerca de um décimo de segundo.
+
+Uma escolha mais curta apaga o histórico mais antigo, por isso o painel pergunta antes. As médias e a exclusão rodam em segundo plano, logo depois que você muda a configuração e depois uma vez por hora; se o painel parar no meio, a próxima execução termina o trabalho.
 
 ### O que "Precisa de atenção" verifica {#what-needs-attention-checks}
 
@@ -80,6 +99,7 @@ Em cada campo, use `*` para todos os valores, uma lista como `1,15`, um interval
 - A saída e os erros do comando são acrescentados ao log da tarefa, `/var/log/panel-cron/<id>.log`, que pertence ao usuário da tarefa.
 - Um `%` no comando funciona como foi digitado: o painel o escapa para o cron.
 - Uma tarefa para de rodar quando o usuário dela deixa de existir, por exemplo depois que você exclui o site.
+- Uma tarefa do usuário de um site não pode escutar em uma porta (ela ainda pode se conectar a qualquer lugar): veja o [filtro de portas](./security-check#bind-filter). As tarefas que rodam como root não são filtradas. Um programa que precisa continuar escutando deve ficar em [Programas em segundo plano](#background-programs), com as suas portas.
 
 ### Rodar, conferir e alterar uma tarefa {#run-check-and-change-a-job}
 
@@ -139,7 +159,8 @@ Os programas em segundo plano são comandos que precisam continuar rodando, como
 4. Se quiser, defina a **Pasta de trabalho**: uma pasta dentro da pasta do site, como `app`. Deixe vazio para usar a própria pasta do site.
 5. Informe o **Comando**: um programa com os seus argumentos, em uma linha, com até 1000 caracteres.
 6. Se quiser, acrescente **Variáveis de ambiente**: uma `NAME=value` por linha, até 20. No servidor, só o root pode lê-las.
-7. Deixe **Iniciar agora e quando o servidor iniciar** marcado e selecione **Criar**.
+7. Se o programa escuta em portas, como um servidor websocket, informe-as em **Portas em que escuta**: portas TCP a partir de 1024, separadas por vírgulas, no máximo 8. Deixe vazio para um worker de fila.
+8. Deixe **Iniciar agora e quando o servidor iniciar** marcado e selecione **Criar**.
 
 Para um site PHP, o link **Usar o worker de fila do Laravel** preenche `php8.3 artisan queue:work --sleep=3 --tries=3 --max-time=3600`, com a versão do PHP do site.
 
@@ -150,6 +171,8 @@ Para um site PHP, o link **Usar o worker de fila do Laravel** preenche `php8.3 a
 - Na inicialização do sistema, ele inicia depois do MariaDB e do Redis.
 - Ele roda com as proteções do systemd: `/usr`, `/boot` e `/etc` ficam somente leitura, `/home` e `/root` ficam ocultos, e ele tem o seu próprio `/tmp`.
 - A pasta de trabalho precisa existir e ficar dentro da pasta do site, também através de links simbólicos.
+- Ele só pode escutar nas portas do seu campo **Portas em que escuta**, por meio do [filtro de portas](./security-check#bind-filter). O Nefo recusa uma porta que o painel, o MariaDB, o PostgreSQL, o Redis, o Memcached, um site de app ou outro programa já usa.
+- Um programa criado antes do Nefo 0.27.0 ainda não tem portas. A lista mostra "pode escutar em qualquer porta até o painel vê-lo rodando". Enquanto ele roda, o painel o verifica a cada hora e guarda as portas em que ele escuta nesse momento. Salvar o programa com portas aplica o filtro a ele na hora.
 - A saída dele vai para o journal do sistema.
 
 ### Controlar um programa {#control-a-program}

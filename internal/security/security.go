@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -37,6 +38,9 @@ type Manager struct {
 	shadow    string   // /etc/shadow
 	group     string   // /etc/group
 	procNet   []string // replaceable in tests
+	// hasIptables reports whether the iptables command exists (nil: look
+	// it up); replaceable in tests.
+	hasIptables func() bool
 
 	// webPorts lists the ports the installed web server needs ("80/tcp",
 	// "443/tcp"…), or nothing when there is none. See SetWebPorts.
@@ -45,6 +49,16 @@ type Manager struct {
 	// chown gives a file or folder inside root to an account, without
 	// following a symbolic link; replaceable in tests.
 	chown func(root *os.Root, name string, uid, gid int) error
+
+	// webJails gives the website jails' settings and logs (webjails.go).
+	webJails WebJailSource
+	// country is server-wide country blocking (countryblock.go).
+	country countryState
+	// fwdPaths are port forwarding's files (forward.go), for tests.
+	fwdPaths forwardPaths
+	// forwards gives the port forwards (SetForwardSource): country
+	// blocking covers a forward's outside port with its target's.
+	forwards func(ctx context.Context) []Forward
 }
 
 // New returns a Manager. panelPort is the panel's own port, which is
@@ -1116,7 +1130,10 @@ func (m *Manager) InstallFail2ban(ctx context.Context, lg Logger) error {
 	if err := run.Apt(ctx, m.run, lg, "update"); err != nil {
 		return err
 	}
-	if err := run.Apt(ctx, m.run, lg, "install", "--no-install-recommends", "fail2ban", "python3-systemd"); err != nil {
+	// nftables: fail2ban's default ban action on Debian 13 and Ubuntu
+	// 24.04 and 26.04 runs nft, which minimal images lack (Debian 12's is
+	// iptables).
+	if err := run.Apt(ctx, m.run, lg, "install", "--no-install-recommends", "fail2ban", "python3-systemd", "nftables"); err != nil {
 		return err
 	}
 	lg.Logf("Configuring the jails for SSH and the panel")
@@ -1148,14 +1165,27 @@ ignoreregex =
 journalmatch = _SYSTEMD_UNIT=nefo.service
 `
 
-func (m *Manager) jailConf(sshPort int) string {
+// jailConf renders the sshd and panel jails; ignore are the addresses no
+// jail bans (the never-ban list of the website jails' settings).
+func (m *Manager) jailConf(sshPort int, ignore []string) string {
+	ignoreLine := ""
+	if len(ignore) > 0 {
+		ignoreLine = "ignoreip = 127.0.0.1/8 ::1 " + strings.Join(ignore, " ") + "\n"
+	}
+	if !m.iptablesPresent() {
+		// Debian 12's fail2ban bans with iptables by default, and Debian 12
+		// without ufw has no iptables command: every ban would fail
+		// silently. Where the command exists, the system's choice stays.
+		ignoreLine += "# No iptables command on this server: bans use nftables.\n" +
+			"banaction = nftables-multiport\nbanaction_allports = nftables-allports\n"
+	}
 	return fmt.Sprintf(`# Managed by the panel. Do not edit: the panel rewrites this file.
 [DEFAULT]
 bantime = 1h
 findtime = 10m
 maxretry = 5
 backend = systemd
-
+%s
 [sshd]
 enabled = true
 port = %d
@@ -1165,7 +1195,23 @@ enabled = true
 port = %s
 filter = panel
 maxretry = 10
-`, sshPort, m.jailPorts())
+`, ignoreLine, sshPort, m.jailPorts())
+}
+
+// iptablesPresent reports whether the iptables command exists.
+func (m *Manager) iptablesPresent() bool {
+	if m.hasIptables != nil {
+		return m.hasIptables()
+	}
+	if _, err := exec.LookPath("iptables"); err == nil {
+		return true
+	}
+	for _, p := range []string{"/usr/sbin/iptables", "/sbin/iptables"} {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // jailPorts are the ports the panel's jail bans an address from: the
@@ -1187,18 +1233,17 @@ func (m *Manager) writeFail2ban(ctx context.Context, sshPort int, install bool) 
 			return false, nil
 		}
 	}
-	changed := false
-	for path, content := range map[string]string{m.f2bFilter: f2bFilterConf, m.f2bJail: m.jailConf(sshPort)} {
-		if old, err := os.ReadFile(path); err == nil && string(old) == content {
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return changed, err
-		}
-		if err := fsutil.WriteFileAtomic(path, []byte(content), 0o644); err != nil {
-			return changed, err
-		}
-		changed = true
+	var ignore []string
+	if m.webJails != nil {
+		cfg, _, _ := m.webJails(ctx)
+		ignore = cfg.Ignore
+	}
+	files := m.webJailFiles(ctx)
+	files[m.f2bFilter] = f2bFilterConf
+	files[m.f2bJail] = m.jailConf(sshPort, ignore)
+	changed, err := writeFiles(files)
+	if err != nil {
+		return changed, err
 	}
 	if changed && !install {
 		// Only if it is running: a fail2ban the administrator stopped stays

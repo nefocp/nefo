@@ -1,13 +1,13 @@
 ---
 title: Backups
-description: Faça backup de sites, bancos de dados, pastas e apps com agendamento e retenção, neste servidor, em armazenamento compatível com S3, em um servidor SFTP ou no Google Drive, criptografados se você quiser, e restaure-os com um clique, inclusive em um novo servidor.
+description: Faça backup de sites, bancos de dados, pastas, apps e das configurações do próprio painel a cada poucas horas, todo dia ou toda semana, com retenção, neste servidor, em armazenamento compatível com S3, em um servidor SFTP ou no Google Drive, criptografados se você quiser, e restaure-os com um clique, inclusive em um novo servidor.
 ---
 
 # Backups
 
-O Nefo faz backup de sites, bancos de dados, pastas e apps da loja de aplicativos como arquivos compactados `.tar.gz`, manualmente ou com um agendamento diário ou semanal, com retenção. Ele guarda cada backup no servidor e pode enviar uma cópia para um armazenamento compatível com S3, um servidor SFTP ou o Google Drive, criptografada com uma frase secreta se você quiser. Uma restauração só precisa do backup e do nome dele digitado para confirmar, inclusive em um novo servidor.
+O Nefo faz backup de sites, bancos de dados, pastas, apps da loja de aplicativos e das suas próprias configurações como arquivos compactados `.tar.gz`, manualmente ou com um agendamento com retenção: a cada poucas horas, todo dia ou toda semana, para um site ou para todos eles. Ele guarda cada backup no servidor e pode enviar uma cópia para um armazenamento compatível com S3, um servidor SFTP ou o Google Drive, criptografada com uma frase secreta se você quiser. Uma restauração só precisa do backup e do nome dele digitado para confirmar, inclusive em um novo servidor.
 
-Esta página trata do que um backup contém, do backup manual e agendado, do armazenamento remoto e da criptografia dele, da restauração e dos alertas quando um backup falha. Para restaurar em outro servidor, veja [Restaurar em um novo servidor](./restore-new-server).
+Esta página trata do que um backup contém, do backup manual e agendado, das configurações do próprio painel, do armazenamento remoto e da criptografia dele, da restauração e dos alertas quando um backup falha. Para restaurar em outro servidor, ou para mover um servidor inteiro, veja [Restaurar em um novo servidor](./restore-new-server).
 
 ## O que um backup contém {#what-a-backup-contains}
 
@@ -17,6 +17,7 @@ Esta página trata do que um backup contém, do backup manual e agendado, do arm
 | **Banco de dados** | Um dump SQL de um banco de dados |
 | **Pasta** | Qualquer pasta do servidor, como `/etc/nginx` ou `/opt/app`, com proprietários, permissões e links simbólicos |
 | **App** | Um app Docker da loja de aplicativos: a pasta dele em `/var/lib/panel-apps`, as senhas salvas dele, os dados dos contêineres dele e dumps dos bancos de dados dele (veja [Backups de apps](#app-backups)) |
+| **Configurações do painel** | O que o painel configurou neste servidor além dos próprios backups dos sites: as configurações e os certificados dos sites, as tarefas cron, os programas em segundo plano, as chaves SFTP, as regras do firewall, os alertas, os armazenamentos e os agendamentos (veja [Configurações do painel](#panel-settings)) |
 
 Ligue um banco de dados ao site dele quando você o criar (veja [Bancos de dados](./databases#create-a-database)), para que o backup do site o inclua. Os backups de sites deixam de fora os links simbólicos e os arquivos especiais.
 
@@ -34,6 +35,7 @@ Todo backup é salvo primeiro neste servidor, em `/var/backups/panel`:
 /var/backups/panel/site/example.com/example.com_20261126-030000.tar.gz
 /var/backups/panel/database/shop/shop_20261126-030000.tar.gz
 /var/backups/panel/folder/etc_nginx-1a2b3c4d/etc_nginx_20261126-030000.tar.gz
+/var/backups/panel/panel/web1/web1_20261126-030500.tar.gz
 ```
 
 As pastas têm o modo `0700` e os arquivos, `0600`. O painel também registra um checksum SHA-256 de cada arquivo compactado. Os backups locais ocupam espaço em disco, por isso fique de olho no disco e em quantos backups os seus agendamentos mantêm.
@@ -43,8 +45,8 @@ Para copiar um backup para o seu computador, abra o menu dele e selecione **Baix
 ## Fazer backup agora {#back-up-now}
 
 1. Vá até **Backups** e selecione **Fazer backup agora**.
-2. Escolha **Site**, **Banco de dados**, **Pasta** ou **App**. **App** aparece assim que um app da loja de aplicativos é instalado.
-3. Escolha o site, o banco de dados ou o app em **Backup de**, ou digite um **Caminho da pasta**, como `/etc/nginx`. As pastas que já tiveram backup são sugeridas.
+2. Escolha **Site**, **Banco de dados**, **Pasta**, **App** ou **Configurações do painel**. **App** aparece assim que um app da loja de aplicativos é instalado.
+3. Escolha o site, o banco de dados ou o app em **Backup de**, ou digite um **Caminho da pasta**, como `/etc/nginx`. As pastas que já tiveram backup são sugeridas. Para **Configurações do painel**, **Backup de** é o nome de host deste servidor.
 4. Se houver um armazenamento remoto configurado, você pode marcar **Enviar também para o armazenamento remoto**.
 5. Selecione **Fazer backup agora**.
 
@@ -61,19 +63,21 @@ O painel recusa estas pastas, qualquer pasta dentro delas e qualquer pasta que c
 - os dados do painel, `/var/lib/nefo`, e os backups dele, `/var/backups/panel`;
 - `/var/lib/panel-sftp`, `/var/lib/panel-acme` e `/var/lib/panel-quarantine`.
 
-Por isso `/var` e `/var/lib` não podem ter backup inteiros, mas `/var/www` ou `/etc` podem.
+Por isso `/var` e `/var/lib` não podem ter backup inteiros, mas `/var/www` ou `/etc` podem. As configurações do próprio painel têm um tipo só delas, **Configurações do painel** (veja [Configurações do painel](#panel-settings)): esse tipo guarda o que um novo servidor precisa receber, sem o login do painel e sem as chaves que pertencem a esta máquina.
 
 Uma pasta cujo caminho passa por um link simbólico que um usuário diferente do root pode ter criado ou alterado também é recusada, no backup e na restauração: do contrário, o usuário de um site poderia pôr um link no lugar de uma pasta dentro do site, e a restauração esvaziaria e preencheria a pasta para a qual o link aponta, como `/etc/profile.d`. Links que só o root pode alterar, como `/lib` → `/usr/lib`, são seguidos. Use o caminho real da pasta.
 
 ## Backups automáticos {#automatic-backups}
 
 1. Vá até **Backups** e selecione **Adicionar agendamento**.
-2. Escolha **Site**, **Banco de dados**, **Pasta** ou **App**, e o alvo.
-3. Em **Quando**, escolha **Todo dia** ou **Toda semana**. Para um backup semanal, escolha o **Dia**.
-4. Escolha a **Hora**. É a hora do servidor, e o formulário mostra a diferença dela para o UTC.
-5. Informe o **Número de backups a manter**, de 1 a 365.
-6. Opcional: marque **Enviar também para o armazenamento remoto**.
-7. Selecione **Salvar agendamento**.
+2. Escolha **Site**, **Banco de dados**, **Pasta**, **App** ou **Configurações do painel**.
+3. Em **Backup de**, escolha o alvo, ou **Todos os sites**, **Todos os bancos de dados** ou **Todos os apps** (veja [Todos os sites, bancos de dados ou apps](#all-websites-databases-or-apps)).
+4. Para sites, opcional: liste os **Arquivos que ficam de fora** (veja [Deixar arquivos de fora](#leave-files-out)).
+5. Em **Quando**, escolha **A cada poucas horas**, **Todo dia** ou **Toda semana**. A cada poucas horas: escolha o intervalo em **A cada**. Toda semana: escolha o **Dia**.
+6. Escolha a **Hora** ou, nos backups a cada poucas horas, a hora da primeira execução do dia em **Primeira às**. É a hora do servidor, e o formulário mostra a diferença dela para o UTC.
+7. Informe o **Número de backups a manter**, de 1 a 365.
+8. Opcional: marque **Enviar também para o armazenamento remoto**.
+9. Selecione **Salvar agendamento**.
 
 Para um site há um atalho: **Sites** → (site) → **Backups** → **Todo dia às 03:00**. Ele mantém 7 backups.
 
@@ -81,17 +85,70 @@ A aba **Backups automáticos** lista os agendamentos com a última execução, *
 
 Como os agendamentos rodam:
 
-- O painel confere a cada minuto. Se outra tarefa estiver rodando, o backup espera o minuto seguinte.
+- O painel confere a cada minuto. Se outra tarefa estiver rodando, o backup espera o minuto seguinte. Dois agendamentos nunca rodam ao mesmo tempo.
 - Se o servidor estava desligado na hora planejada, o backup roda assim que o painel voltar a rodar.
 - Um agendamento novo espera a sua primeira hora planejada. Para ter um backup na hora, use também **Fazer backup agora**.
+- Um agendamento para um único alvo começa na hora cheia. Um agendamento para todos os sites, bancos de dados ou apps, e um para as configurações do painel, começa entre 5 e 25 minutos depois da hora cheia, para que dois deles marcados para a mesma hora não fiquem esperando um pelo outro.
+- Os backups agendados rodam com prioridade mais baixa (`nice` 10 e a menor prioridade de disco da classe best-effort do `ionice`), por isso os sites mantêm a velocidade enquanto o arquivo compactado é montado. Um backup feito com **Fazer backup agora** roda com prioridade normal.
+
+### A cada poucas horas {#every-few-hours}
+
+**A cada poucas horas** roda o backup a cada 1, 2, 3, 4, 6, 8 ou 12 horas, nos mesmos horários todo dia: a cada 6 horas a partir das 03:00, ele roda às 03:00, 09:00, 15:00 e 21:00. **Primeira às** só oferece as horas antes do fim do primeiro intervalo, já que as outras horas resultariam no mesmo agendamento.
+
+Cada execução é um backup completo, com o tamanho de um backup completo. Com o **Número de backups a manter** em 24 e um backup a cada hora, ficam guardados os backups do último dia. Fique de olho no disco, e no espaço do armazenamento quando as cópias são enviadas.
+
+### Todos os sites, bancos de dados ou apps {#all-websites-databases-or-apps}
+
+**Todos os sites**, **Todos os bancos de dados** e **Todos os apps**, em **Backup de**, fazem backup de cada site, de cada banco de dados (MariaDB ou MySQL, e PostgreSQL) ou de cada app da loja de aplicativos do servidor, cada um em um backup próprio, um depois do outro, em uma única tarefa. Os que forem adicionados depois entram na execução seguinte, sem nenhuma mudança no agendamento.
+
+- Marque em **Deixar de fora** os que o agendamento deve pular. A aba **Backups automáticos** os lista depois de **Sem backup:**.
+- O número de backups a manter vale para cada um: um agendamento para todos os sites que mantém 7 guarda os 7 backups mais recentes de cada site.
+- Se o backup de um deles falhar, os outros rodam mesmo assim, e o agendamento mostra **Falhou** com o erro de cada um que falhou.
+- Um site que roda um app Docker também recebe o backup do app, como em um agendamento só para esse site.
+
+### Deixar arquivos de fora {#leave-files-out}
+
+Um agendamento de site pode deixar de fora os arquivos de que o site não precisa de volta depois de uma restauração: caches, `node_modules`, logs. Informe um padrão por linha em **Arquivos que ficam de fora**. Os padrões são relativos à pasta do site, como um `.gitignore` curto:
+
+| Padrão | Deixa de fora |
+|---|---|
+| `wp-content/cache/` | Toda pasta `wp-content/cache`, em qualquer nível, como `public/wp-content/cache`, e tudo o que há nela. Um nome que termina em `/` só corresponde a pastas |
+| `node_modules/` | Toda pasta chamada `node_modules`, em qualquer nível |
+| `*.log` | Todo arquivo cujo nome termina em `.log`, em qualquer lugar |
+| `/error_log` | `error_log` só na pasta do site: uma `/` no início só corresponde no nível mais alto |
+| `/public/storage/` | Só a pasta `public/storage` da pasta do site: uma `/` no início prende o padrão inteiro ao nível mais alto |
+
+`*` vale por qualquer nome e `?` por qualquer caractere, sempre dentro de um único nome, e `[…]` por um caractere de um conjunto. Não existe `**`. Um agendamento pode ter até 50 padrões de até 200 caracteres cada. A aba **Backups automáticos** os lista depois de **Deixa de fora:**, e o log do backup diz o que ficou de fora.
+
+Um backup registra os padrões que usou. Quando você o restaura, os arquivos atuais do site que correspondem a eles ficam como estão, em vez de serem excluídos com o resto: um backup que deixa de fora `wp-content/uploads/` não esvazia essa pasta quando é restaurado.
 
 ### Retenção {#retention}
 
-Depois de cada backup agendado, o painel exclui os backups mais antigos feitos por aquele agendamento além do número a manter, neste servidor e no armazenamento remoto. Os backups que você fez manualmente nunca são excluídos automaticamente.
+Depois de cada backup agendado, o painel exclui os backups mais antigos feitos por aquele agendamento além do número a manter, neste servidor e no armazenamento remoto. Em um agendamento de todos os sites, bancos de dados ou apps, ele conta os backups de cada um separadamente. Os backups que você fez manualmente nunca são excluídos automaticamente.
 
 O backup que o Nefo faz antes de excluir um site (**Fazer backup do site antes**) conta como feito manualmente: ele nunca é excluído automaticamente. O nome dele termina em `_before-delete_<date>-<time>.tar.gz`.
 
-Excluir um agendamento o interrompe. Os backups existentes dele ficam. Excluir um site, um banco de dados ou um app também exclui os agendamentos dele, e os backups dele ficam na página **Backups**.
+Excluir um agendamento o interrompe. Os backups existentes dele ficam. Excluir um site, um banco de dados ou um app também exclui os agendamentos dele, e os backups dele ficam na página **Backups**. Um agendamento para todos os sites, bancos de dados ou apps continua: ele faz backup dos outros.
+
+## Configurações do painel {#panel-settings}
+
+O backup de um site traz de volta os arquivos e os bancos de dados dele. O que o painel configurou em volta deles fica em um backup à parte, do tipo **Configurações do painel**. Junto com os backups dos sites no mesmo armazenamento, ele leva o servidor inteiro para um novo (veja [Mover um servidor inteiro](./restore-new-server#move-a-whole-server)).
+
+Ele contém:
+
+- o software que estava instalado: o servidor web, as versões do PHP, MariaDB ou MySQL, PostgreSQL, Redis, as versões do Node.js, Docker, fail2ban;
+- a lista de sites, bancos de dados e apps e, para cada site, as configurações que o backup dele não leva: os limites do PHP, a proteção por senha, os redirecionamentos, HTTPS e HSTS, o cache de página, a proteção e os endereços bloqueados, o certificado com a chave privada, as chaves SFTP, o deploy pelo Git com o segredo do webhook, o monitoramento, o acesso ao Redis, o log lento do PHP e o limite de tempo, e se a verificação de expiração do domínio deixa o site de fora;
+- as tarefas cron, os programas em segundo plano, as regras e os redirecionamentos de portas do firewall e se ele estava ativado, as jails dos sites, o bloqueio por país e o agendamento da verificação de todos os sites, os canais de alerta e o relatório diário, os armazenamentos remotos com as chaves deles, os agendamentos de backup, as contas de provedores de DNS com as credenciais, o relay de e-mail, e por quanto tempo o histórico de monitoramento e os bancos de dados excluídos são guardados.
+
+Ele nunca contém a conta de administrador do painel (a senha e a chave de dois fatores dela), as sessões, as chaves de API, nem o `/etc/nefo/config.json`, com a porta do painel, o caminho de entrada, o TLS e as chaves que assinam as sessões: um novo servidor mantém os seus. As senhas SFTP e as chaves de deploy do Git também não estão nele.
+
+Faça o backup dele como de qualquer outro tipo: **Fazer backup agora** → **Configurações do painel**, ou um agendamento. Um agendamento diário das configurações do painel, enviado para o armazenamento ao lado de um agendamento de **Todos os sites**, mantém no armazenamento tudo de que um novo servidor precisa. O arquivo compactado é pequeno, quase só os certificados: alguns kilobytes por site, e fica pronto em um ou dois segundos.
+
+::: warning
+As configurações do painel contêm segredos: as chaves privadas dos certificados, as chaves dos armazenamentos, os tokens dos canais de alerta, as credenciais dos provedores de DNS. Como os outros backups, neste servidor só o root pode lê-las. Criptografe as cópias remotas (veja [Criptografar as cópias](#encrypt-the-copies)).
+:::
+
+**Restaurar neste servidor**, em um backup das configurações do painel, não sobrescreve nada: ele lista o que o backup configuraria aqui e aplica só o que você marcar. Veja [Mover um servidor inteiro](./restore-new-server#move-a-whole-server).
 
 ## Armazenamento remoto {#remote-storage}
 
@@ -285,6 +342,7 @@ O que uma restauração substitui:
 | **Banco de dados** | O banco de dados é apagado, criado de novo vazio e preenchido a partir do dump |
 | **Pasta** | O backup é descompactado primeiro ao lado do conteúdo atual. Só quando isso funciona o conteúdo da pasta é substituído, por isso um backup quebrado deixa a pasta como estava. Os arquivos acrescentados depois do backup são excluídos. Os proprietários, as permissões e os links simbólicos voltam. Uma pasta que não existe é criada |
 | **App** | Os contêineres do app param, os dados dele são substituídos, os contêineres iniciam de novo e os dumps dos bancos de dados são carregados. As senhas salvas no backup também voltam. O arquivo Compose e os arquivos de segredos são gravados de novo pelo painel, nunca tirados do backup (veja [Backups de apps](#app-backups)) |
+| **Configurações do painel** | Nada é substituído. **Restaurar neste servidor** lista o que o backup acrescentaria aqui e aplica o que você marcar, pulando o que já existe (veja [Mover um servidor inteiro](./restore-new-server#move-a-whole-server)) |
 
 Os dumps dos backups de sites e de bancos de dados são carregados como uma [importação](./databases#import) na página **Bancos de dados**: com um usuário temporário do MariaDB ou do MySQL que só pode usar aquele banco de dados, por isso um dump nunca grava em outro banco de dados.
 
@@ -308,6 +366,8 @@ Os backups feitos pelo Nefo 0.24.1 ou posterior registram o tipo de cada site, p
 ## Restaurar em outro servidor {#restore-on-another-server}
 
 Um novo servidor com o Nefo pode encontrar os backups no seu armazenamento remoto com **Encontrar backups**, acrescentá-los à lista dele e restaurá-los, inclusive os sites. Você precisa dos dados de acesso do armazenamento, e da frase secreta se as cópias estiverem criptografadas. Veja [Restaurar em um novo servidor](./restore-new-server).
+
+Para mover um servidor inteiro, faça também o backup das **Configurações do painel** dele, ao lado dos sites: o novo servidor então restaura de uma vez os sites com as configurações, os certificados, as tarefas cron, os programas em segundo plano e o resto. Veja [Mover um servidor inteiro](./restore-new-server#move-a-whole-server).
 
 ## Backups de apps {#app-backups}
 

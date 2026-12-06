@@ -292,9 +292,23 @@ func (s *Server) handlePGDelete(w http.ResponseWriter, r *http.Request, a *authe
 		return
 	}
 	var req struct {
-		Confirm string `json:"confirm"`
+		Confirm  string `json:"confirm"`
+		SkipCopy bool   `json:"skip_copy"` // drop it without keeping a copy (dbtrash.go)
 	}
 	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if !req.SkipCopy {
+		if err := s.pg.CheckKeep(r.Context(), id, req.Confirm); err != nil {
+			s.opError(w, r, err)
+			return
+		}
+		job, err := s.startPGDeleteKept(id, strings.TrimSpace(req.Confirm), a.user.Username, clientIP(r))
+		if err != nil {
+			s.opError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{"job": job.Snapshot()})
 		return
 	}
 	if err := s.pg.Delete(r.Context(), id, req.Confirm); err != nil {

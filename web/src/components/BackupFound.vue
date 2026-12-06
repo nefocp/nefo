@@ -94,7 +94,7 @@ function siteNotes(f) {
   return out
 }
 
-const kindIcon = (k) => ({ site: 'globe', database: 'database', folder: 'folder', app: 'package' })[k] || 'archive'
+const kindIcon = (k) => ({ site: 'globe', database: 'database', folder: 'folder', app: 'package', panel: 'server' })[k] || 'archive'
 const when = (f) => new Date(f.created_at || f.modified).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
 </script>
 
@@ -144,6 +144,7 @@ const when = (f) => new Date(f.created_at || f.modified).toLocaleString(locale.v
                         <span v-if="f.not_encrypted" class="tag tag-warn found-tag" :title="t('backups.found_plain_hint')">{{ t('backups.found_plain') }}</span>
                       </div>
                       <div v-if="f.target" class="name-ico-sub mono found-file">{{ f.name }}</div>
+                      <div v-if="f.kind === 'panel'" class="name-ico-sub">{{ t('backups.found_panel') }}</div>
                       <div class="name-ico-sub found-meta-inline">{{ when(f) }} · {{ formatBytes(f.size) }}</div>
                       <div v-if="f.readable && (f.php_version || f.databases.length)" class="name-ico-sub">
                         <template v-if="f.php_version">PHP {{ f.php_version }}</template>
@@ -215,4 +216,5 @@ const when = (f) => new Date(f.created_at || f.modified).toLocaleString(locale.v
 .tile.k-site { background: rgb(47 107 219 / 0.12); color: #2f6bdb; }
 .tile.k-database { background: rgb(116 84 224 / 0.12); color: #7454e0; }
 .tile.k-folder { background: rgb(217 154 11 / 0.14); color: #b7800a; }
+.tile.k-panel { background: rgb(20 150 140 / 0.13); color: #0f8a80; }
 </style>

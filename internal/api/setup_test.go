@@ -92,7 +92,9 @@ func waitJob(t *testing.T, srv *Server, id string) (status, errText string) {
 	if !ok {
 		t.Fatalf("no job %s", id)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	// A panel backup lists this machine's software (panelState), which
+	// asks apt: on a CI runner with a cold cache that alone takes seconds.
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if st, e := j.State(); st != "running" {
 			return st, e

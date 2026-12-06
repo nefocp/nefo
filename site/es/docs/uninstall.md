@@ -78,6 +78,16 @@ systemctl daemon-reload
 rm /usr/local/bin/nefo
 ```
 
+Luego quita los drop-ins que el [filtro de puertos](./security-check#bind-filter) puso en PHP-FPM, cron y at, y los programas del filtro:
+
+```sh
+rm -f /etc/systemd/system/*.service.d/nefo-bind.conf
+systemctl daemon-reload
+rm -rf /sys/fs/bpf/nefo
+```
+
+Los servicios en ejecución conservan el filtro hasta que se reinician. Las unidades de los sitios web de aplicaciones y de los programas en segundo plano todavía tienen una línea `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: sin el programa, systemd la omite, y se inician sin el filtro.
+
 ## 6. Cierra el puerto del panel {#_6-close-the-panel-s-port}
 
 Si ufw está activado, elimina las reglas del puerto del panel y del puerto de las herramientas de bases de datos. Tienen los comentarios `Nefo` y `Nefo DB tools`.

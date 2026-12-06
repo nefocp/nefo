@@ -5,6 +5,7 @@ import { api } from '../api.js'
 import { errorMessage } from '../errors.js'
 import { useJob } from '../composables/useJob.js'
 import JobLog from './JobLog.vue'
+import MalwareSchedule from './MalwareSchedule.vue'
 
 const props = defineProps({ site: { type: Object, required: true } })
 const emit = defineEmits(['close'])
@@ -117,6 +118,8 @@ const clamNote = computed(() => {
         </div>
       </details>
     </template>
+    <!-- every website, on a schedule (not this website's setting) -->
+    <MalwareSchedule />
     <div class="modal-actions">
       <button type="button" class="btn btn-ghost" @click="emit('close')">{{ t('common.close') }}</button>
     </div>

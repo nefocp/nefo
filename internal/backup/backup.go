@@ -104,6 +104,12 @@ type manifest struct {
 	// Label names why the backup was made ("before-delete"); it is part
 	// of the file name.
 	Label string `json:"label,omitempty"`
+	// Exclude are the patterns of the website's files the backup left out
+	// (see exclude.go): a restore keeps the current files that match them.
+	Exclude []string `json:"exclude,omitempty"`
+	// Server is the host name of the server a panel backup was made on
+	// (see panel.go).
+	Server string `json:"server,omitempty"`
 	// DBPasswords are the passwords of the databases' users, so that a
 	// database created again keeps its password and the site's own
 	// configuration (wp-config.php…) still works. The archive holds that
@@ -118,15 +124,33 @@ const LabelBeforeDelete = "before-delete"
 
 // Backup makes a backup of a website, a database or a folder.
 func (m *Manager) Backup(ctx context.Context, kind, target string, scheduleID int64, remote bool, lg Logger) (*store.Backup, error) {
+	return m.BackupWith(ctx, kind, target, Options{ScheduleID: scheduleID, Remote: remote}, lg)
+}
+
+// Options change how a backup is made.
+type Options struct {
+	ScheduleID int64 // the schedule that makes it, 0 for one made by hand
+	Remote     bool  // also upload it to the remote storages
+	// Exclude are patterns of a website's files to leave out (exclude.go),
+	// already checked by CheckExcludes.
+	Exclude []string
+}
+
+// BackupWith is Backup with options.
+func (m *Manager) BackupWith(ctx context.Context, kind, target string, o Options, lg Logger) (*store.Backup, error) {
+	scheduleID, remote := o.ScheduleID, o.Remote
 	switch kind {
 	case KindSite:
-		return m.BackupSite(ctx, target, scheduleID, remote, lg)
+		b, _, err := m.backupSite(ctx, target, scheduleID, remote, "", o.Exclude, lg)
+		return b, err
 	case KindDatabase:
 		return m.BackupDatabase(ctx, target, scheduleID, remote, lg)
 	case KindFolder:
 		return m.BackupFolder(ctx, target, scheduleID, remote, lg)
 	case KindApp:
 		return m.BackupApp(ctx, target, scheduleID, remote, lg)
+	case KindPanel:
+		return nil, errors.New("a backup of the panel is made with BackupPanel")
 	}
 	return nil, usererr.New("invalid_target", target)
 }
@@ -170,7 +194,7 @@ func (m *Manager) CheckTarget(ctx context.Context, kind, target string) error {
 // and storage is configured, the archive is also uploaded; an upload error is
 // returned together with the backup, which is kept locally.
 func (m *Manager) BackupSite(ctx context.Context, domain string, scheduleID int64, remote bool, lg Logger) (*store.Backup, error) {
-	b, _, err := m.backupSite(ctx, domain, scheduleID, remote, "", lg)
+	b, _, err := m.backupSite(ctx, domain, scheduleID, remote, "", nil, lg)
 	return b, err
 }
 
@@ -181,7 +205,7 @@ func (m *Manager) BackupSite(ctx context.Context, domain string, scheduleID int6
 // backup made by hand, these are never pruned: schedules only delete
 // their own backups (and the website's schedules go with it).
 func (m *Manager) BackupBeforeDelete(ctx context.Context, domain string, lg Logger) ([]*store.Backup, error) {
-	site, app, err := m.backupSite(ctx, domain, 0, false, LabelBeforeDelete, lg)
+	site, app, err := m.backupSite(ctx, domain, 0, false, LabelBeforeDelete, nil, lg)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +216,8 @@ func (m *Manager) BackupBeforeDelete(ctx context.Context, domain string, lg Logg
 	return out, nil
 }
 
-func (m *Manager) backupSite(ctx context.Context, domain string, scheduleID int64, remote bool, label string, lg Logger) (b, appBackup *store.Backup, err error) {
+func (m *Manager) backupSite(ctx context.Context, domain string, scheduleID int64, remote bool, label string, exclude []string,
+	lg Logger) (b, appBackup *store.Backup, err error) {
 	site, err := m.siteByDomain(ctx, domain)
 	if err != nil {
 		return nil, nil, err
@@ -206,6 +231,10 @@ func (m *Manager) backupSite(ctx context.Context, domain string, scheduleID int6
 		return nil, nil, err
 	}
 	man := siteManifest(site, label)
+	ex := NewExcluder(exclude)
+	if ex != nil {
+		man.Exclude = exclude
+	}
 	for _, d := range dbs {
 		man.Databases = append(man.Databases, d.Name)
 		man.addPassword(d)
@@ -232,7 +261,12 @@ func (m *Manager) backupSite(ctx context.Context, domain string, scheduleID int6
 		}
 		defer root.Close()
 		lg.Logf("Packing the files of %s", site.Domain)
-		n, err := addTree(ctx, tw, root, "files", func(rel string) bool { return rel == "tmp" || rel == "logs" })
+		if ex != nil {
+			lg.Logf("Leaving out: %s", strings.Join(exclude, ", "))
+		}
+		n, err := addTree(ctx, tw, root, "files", func(rel string, dir bool) bool {
+			return rel == "tmp" || rel == "logs" || ex.Excluded(rel, dir)
+		})
 		if err != nil {
 			return err
 		}
@@ -401,6 +435,8 @@ func checkTarget(kind, target string) error {
 		return validFolderPath(target)
 	case KindApp:
 		return checkAppName(target)
+	case KindPanel:
+		return checkServerName(target)
 	}
 	return fmt.Errorf("unknown backup kind %q", kind)
 }
@@ -420,9 +456,11 @@ func addBytes(tw *tar.Writer, name string, b []byte, t time.Time) error {
 	return err
 }
 
-// addTree adds the content of root under prefix/, skipping top-level
-// entries for which skip returns true. Links and special files are left out.
-func addTree(ctx context.Context, tw *tar.Writer, root *os.Root, prefix string, skip func(string) bool) (int, error) {
+// addTree adds the content of root under prefix/, skipping the entries
+// for which skip returns true (a skipped folder with everything in it):
+// skip gets the path relative to root and whether it is a folder. Links
+// and special files are left out.
+func addTree(ctx context.Context, tw *tar.Writer, root *os.Root, prefix string, skip func(rel string, dir bool) bool) (int, error) {
 	count := 0
 	err := fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -434,7 +472,7 @@ func addTree(ctx context.Context, tw *tar.Writer, root *os.Root, prefix string, 
 		if p == "." {
 			return nil
 		}
-		if !strings.Contains(p, "/") && skip(p) {
+		if skip(p, d.IsDir()) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
@@ -574,6 +612,9 @@ func (m *Manager) RestoreWith(ctx context.Context, id int64, opt RestoreOptions,
 	if err := checkTarget(b.Kind, b.Target); err != nil {
 		return err
 	}
+	if b.Kind == KindPanel {
+		return usererr.New("backup_is_panel")
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -672,16 +713,12 @@ func (m *Manager) RestoreWith(ctx context.Context, id int64, opt RestoreOptions,
 		}
 		defer root.Close()
 		lg.Logf("Removing the current files of %s", site.Domain)
-		entries, err := fs.ReadDir(root.FS(), ".")
-		if err != nil {
-			return err
+		keep := NewExcluder(man.Exclude)
+		if keep != nil {
+			lg.Logf("The backup left out %s: the website's current files that match are kept", strings.Join(man.Exclude, ", "))
 		}
-		for _, e := range entries {
-			if e.Name() != "tmp" && e.Name() != "logs" {
-				if err := root.RemoveAll(e.Name()); err != nil {
-					return err
-				}
-			}
+		if err := removeExcept(ctx, root, ".", keep, true); err != nil {
+			return err
 		}
 		if x, err = files.NewExtractor(ctx, root, ".", uid, gid, true, nil); err != nil {
 			return err
@@ -901,41 +938,6 @@ func (m *Manager) remove(ctx context.Context, b *store.Backup, lg Logger) error 
 	return m.store.DeleteBackup(ctx, b.ID)
 }
 
-// Prune deletes a schedule's oldest backups beyond the number it keeps.
-func (m *Manager) Prune(ctx context.Context, sc *store.Schedule, lg Logger) error {
-	list, err := m.store.BackupsFor(ctx, sc.Kind, sc.Target, sc.ID)
-	if err != nil {
-		return err
-	}
-	if sc.Kind == KindSite {
-		if site, err := m.siteByDomain(ctx, sc.Target); err == nil {
-			if inst := m.hosting.AppNameForSite(ctx, site.ID); inst != "" {
-				apps, err := m.store.BackupsFor(ctx, KindApp, inst, sc.ID)
-				if err != nil {
-					return err
-				}
-				for i, b := range apps {
-					if i >= sc.Keep {
-						if err := m.remove(ctx, b, lg); err != nil {
-							return err
-						}
-					}
-				}
-			}
-		}
-	}
-	for i, b := range list {
-		if i < sc.Keep {
-			continue
-		}
-		lg.Logf("Deleting old backup %s", filepath.Base(b.File))
-		if err := m.remove(ctx, b, lg); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // ---- S3 remote storage (SFTP is in sftp.go, Google Drive in gdrive.go) ----
 
 const s3SettingKey = "backup_s3"
@@ -1006,47 +1008,4 @@ func (m *Manager) Upload(ctx context.Context, id int64, lg Logger) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.upload(ctx, b, lg)
-}
-
-// ---- schedules ----
-
-// Due reports whether a schedule should run at now: its most recent planned
-// time has passed and it has not run since (nor was it created after it).
-func Due(sc *store.Schedule, now time.Time) bool {
-	planned := time.Date(now.Year(), now.Month(), now.Day(), sc.Hour, 0, 0, 0, now.Location())
-	step := 24 * time.Hour
-	if sc.Frequency == "weekly" {
-		back := (int(now.Weekday()) - sc.Weekday + 7) % 7
-		planned = planned.AddDate(0, 0, -back)
-		step = 7 * 24 * time.Hour
-	}
-	if planned.After(now) {
-		planned = planned.Add(-step)
-	}
-	since := sc.LastRunAt
-	if sc.CreatedAt.After(since) {
-		since = sc.CreatedAt
-	}
-	return since.Before(planned)
-}
-
-// CheckSchedule validates a new schedule.
-func (m *Manager) CheckSchedule(ctx context.Context, sc *store.Schedule) error {
-	if err := m.CheckTarget(ctx, sc.Kind, sc.Target); err != nil {
-		return err
-	}
-	if sc.Frequency != "daily" && sc.Frequency != "weekly" {
-		return usererr.New("invalid_schedule")
-	}
-	if sc.Hour < 0 || sc.Hour > 23 || sc.Weekday < 0 || sc.Weekday > 6 || sc.Keep < 1 || sc.Keep > 365 {
-		return usererr.New("invalid_schedule")
-	}
-	if sc.Remote {
-		if names, err := m.ConfiguredRemotes(ctx); err != nil {
-			return err
-		} else if len(names) == 0 {
-			return usererr.New("storage_not_configured")
-		}
-	}
-	return nil
 }

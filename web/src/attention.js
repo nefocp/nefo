@@ -83,7 +83,8 @@ export const attention = computed(() => {
   const st = server.stats
   if (st?.supported && st.disk_total) {
     const p = Math.round((st.disk_used / st.disk_total) * 100)
-    if (p >= 90) out.push({ id: 'disk', sev: 'crit', icon: 'disk', title: ['attention.disk_full', { pct: p }], sub: ['attention.disk_full_sub'], to: { name: 'files' }, action: 'attention.view' })
+    // From 85%: the System page's disk usage tab shows where the space went.
+    if (p >= 85) out.push({ id: 'disk', sev: p >= 90 ? 'crit' : 'warn', icon: 'disk', title: ['attention.disk_full', { pct: p }], sub: ['attention.disk_full_sub'], to: { name: 'system', query: { tab: 'disk' } }, action: 'attention.view' })
   }
   const rank = { crit: 0, warn: 1 }
   return out.sort((a, b) => rank[a.sev] - rank[b.sev])

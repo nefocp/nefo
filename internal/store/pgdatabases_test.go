@@ -94,18 +94,22 @@ func TestDatabaseEngineMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := migrationIndex(t, "ADD COLUMN engine")
-	// The later migrations run again below: app_memory, proxy_url and
-	// cf_real_ip are undone here with it, and the site_protect and
-	// redis_users tables are created IF NOT EXISTS.
-	if i != len(migrations)-6 || migrationIndex(t, "ADD COLUMN app_memory") != i+1 ||
+	// The later migrations run again below: app_memory, proxy_url,
+	// cf_real_ip, the monitoring columns, the schedules' every_hours and
+	// the daemons' ports are undone here with it, and the site_protect,
+	// redis_users, dns_accounts and site_php tables are created IF NOT
+	// EXISTS.
+	if i != len(migrations)-11 || migrationIndex(t, "ADD COLUMN app_memory") != i+1 ||
 		!strings.Contains(migrations[i+2], "IF NOT EXISTS site_protect") ||
 		migrationIndex(t, "ADD COLUMN proxy_url") != i+3 || migrationIndex(t, "ADD COLUMN cf_real_ip") != i+4 ||
-		!strings.Contains(migrations[i+5], "IF NOT EXISTS redis_users") {
-		t.Fatalf("migration %d is not the last but five: undo the later ones in this test", i+1)
+		!strings.Contains(migrations[i+5], "IF NOT EXISTS redis_users") || migrationIndex(t, "ADD COLUMN disk_rd") != i+6 ||
+		!strings.Contains(migrations[i+7], "IF NOT EXISTS dns_accounts") || migrationIndex(t, "ADD COLUMN every_hours") != i+8 ||
+		!strings.Contains(migrations[i+9], "IF NOT EXISTS site_php") || migrationIndex(t, "daemons ADD COLUMN ports") != i+10 {
+		t.Fatalf("migration %d is not the last but ten: undo the later ones in this test", i+1)
 	}
 	if _, err := st.db.Exec(`ALTER TABLE databases DROP COLUMN engine; ALTER TABLE sites DROP COLUMN app_memory;
 		ALTER TABLE sites DROP COLUMN proxy_url; ALTER TABLE sites DROP COLUMN proxy_opts;
-		ALTER TABLE site_protect DROP COLUMN cf_real_ip;
+		ALTER TABLE site_protect DROP COLUMN cf_real_ip;` + undoMetricsIO + undoScheduleOptions + undoDaemonPorts + `
 		INSERT INTO databases (name, username, password, created_at) VALUES ('wp_shop', 'wp_shop', 'pw', 1)`); err != nil {
 		t.Fatal(err)
 	}

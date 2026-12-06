@@ -1,13 +1,13 @@
 ---
 title: Correo y alertas
-description: Permite que tus sitios web envíen correo a través de un proveedor SMTP, y recibe alertas por Telegram, correo electrónico, Discord, Slack o un webhook cuando el servidor requiere atención o alguien inicia sesión.
+description: Permite que tus sitios web envíen correo a través de un proveedor SMTP, y recibe alertas por Telegram, correo electrónico, Discord, Slack o un webhook cuando el servidor requiere atención, alguien inicia sesión o un dominio está a punto de caducar, además de un informe diario.
 ---
 
 # Correo y alertas
 
-Nefo no tiene servidor de correo. Los sitios web envían correo a través de Postfix, que funciona como relay de solo envío hacia tu proveedor SMTP (Gmail, SendGrid, Amazon SES y otros). Las alertas te llegan por Telegram, correo electrónico, Discord, Slack o un webhook firmado cuando la CPU, la memoria o el disco están altos, un servicio se detiene, una copia de seguridad falla, un sitio web está caído o alguien inicia sesión.
+Nefo no tiene servidor de correo. Los sitios web envían correo a través de Postfix, que funciona como relay de solo envío hacia tu proveedor SMTP (Gmail, SendGrid, Amazon SES y otros). Las alertas te llegan por Telegram, correo electrónico, Discord, Slack o un webhook firmado cuando la CPU, la memoria o el disco están altos, un servicio se detiene, una copia de seguridad falla, un sitio web está caído, alguien inicia sesión o un dominio está a punto de caducar. Un breve informe diario puede llegar por la misma vía.
 
-Esta página trata de las dos cosas: el envío de correo desde los sitios web y las alertas. Para configurar los registros DNS de un proveedor de correo (MX, SPF, DMARC), consulta [DNS (Cloudflare)](./dns#set-up-email-records).
+Esta página trata de las dos cosas: el envío de correo desde los sitios web y las alertas. Para configurar los registros DNS de un proveedor de correo (MX, SPF, DMARC), consulta [DNS](./dns#set-up-email-records).
 
 ## Sin servidor de correo, a propósito {#no-mail-server-by-design}
 
@@ -96,11 +96,28 @@ El panel revisa el servidor cada minuto. Cada problema se notifica una vez, de n
 | **Inicios de sesión en el panel** | alguien inicia sesión en el panel: cada vez, o solo desde una dirección nueva | **Sin alerta** |
 | **Avisarme cuando la revisión diaria encuentre un problema nuevo** (en la página **Revisión de seguridad**) | la [revisión de seguridad](./security-check) diaria encuentra un problema crítico o un aviso nuevo | desactivado |
 | **Avisarme cuando cambien archivos PHP** (la pestaña **Bloqueo de archivos** de un sitio web) | la comprobación diaria de un sitio web bloqueado encuentra archivos PHP cambiados, agregados o eliminados (consulta [Bloqueo de archivos](./website-protection#alerts-when-php-files-change)) | desactivado |
+| **Avisar 30, 14, 7 y 1 día antes de que caduque el dominio de un sitio web** (en **Caducidad de dominios**) | el dominio de un sitio web caduca dentro de 30, 14, 7 o 1 día, o ya ha caducado (consulta [Alertas de caducidad de dominios](#domain-expiry)) | desactivado |
 
 - Define un límite en 0 para desactivarlo. Los demás límites deben estar entre 10 y 100.
 - Los servicios vigilados son el servidor web (Nginx, Apache u OpenLiteSpeed), PHP-FPM, MariaDB o MySQL, PostgreSQL, Redis, Memcached y fail2ban, cuando están instalados.
 - No se comprueba nada hasta que haya al menos un canal configurado.
 - El monitoreo de sitios web se activa para cada sitio web, y sus comprobaciones se ejecutan aunque no haya ningún canal: la pestaña **Monitoreo** muestra los resultados. Las alertas de caída se repiten cada 6 horas, como las demás. Consulta [Sitios web](./websites#monitoring).
+
+### Procesos principales en las alertas de CPU y memoria {#top-processes}
+
+Una alerta de CPU o de memoria termina con los 5 procesos que más CPU o memoria usan cuando se envía la alerta: el nombre del programa, su usuario, su ID de proceso y su porcentaje. Por ejemplo:
+
+```
+[server1] ⚠️ CPU usage has been 97% on average for 5 minutes.
+Top processes by CPU:
+- php-fpm8.3 (shop, PID 4121): 61% CPU
+- mariadbd (mysql, PID 812): 22% CPU
+- nginx (www-data, PID 950): 4% CPU
+- node (app, PID 3307): 2% CPU
+- fail2ban-server (root, PID 640): 1% CPU
+```
+
+Para la memoria, cada línea muestra la memoria en MB y su porcentaje, como `412 MB, 21%`. Solo se envía el nombre del programa, nunca su línea de comandos, que puede contener contraseñas. La lista solo se lee cuando sale una alerta (en medio segundo); el panel no registra los procesos entre una alerta y otra. Las alertas resueltas no llevan lista.
 
 ### Alertas de inicio de sesión {#sign-in-alerts}
 
@@ -135,6 +152,72 @@ Cómo funciona:
 - Si el panel estuvo detenido más de una hora, al volver a arrancar solo lee la última hora del registro de SSH.
 - Los intentos fallidos son las contraseñas incorrectas y los nombres de cuenta desconocidos. Con el inicio de sesión con contraseña desactivado, las claves rechazadas no se cuentan. Se envía como máximo una alerta de ráfaga por hora.
 - Para bloquear las direcciones que siguen intentándolo, instala fail2ban en la página **Firewall y SSH**. Consulta [Protección contra fuerza bruta](./security#brute-force-protection-fail2ban).
+
+### Alertas de caducidad de dominios {#domain-expiry}
+
+Recibe un aviso antes de que el dominio de un sitio web caduque en su registro (el registry), para poder renovarlo a tiempo.
+
+1. Ve a **Configuración** → **Alertas** y configura al menos un canal.
+2. En **Caducidad de dominios**, marca **Avisar 30, 14, 7 y 1 día antes de que caduque el dominio de un sitio web**.
+3. Haz clic en **Guardar**.
+
+```
+[server1] 📅 The domain example.com expires in 14 days, on 2027-01-13. Websites: shop.example.com. Renew it at your registrar.
+```
+
+Cómo funciona:
+
+- El panel comprueba el dominio registrado de cada sitio web y de sus alias: `shop.example.com` y `www.example.com` cuentan como `example.com`, y `example.co.uk` como él mismo. Los dominios de prueba (`.test`, `.local`, `.internal` y similares) y las direcciones IP nunca se comprueban.
+- Pregunta al registro por RDAP, el sucesor de WHOIS, una vez al día por dominio, repartido a lo largo del día, con una solicitud por minuto como máximo. La lista de registros viene de IANA y se descarga una vez al mes. Nunca se usa WHOIS.
+- **Privacidad:** cada registro ve la dirección de este servidor y qué dominios consulta; IANA, para la lista, solo ve la dirección. Por eso la comprobación está desactivada de forma predeterminada.
+- Algunos dominios de país no tienen servidor RDAP, como `.io`, `.de`, `.vn`, `.co`, `.me`, `.jp`, `.ru` y `.eu`. Su caducidad aparece como desconocida, y no se envía ninguna alerta para ellos.
+- Cada aviso se envía una vez: a 30, 14, 7 y 1 día de la fecha, y una vez más cuando el dominio ha caducado. Un dominio que ya está caducado cuando se detecta solo recibe esa última alerta. Si el dominio se renueva, los avisos vuelven a empezar desde la fecha nueva.
+- En la pestaña **Resumen** de un sitio web, **Registro del dominio** muestra la fecha y los días que quedan. **No comprobar** deja fuera ese sitio web. Consulta [Sitios web](./websites#open-a-website-s-settings).
+- Cuando el panel no puede llegar a un registro, lo vuelve a intentar 6 horas después y conserva la última fecha conocida.
+
+### Informe diario {#daily-report}
+
+Una vez al día, el panel puede enviar un breve resumen de las últimas 24 horas por los canales de alerta.
+
+1. Ve a **Configuración** → **Alertas** y configura al menos un canal.
+2. En **Informe diario**, marca **Enviar un informe diario**.
+3. Elige la hora en **A las**, en la zona horaria del servidor (se define en la página [Sistema](./os)). La predeterminada es las 08:00.
+4. Si quieres, marca los canales en **Por**. Si no marcas ninguno, el informe va a todos los canales configurados.
+5. Haz clic en **Guardar**. **Enviar un informe de prueba** envía ahora mismo un informe de las últimas 24 horas, con los ajustes guardados.
+
+El informe es texto plano que cabe en un solo mensaje de Telegram, Discord o Slack, o en un correo corto, con el asunto "Daily report:" seguido del nombre del servidor. Por ejemplo:
+
+```
+[server1] 📊 Daily report, Dec 5 08:00 to Dec 6 08:00
+Server: CPU 12% on average, 85% at most; memory 41%, 63% at most; disk 47% full, 20.8 GB free; swap 120 MB of 2.0 GB used.
+Websites with failed checks: shop.example.com 98.6% up, down now.
+Certificates ending soon: blog.example.com (5 days).
+Domains ending soon: example.com (12 days).
+Backups: 4 made, 1 failed: shop_db.
+Panel sign-ins: 2 (admin from 203.0.113.10 ×2); 5 failed attempts.
+SSH sign-ins: 1 (root from 198.51.100.7); 57 failed attempts.
+Security check: 1 critical, 2 warnings; new: Root can sign in over SSH with a password.
+Updates: 3 security updates waiting (12 in all). A restart is needed to finish installing updates.
+Malware scan: findings in shop.example.com (3).
+— Nefo
+```
+
+| Línea | Qué dice |
+|---|---|
+| **Server** | los promedios y los picos de CPU y memoria, el uso del disco y el espacio libre, la swap |
+| **Websites** | los [sitios web monitoreados](./websites#monitoring) que fallaron una comprobación, con su disponibilidad, y si están caídos ahora |
+| **Certificates ending soon** | los certificados HTTPS que vencen en 14 días o menos |
+| **Domains ending soon** | los dominios que caducan en 30 días o menos, cuando las alertas de caducidad de dominios están activadas |
+| **Backups** | las copias de seguridad hechas y las fallidas |
+| **Panel sign-ins**, **SSH sign-ins** | quién inició sesión y desde dónde, y los intentos fallidos |
+| **Security check** | los problemas abiertos tras la última [revisión de seguridad](./security-check), y los que son nuevos desde el último informe |
+| **Updates** | las actualizaciones del sistema pendientes, primero las de seguridad, y si hace falta reiniciar |
+| **Malware scan** | los sitios web en los que un análisis de las últimas 24 horas encontró algo |
+
+- Una línea se omite cuando el panel no tiene nada que decir sobre ella, por ejemplo la línea de los sitios web cuando no se monitorea ningún sitio web, o la de la revisión de seguridad antes de la primera revisión.
+- Las listas largas se recortan a unos pocos nombres seguidos de "and … more", para que el informe no supere los 2000 caracteres, el límite de Discord.
+- El informe se envía una vez al día, en los primeros minutos de la hora elegida. Si el panel está detenido durante toda esa hora, se omite el informe de ese día. Una zona horaria cambiada en la página [Sistema](./os) se aplica al siguiente informe al instante. Un cambio hecho fuera del panel también se aplica si reemplaza `/etc/localtime`, como hace `timedatectl`; si no, solo después de reiniciar el panel.
+- El informe no ejecuta ninguna comprobación por sí mismo: lee lo que el panel ya sabe.
 
 ### Recibir alertas por Telegram {#get-alerts-by-telegram}
 
@@ -192,7 +275,7 @@ Cada alerta es un `POST` con `Content-Type: application/json` y este cuerpo:
 | `server` | El nombre de host del servidor |
 | `text` | La alerta, sin el nombre del servidor. Los problemas resueltos empiezan con "✅ Resolved:" |
 | `time` | Cuándo se envió, en UTC, RFC 3339 |
-| `kind` | `alert`, o `test` para **Enviar una prueba** |
+| `kind` | `alert`, `test` para **Enviar una prueba**, o `report` para el [informe diario](#daily-report) y **Enviar un informe de prueba** |
 
 Cualquier respuesta 2xx cuenta como entregada. El panel espera 10 segundos como máximo, no sigue redirecciones y no muestra la respuesta del receptor, solo su código de estado.
 
@@ -223,7 +306,7 @@ Las URL de Discord, de Slack y del webhook contienen su token, así que después
 
 ### Enviar una alerta de prueba {#send-a-test-alert}
 
-**Enviar una prueba** envía un mensaje de prueba a través de todos los canales guardados. Usa los ajustes guardados, así que selecciona antes **Guardar**. El resultado muestra una línea por canal, **Telegram**, **Correo electrónico**, **Discord**, **Slack** o **Webhook**, con **enviado** o el error. Si no hay ningún canal configurado, el panel dice "Configura primero un canal y guarda."
+**Enviar una prueba** envía un mensaje de prueba a través de todos los canales guardados. **Enviar un informe de prueba** envía un [informe diario](#daily-report) de la misma manera, por los canales del informe. Usa los ajustes guardados, así que selecciona antes **Guardar**. El resultado muestra una línea por canal, **Telegram**, **Correo electrónico**, **Discord**, **Slack** o **Webhook**, con **enviado** o el error. Si no hay ningún canal configurado, el panel dice "Configura primero un canal y guarda."
 
 En Discord, Slack y el webhook, el error es uno de estos:
 

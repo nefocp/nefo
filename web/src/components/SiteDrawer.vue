@@ -13,6 +13,7 @@ import JobLog from './JobLog.vue'
 import LogViewer from './LogViewer.vue'
 import SiteOverview from './SiteOverview.vue'
 import SiteSettings from './SiteSettings.vue'
+import SitePHPSlow from './SitePHPSlow.vue'
 import SiteAccess from './SiteAccess.vue'
 import SiteSFTP from './SiteSFTP.vue'
 import SiteNginx from './SiteNginx.vue'
@@ -22,6 +23,7 @@ import SiteScan from './SiteScan.vue'
 import SiteStats from './SiteStats.vue'
 import SiteGit from './SiteGit.vue'
 import SiteWordPress from './SiteWordPress.vue'
+import WpLoginModal from './WpLoginModal.vue'
 import SiteBackups from './SiteBackups.vue'
 import SiteHTTPS from './SiteHTTPS.vue'
 import SitePageCache from './SitePageCache.vue'
@@ -58,6 +60,7 @@ const isDocker = computed(() => (s.value.app || '').startsWith('docker:'))
 const isProxy = computed(() => !!s.value.proxy_url)
 const serverName = computed(() => SERVER_NAMES[props.server] || 'Nginx')
 const url = computed(() => `${s.value.ssl ? 'https' : 'http'}://${s.value.domain}/`)
+const wpLogin = ref(false) // the WP Admin sign-in (WpLoginModal)
 const runtimeLogo = computed(() => (s.value.app_runtime === 'python' ? 'python' : (s.value.app_runtime || '').startsWith('java:') ? 'java' : 'nodejs'))
 const days = computed(() => daysLeft(s.value.cert_expires))
 // Website monitoring (api/uptime, loaded by the website list and the bell).
@@ -128,7 +131,10 @@ watch(
     if (allTabs.value.some((x) => x.id === v)) current.value = v
   },
 )
-watch(current, (v) => emit('tab', v))
+watch(current, (v) => {
+  emit('tab', v)
+  if (v !== 'logs') logKind.value = '' // the next visit opens the first log
+})
 const currentTab = computed(() => allTabs.value.find((x) => x.id === current.value) || allTabs.value[0])
 
 // Forms reset (remount) on Cancel: the per-feature forms emit "close".
@@ -191,11 +197,16 @@ const logKinds = computed(() => {
     { value: 'access', label: t('webserver.log_access', { server: serverName.value }) },
     { value: 'error', label: t('webserver.log_error', { server: serverName.value }) },
   ]
-  if (s.value.php_version) k.push({ value: 'php', label: t('logs.php') })
+  if (s.value.php_version) k.push({ value: 'php', label: t('logs.php') }, { value: 'slow', label: t('logs.slow') })
   if (s.value.app_command || isDocker.value) k.push({ value: 'app', label: t('websites.app_logs') })
   return k
 })
-const logURL = (k) => (k === 'app' ? `api/sites/${s.value.id}/app/logs` : `api/sites/${s.value.id}/logs?type=${k}&lines=300`)
+const logURL = (k) => (k === 'app' ? `api/sites/${s.value.id}/app/logs` : `api/sites/${s.value.id}/logs?type=${k}&lines=${k === 'slow' ? 1000 : 300}`)
+const logKind = ref('') // the log the Logs tab opens on ("slow" from the PHP tab)
+function openSlowLog() {
+  logKind.value = 'slow'
+  current.value = 'logs'
+}
 
 const status = computed(() => {
   if (s.value.disabled) return { cls: 'warn', text: t('access.suspended') }
@@ -229,7 +240,7 @@ const appLabel = computed(() => (s.value.app ? appName(s.value.app) : ''))
       </div>
       <div class="dh-actions">
         <a class="btn" :href="url" target="_blank" rel="noopener noreferrer"><Icon name="external" :size="15" />{{ t('websites.open_site') }}</a>
-        <a v-if="s.app === 'wordpress'" class="btn dh-wp" :href="url + 'wp-admin/'" target="_blank" rel="noopener noreferrer">WP Admin</a>
+        <button v-if="s.app === 'wordpress'" type="button" class="btn dh-wp" :disabled="s.disabled" @click="wpLogin = true">WP Admin</button>
         <button type="button" class="icon-btn bordered" :aria-label="t('common.close')" @click="emit('close')"><Icon name="x" /></button>
       </div>
     </template>
@@ -309,6 +320,7 @@ const appLabel = computed(() => (s.value.app ? appName(s.value.app) : ''))
           <p v-if="current === 'php'" class="muted small note">
             {{ t('drawer.php_more') }} <RouterLink :to="{ name: 'software' }">{{ t('nav.software') }}</RouterLink>
           </p>
+          <SitePHPSlow v-if="current === 'php'" :key="'slow-' + paneKey" :site="s" @logs="openSlowLog" />
           <SitePointDNS v-if="current === 'domains'" :key="'dns-' + paneKey" :site="s" />
         </section>
 
@@ -412,10 +424,11 @@ const appLabel = computed(() => (s.value.app ? appName(s.value.app) : ''))
         <SiteStats v-else-if="current === 'stats'" :key="paneKey" :site="s" :server="server" />
 
         <section v-else-if="current === 'logs'" class="card">
-          <LogViewer :key="paneKey" :kinds="logKinds" :url="logURL" />
+          <LogViewer :key="paneKey" :kinds="logKinds" :url="logURL" :initial="logKind" />
         </section>
       </section>
     </div>
+    <WpLoginModal v-if="wpLogin && s.app === 'wordpress'" :site="{ id: s.id, domain: s.domain, url: url.replace(/\/$/, '') }" @close="wpLogin = false" />
   </Drawer>
 </template>
 

@@ -5,14 +5,14 @@ description: A verificação de segurança do Nefo encontra as configurações q
 
 # Verificação de segurança
 
-A verificação de segurança, nova na v0.24.0, roda 24 verificações rápidas do servidor: SSH que aceita senhas, um firewall desativado, atualizações de segurança pendentes, um banco de dados ou Redis aberto para a internet, portas do Docker que escapam do ufw, arquivos de sites que qualquer um pode baixar, certificados perto de expirar e configurações do PHP. Cada ocorrência tem uma gravidade e um botão para a página que a corrige.
+A verificação de segurança, nova na v0.24.0, roda 28 verificações rápidas do servidor: SSH que aceita senhas, um firewall desativado, atualizações de segurança pendentes, um banco de dados ou Redis aberto para a internet, portas do Docker que escapam do ufw, arquivos de sites que qualquer um pode baixar, certificados perto de expirar e configurações do PHP. Cada ocorrência tem uma gravidade e um botão para a página que a corrige.
 
 Ela roda quando você a inicia, e uma vez por dia por padrão. Ela não envia nada para fora do seu servidor. Abra **Verificação de segurança** no grupo **Segurança** do menu à esquerda.
 
 ## Rodar a verificação {#run-the-check}
 
 1. Clique em **Executar a verificação**. Isso leva poucos segundos.
-2. Leia as ocorrências na aba **A corrigir**. Cada uma tem uma gravidade:
+2. Leia as ocorrências na aba **Pendentes**. Cada uma tem uma gravidade:
    - **Crítica**: corrija agora. Por exemplo, o root pode fazer login por SSH com senha, ou um site serve um dump de banco de dados.
    - **Aviso**: corrija em breve. Por exemplo, o firewall está desativado ou há atualizações de segurança pendentes.
    - **Nota**: vale a pena saber, muitas vezes está bem como está. Por exemplo, o SSH escuta na porta 22.
@@ -29,6 +29,8 @@ Os contadores no topo mostram quantas ocorrências **Críticas**, **Avisos** e *
 | O SSH escuta na porta 22 | Nota | **Firewall e SSH** → SSH |
 | O firewall (ufw) não está instalado, ou está desativado | Aviso | **Firewall e SSH** |
 | O fail2ban não está instalado, não está rodando ou não vigia o SSH (sem a jail `sshd`) | Aviso | **Firewall e SSH** → fail2ban, ou **Serviços** |
+| O bloqueio por país está ativado, mas as regras dele não estão carregadas no kernel | Aviso | **Firewall e SSH** → Bloqueio por país: salve as configurações de novo |
+| Um redirecionamento de porta leva a um banco de dados, um cache ou um serviço parecido, como MySQL/MariaDB, PostgreSQL, Redis, Memcached, MongoDB, Elasticsearch ou PHP-FPM | Aviso | **Firewall e SSH** → Redirecionamento de portas |
 | O painel é acessado sem HTTPS | Crítica | `/etc/nefo/config.json` (veja abaixo) |
 | O painel usa o seu certificado autoassinado | Nota | **Configurações** |
 | Uma conta do painel não tem login com dois fatores | Crítica | **Conta** |
@@ -42,6 +44,10 @@ Os contadores no topo mostram quantas ocorrências **Críticas**, **Avisos** e *
 | O Redis não tem senha | Crítica em um endereço público que o firewall deixa passar, Aviso em outro endereço público ou quando dois ou mais sites executam código neste servidor, senão Nota | **Bancos de dados** → Redis |
 | O Memcached está rodando enquanto dois ou mais sites executam código | Aviso | **Bancos de dados** → Memcached |
 | Um contêiner Docker publica portas em todos os endereços | Aviso | **Docker** |
+| O código dos sites pode escutar nas portas de outros programas: o [filtro de portas](#bind-filter) não funciona neste servidor | Aviso | Veja [abaixo](#bind-filter) |
+| Um serviço que roda código de sites (PHP-FPM, cron, at, um app) roda sem o filtro de portas | Aviso | **Serviços**: reinicie-o |
+| Um programa em segundo plano criado antes do filtro de portas ainda pode escutar em qualquer porta | Nota | **Programas em 2º plano** |
+| Programas que não rodam como root podem escutar em portas abaixo de 1024 (`net.ipv4.ip_unprivileged_port_start`) | Aviso, ou Nota quando o filtro de portas mantém os sites longe delas | **Terminal** (veja [abaixo](#unprivileged-ports)) |
 | Programas armazenados ou views de um banco de dados rodam como outra conta, como `root@localhost` ([mais](#db-definers)) | Aviso | **Bancos de dados** |
 | Um site não tem HTTPS | Aviso | **Sites** → (site) → **SSL / HTTPS** |
 | Um site tem certificado, mas não redireciona para HTTPS | Nota | **Sites** → (site) → **SSL / HTTPS** |
@@ -64,6 +70,50 @@ Alguns detalhes:
 - **PHP**: a verificação lê os arquivos `php.ini` e `conf.d` de cada versão do PHP, e os pools do PHP-FPM, em busca de um `display_errors` ativado para um site.
 - **As atualizações do WordPress** vêm da última verificação na página **WordPress** (ou na aba **WordPress** de um site). A própria verificação de segurança nunca roda o wp-cli. Depois que você atualiza um site, a próxima verificação ali mostra o que falta.
 - **O painel sem HTTPS**: o Nefo ativa o HTTPS na instalação. Se ele estiver desativado, defina `"enabled": true` na parte `"tls"` de `/etc/nefo/config.json` e rode `systemctl restart nefo`. Um painel que só escuta em 127.0.0.1 não é relatado.
+
+## O código dos sites e as portas de outros programas {#bind-filter}
+
+Qualquer programa em um servidor Linux pode escutar em uma porta livre a partir de 1024. O Redis, o MariaDB, o PostgreSQL, o Memcached e os sites de app escutam em portas assim em 127.0.0.1. Enquanto um deles reinicia, o código de um site (um plugin invadido, por exemplo) poderia tomar a porta dele e receber o que era destinado àquele programa: senhas, sessões, consultas ao banco de dados.
+
+Desde a 0.27.0, o filtro de portas do Nefo mantém o código dos sites longe dessas portas. Ele é um programa minúsculo que o kernel roda quando um processo pede uma porta:
+
+- O PHP-FPM (todas as versões do PHP, inclusive uma instalada depois), o cron e o at (as tarefas cron dos sites, e o que o usuário de um site passa para o `at`) não podem escutar em nenhuma porta.
+- Um site de app só pode escutar na própria porta, e um programa em segundo plano nas portas do seu campo **Portas em que escuta**.
+- Os comandos que o Nefo roda com o usuário de um site, como o **Executar agora** de uma tarefa cron, o wp-cli, o Composer, o npm e os scripts de deploy pelo Git, também recebem o filtro.
+- O root nunca é filtrado: o processo principal do PHP-FPM abre os sockets dos pools como root, as tarefas cron do root podem iniciar servidores, e o painel, o terminal dele e o próprio shell do root funcionam como antes.
+- Os clientes não são afetados: as conexões de saída (um banco de dados, o Redis, uma API, o e-mail), o DNS e o ping funcionam como antes.
+
+As unidades recebem um drop-in, `/etc/systemd/system/<unit>.d/nefo-bind.conf` (os sites de app e os programas em segundo plano têm a linha na própria unidade), que aplica o filtro quando a unidade inicia. Quando o painel inicia, ele aplica o filtro às unidades que já estão rodando, sem reiniciá-las. Ele verifica de novo a cada hora, por exemplo se o `at` foi instalado com o apt. O filtro não custa nada enquanto nenhum processo pede uma porta, e nenhum programa roda para ele.
+
+**Quando o filtro não funciona neste servidor**, a verificação mostra um aviso com o motivo:
+
+| Motivo | O que fazer |
+|---|---|
+| O filtro de portas precisa do systemd 249 ou mais novo | O Nefo suporta o systemd 249 e mais novos (Ubuntu 22.04, Debian 12 e posteriores). Atualize a distribuição |
+| O filtro de portas precisa da hierarquia unificada de grupos de controle (cgroup v2) | Remova `systemd.unified_cgroup_hierarchy=0` da linha de comando do kernel (`GRUB_CMDLINE_LINUX` em `/etc/default/grub`), rode `update-grub` e reinicie o servidor |
+| O kernel recusou o programa do filtro de portas | Um kernel antigo, ou um contêiner (LXC, OpenVZ, Docker) que não permite programas BPF. Use uma máquina virtual, ou pergunte ao seu provedor de hospedagem |
+| O filtro de portas precisa do sistema de arquivos BPF em `/sys/fs/bpf`, que não está montado | O systemd o monta quando o servidor inicia, então normalmente é um contêiner (LXC, OpenVZ, Docker) que não o tem. Use uma máquina virtual, ou peça ao seu provedor de hospedagem para montá-lo |
+| O kernel aceitou o filtro de portas, mas um programa de teste ainda conseguiu escutar em uma porta | Reporte o problema com os detalhes que a ocorrência mostra |
+| O teste do filtro de portas feito pelo painel falhou | Reinicie o painel com `systemctl restart nefo`. Se a ocorrência continuar, reporte-a com os detalhes dela |
+
+Sem o filtro, tudo funciona como antes, e o Nefo continua se recusando a dar a um site de app ou a um programa em segundo plano a porta de outro, a do painel ou a do MariaDB, do PostgreSQL, do Redis ou do Memcached.
+
+**Um serviço sem o filtro** iniciou antes de receber o filtro (foi instalado fora do painel, que procura esses serviços a cada hora), ou não foi possível aplicar o filtro. Reinicie-o na página **Serviços**.
+
+**Um programa em segundo plano criado antes da 0.27.0** ainda pode escutar em qualquer porta: o Nefo não sabe de quais portas ele precisa. Enquanto ele roda, o painel o verifica a cada hora e aplica o filtro a ele com as portas em que ele escuta nesse momento (um worker de fila não recebe nenhuma). Ou abra-o na página **Programas em 2º plano**, preencha **Portas em que escuta** e clique em **Salvar**.
+
+## Portas abaixo de 1024 {#unprivileged-ports}
+
+As portas abaixo de 1024, como a 80, a 443 e a 25, normalmente são do root. Quando a configuração do kernel `net.ipv4.ip_unprivileged_port_start` é menor que 1024, qualquer programa pode escutar nelas: enquanto o servidor web ou o de e-mail reinicia, um programa assim poderia tomar a porta 80 ou 443 e receber as requisições dos visitantes, ou obter certificados para os seus domínios. O filtro de portas mantém o código dos sites longe dessas portas, por isso, nesse caso, a verificação mostra uma nota em vez de um aviso.
+
+Alguns programas precisam de um valor mais baixo, como o Docker rootless. Caso contrário, volte-a para 1024 em um terminal como root:
+
+```sh
+grep -r ip_unprivileged_port_start /etc/sysctl.conf /etc/sysctl.d/
+sysctl -w net.ipv4.ip_unprivileged_port_start=1024
+```
+
+Depois remova ou altere a linha que o primeiro comando encontrou, para que a configuração continue valendo depois de uma reinicialização.
 
 ## Programas armazenados que rodam como outra conta {#db-definers}
 

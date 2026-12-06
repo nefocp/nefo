@@ -433,3 +433,13 @@ func testStorage(ctx context.Context, r remote, enc Encryption) error {
 	}
 	return r.Delete(ctx, key)
 }
+
+// RemoteSettingKeys names the setting that holds each storage's
+// configuration (for the panel backup).
+func RemoteSettingKeys() map[string]string {
+	out := map[string]string{}
+	for k, v := range remoteSettings {
+		out[k] = v
+	}
+	return out
+}

@@ -248,7 +248,7 @@ func parseFoundKey(key string) (kind, dir, name string, encrypted, ok bool) {
 	kind, dir, name = parts[0], parts[1], parts[2]
 	name, encrypted = strings.CutSuffix(name, encSuffix)
 	switch kind {
-	case KindSite, KindDatabase, KindFolder, KindApp:
+	case KindSite, KindDatabase, KindFolder, KindApp, KindPanel:
 	default:
 		return "", "", "", false, false
 	}
@@ -274,6 +274,8 @@ func targetOf(kind string, man *manifest) string {
 		return man.Path
 	case KindApp:
 		return path.Base(man.Path)
+	case KindPanel:
+		return man.Server
 	}
 	return ""
 }
@@ -308,7 +310,7 @@ func (m *Manager) ScanRemote(ctx context.Context, name, passphrase string, lg Lo
 	}
 	lg.Logf("Listing the files on %s", remoteLabel(name))
 	var files []RemoteFile
-	for _, kind := range []string{KindSite, KindDatabase, KindFolder, KindApp} {
+	for _, kind := range []string{KindSite, KindDatabase, KindFolder, KindApp, KindPanel} {
 		f, err := tl.ListTree(ctx, kind)
 		if err != nil {
 			return nil, fmt.Errorf("list the files on %s: %w", remoteLabel(name), err)

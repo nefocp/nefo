@@ -1,24 +1,24 @@
 ---
 title: Keamanan
-description: Cara Nefo melindungi halaman masuknya sendiri, dan cara memakai pemeriksaan keamanan, firewall, fail2ban, pengaturan SSH, firewall aplikasi web, pemblokiran negara, penguncian file, dan pemindai malware.
+description: Cara Nefo melindungi halaman masuknya sendiri, dan cara memakai pemeriksaan keamanan, firewall, fail2ban beserta jail situs webnya, pengaturan SSH, pemblokiran negara untuk seluruh server, penerusan port, firewall aplikasi web, penguncian file, dan pemindai malware.
 ---
 
 # Keamanan
 
-Nefo berjalan sebagai root, jadi Nefo melindungi halaman masuknya sendiri lebih dulu: alamat rahasia di port acak, HTTPS sejak pertama dijalankan, autentikasi dua faktor, batas upaya masuk, dan log aktivitas. Nefo juga mengelola firewall server (ufw), fail2ban, dan pengaturan SSH dengan pengaman agar Anda tidak terkunci, serta melindungi situs web dengan firewall aplikasi web, batas laju, alamat yang diblokir, dan pemindai malware.
+Nefo berjalan sebagai root, jadi Nefo melindungi halaman masuknya sendiri lebih dulu: alamat rahasia di port acak, HTTPS sejak pertama dijalankan, autentikasi dua faktor, batas upaya masuk, dan log aktivitas. Nefo juga mengelola firewall server (ufw), fail2ban, pengaturan SSH, pemblokiran negara untuk seluruh server, dan penerusan port dengan pengaman agar Anda tidak terkunci, serta melindungi situs web dengan jail fail2ban, firewall aplikasi web, batas laju, alamat yang diblokir, dan pemindai malware yang bisa berjalan sesuai jadwal.
 
 Halaman ini membahas:
 
 - perlindungan panel itu sendiri: alamat tersembunyi, HTTPS, batas upaya masuk, autentikasi dua faktor, sesi, dan log aktivitas;
 - [pemeriksaan keamanan](./security-check), yang mencantumkan pengaturan yang membuat server terbuka dan tempat memperbaiki masing-masing;
-- firewall server (ufw), fail2ban, dan pengaturan SSH, di halaman **Firewall & SSH**;
-- keamanan situs web: firewall aplikasi web, batas laju, alamat yang diblokir, pemblokiran negara, penguncian file, dan pemindai malware.
+- firewall server (ufw), fail2ban beserta jail situs webnya, pengaturan SSH, pemblokiran negara untuk seluruh server, dan penerusan port, di halaman **Firewall & SSH**;
+- keamanan situs web: firewall aplikasi web, batas laju, alamat yang diblokir, pemblokiran negara, penguncian file, dan pemindai malware, secara manual atau sesuai jadwal.
 
 Untuk melaporkan kerentanan, lihat [kebijakan keamanan](../security-policy).
 
 ## Pemeriksaan keamanan {#security-check}
 
-**Pemeriksaan keamanan**, di kelompok **Keamanan** pada menu kiri, menjalankan 24 pemeriksaan cepat pada server, seperti masuk SSH dengan kata sandi, firewall, pembaruan keamanan yang menunggu, basis data yang terbuka ke internet, port Docker, file yang tidak sengaja disajikan situs web, dan sertifikat. Setiap temuan menautkan ke halaman yang memperbaikinya. Pemeriksaan berjalan saat diminta dan sekali sehari. Lihat [Pemeriksaan keamanan](./security-check).
+**Pemeriksaan keamanan**, di kelompok **Keamanan** pada menu kiri, menjalankan 28 pemeriksaan cepat pada server, seperti masuk SSH dengan kata sandi, firewall, pembaruan keamanan yang menunggu, basis data yang terbuka ke internet, port Docker, file yang tidak sengaja disajikan situs web, dan sertifikat. Setiap temuan menautkan ke halaman yang memperbaikinya. Pemeriksaan berjalan saat diminta dan sekali sehari. Lihat [Pemeriksaan keamanan](./security-check).
 
 ## Perlindungan panel itu sendiri {#the-panel-s-own-protection}
 
@@ -198,7 +198,7 @@ Aturan untuk akses basis data jarak jauh (port 3306 untuk MariaDB dan MySQL, por
 
 ## Perlindungan brute-force (fail2ban) {#brute-force-protection-fail2ban}
 
-fail2ban memblokir alamat yang terus gagal masuk, ke SSH dan ke panel.
+fail2ban memblokir alamat yang terus gagal masuk, ke SSH dan ke panel. Dengan [jail situs web](#website-jails), fail2ban juga bisa memblokir alamat yang menyerang situs web Anda.
 
 ### Menginstal fail2ban {#install-fail2ban}
 
@@ -216,6 +216,8 @@ Alamat yang diblokir tidak bisa menjangkau port yang dilindungi jail tersebut. B
 
 Panel menulis ulang file ini, beserta filternya di `/etc/fail2ban/filter.d/panel.conf`, jadi jangan edit keduanya secara manual. Saat Anda mengubah port SSH, jail `sshd` ikut menyesuaikan.
 
+Di server tanpa perintah `iptables`, seperti Debian 12 tanpa ufw, cara blokir bawaan fail2ban akan gagal tanpa pemberitahuan. Nefo lalu membuat jail memblokir dengan nftables (`banaction = nftables-multiport` di file ini), dan membiarkan pilihan sistem jika `iptables` ada. Panel memeriksanya setiap kali menulis file ini: saat panel dimulai (juga setelah pembaruan), setiap jam, dan saat Anda mengubah port SSH atau jail situs web.
+
 ### Melihat dan membuka blokir alamat {#see-and-unblock-addresses}
 
 Tabel mencantumkan setiap **Layanan yang dilindungi**, **Kegagalan terbaru**-nya, dan alamat yang **Diblokir sekarang**, beserta jumlah total blokir. Untuk membuka blokir sebuah alamat, pilih **Buka blokir** di sebelahnya.
@@ -225,6 +227,45 @@ Jika fail2ban terinstal tetapi berhenti, jalankan di halaman **Layanan**.
 ::: tip
 Jika Anda memblokir diri sendiri dari SSH, masuk ke panel dari jaringan Anda saat ini dan pilih **Buka blokir**. Anda juga bisa menjalankan `fail2ban-client set sshd unbanip 203.0.113.10` dari **Terminal** panel.
 :::
+
+### Jail situs web {#website-jails}
+
+Kartu **Jail situs web**, di bawah tabel, menambahkan tiga jail yang membaca log akses situs web Anda dan memblokir alamat yang menyerangnya, hanya di port 80 dan 443, lewat TCP dan UDP (HTTP/3). Alamat yang diblokir tetap bisa menjangkau SSH dan panel. Setiap jail nonaktif sampai Anda mengaktifkannya.
+
+| Jail | Yang dihitung | Bawaan |
+|---|---|---|
+| **Login WordPress** (`nefo-wordpress`) | Permintaan POST ke `wp-login.php` dan `xmlrpc.php` yang dijawab dengan 200. WordPress menampilkan formulir lagi (200) setelah kata sandi salah, dan mengalihkan (302) setelah kata sandi benar, yang tidak dihitung. Satu permintaan `xmlrpc.php` bisa mencoba ratusan kata sandi. | 10 percobaan dalam 10 menit, diblokir selama 60 menit |
+| **Pemindai kerentanan** (`nefo-scan`) | Permintaan file yang hanya dicari penyerang, apa pun jawabannya: `.env`, `.git/`, `.svn/`, `.hg/`, `.DS_Store`, `.aws/`, `.ssh/`, `.htpasswd`, salinan `wp-config.php`, arsip cadangan seperti `backup.zip` atau `database.sql`, `eval-stdin.php`, dan `phpunit/`. Juga permintaan file PHP yang tidak ada (404). 404 lainnya, seperti gambar yang hilang, tidak dihitung. | 8 dalam 10 menit, 60 menit |
+| **Perlindungan kata sandi** (`nefo-auth`) | Nama pengguna atau kata sandi salah di situs web dengan [perlindungan kata sandi](./websites#suspend-redirect-or-password-protect-a-website), atau di folder yang dilindungi file `.htaccess` (HTTP 401 dengan nama pengguna). Permintaan pertama browser belum membawa nama pengguna dan tidak dihitung. | 10 dalam 10 menit, 60 menit |
+
+Untuk mengaktifkannya:
+
+1. Buka **Firewall & SSH** → **Perlindungan brute-force (fail2ban)**. fail2ban harus sudah terinstal.
+2. Di **Jail situs web**, aktifkan jail yang Anda inginkan.
+3. Untuk masing-masing, atur **Percobaan**, **Dalam (menit)**, dan **Blokir selama (menit)**, atau pilih **Nilai bawaan**. Percobaan bisa 1 sampai 1000, rentang waktu 1 sampai 1440 menit, dan lama blokir 1 sampai 43200 menit (30 hari).
+4. Untuk **Login WordPress**, **Hitung juga permintaan ke xmlrpc.php** tercentang. Hapus centangnya jika Anda memakai Jetpack atau aplikasi WordPress di ponsel: keduanya login lewat `xmlrpc.php`. Jail lalu hanya menghitung `wp-login.php`.
+5. Opsional, cantumkan alamat di **Jangan pernah diblokir** (lihat di bawah).
+6. Pilih **Simpan**.
+
+Jail membaca log akses setiap situs web, seperti `example.com.access.log`, di Nginx, Apache, maupun OpenLiteSpeed. Saat Anda menambah atau menghapus situs web, jail ikut menyesuaikan dalam satu menit. Saat jail memblokir sebuah alamat, alamat itu muncul di tabel di atas di bawah nama jail tersebut, dan **Buka blokir** bekerja seperti pada jail lainnya.
+
+Jika fail2ban berasal dari versi panel yang lebih lama tanpa perintah `nft`, panel menginstal nftables saat Anda menyimpan, dengan log langsung, karena fail2ban membutuhkannya untuk memblokir di rilis Debian dan Ubuntu saat ini.
+
+Nefo menulis jail di `/etc/fail2ban/jail.d/nefo-web.conf` dan filternya di `/etc/fail2ban/filter.d/nefo-wordpress.conf`, `nefo-scan.conf`, dan `nefo-auth.conf`, lalu menghapusnya saat semua jail nonaktif. Jangan edit file-file itu secara manual.
+
+#### Jangan pernah diblokir {#never-block}
+
+**Jangan pernah diblokir** menerima hingga 50 alamat atau jaringan, satu per baris, seperti `203.0.113.7` atau `198.51.100.0/24`, dan tidak ada yang lebih lebar dari /8 untuk IPv4 atau /16 untuk IPv6. Tidak ada jail yang memblokirnya, termasuk `sshd` dan `panel`: panel menuliskannya sebagai `ignoreip` fail2ban di kedua file. Alamat server sendiri, loopback, dan alamat Cloudflare juga tidak pernah diblokir.
+
+Kartu ini menampilkan alamat Anda sendiri. Jika alamat itu belum ada di daftar, kartu menyebutkannya: pilih **Tambahkan alamat saya (…)** untuk menambahkannya. Lakukan ini jika Anda menguji situs web dengan pemindai, atau jika ada orang lain yang berbagi jaringan dengan Anda: jail tidak pernah memblokir alamat yang Anda cantumkan, jadi pengujian Anda sendiri tidak bisa mengunci Anda dari situs web Anda.
+
+#### Situs web di balik Cloudflare {#website-jails-behind-cloudflare}
+
+Jika pengunjung sebuah situs web datang lewat proxy Cloudflare, permintaan sampai ke server dari alamat Cloudflare, yang tidak pernah diblokir, sehingga firewall server tidak bisa menghentikan pengunjung tersebut. Kartu ini mencantumkan situs web seperti itu: yang mengaktifkan **Pengunjung datang lewat proxy Cloudflare**, dan yang log aksesnya diakhiri permintaan dari alamat Cloudflare. Untuk situs web tersebut, gunakan aturan firewall Cloudflare sendiri.
+
+#### Biaya jail situs web {#website-jails-cost}
+
+Tidak ada program tambahan yang berjalan: jail berjalan di dalam fail2ban, yang memang sudah berjalan. fail2ban memeriksa setiap log akses sekali per detik dan hanya membaca baris baru. Dalam pengujian dengan 61 log akses dan situs web yang sepi, fail2ban secara keseluruhan memakai sekitar 1,2% dari satu inti CPU (0,8% dengan satu log), dan memorinya bertambah kurang dari 1 MB. Situs web yang ramai membuat fail2ban membaca lebih banyak baris.
 
 ## Pengaturan SSH {#ssh-settings}
 
@@ -312,9 +353,91 @@ Akun SFTP situs web Anda tetap memakai cara masuknya sendiri, kata sandi atau ku
 
 Selama root bisa masuk dengan kata sandi, panel mencantumkan "Root bisa masuk lewat SSH dengan kata sandi" sebagai masalah serius.
 
+## Pemblokiran negara untuk seluruh server {#server-country-blocking}
+
+Pemblokiran negara di halaman **Firewall & SSH** menolak koneksi baru dari negara yang Anda pilih, di semua port atau di port yang Anda pilih, untuk seluruh server. Firewall kernel (nftables) membuang koneksi itu sebelum mencapai program apa pun: SSH, panel, email, port yang dipublikasikan Docker, server game. Untuk memblokir negara di satu situs web saja, gunakan [pemblokiran negara](./website-protection) milik situs web itu.
+
+1. Buka **Firewall & SSH** → **Pemblokiran negara**.
+2. Pilih **Blokir negara di bawah ini** atau **Hanya izinkan negara di bawah ini**.
+3. Tambahkan negara: ketik nama negara atau kode dua hurufnya, lalu klik negaranya. Anda bisa memilih hingga 100 negara.
+4. Pilih **Port**: **Semua port**, atau satu atau beberapa dari **SSH (port …)**, **Panel dan alat basis data (port …)**, **Situs web (port 80 dan 443)**, dan **Port lain**, seperti `8080, 3000-3010, 51820/udp` (TCP kecuali Anda menambahkan `/udp`).
+5. Opsional, cantumkan alamat di **Jangan pernah diblokir**, satu per baris, seperti jaringan kantor Anda.
+6. Pilih **Periksa**. Pada kali pertama, panel mengunduh basis data negara (sekitar 5 MB) dari db-ip.com. Hasilnya menampilkan berapa rentang alamat yang dimuat aturan dan berapa memori kernel yang dipakainya, alamat Anda dan negaranya, serta siapa yang sedang terhubung (lihat di bawah).
+7. Pilih **Simpan** dan konfirmasi.
+
+**Semua port** mencakup setiap port TCP dan port UDP di bawah rentang port ephemeral server (biasanya di bawah 32768): port UDP yang lebih tinggi membawa jawaban atas permintaan server sendiri, seperti DNS. **Situs web (port 80 dan 443)** mencakup TCP dan UDP (HTTP/3). [Penerusan port](#port-forwarding) ke port yang Anda pilih juga tercakup di port luarnya.
+
+Untuk menonaktifkannya, pilih **Nonaktif** lalu pilih **Simpan**.
+
+### Apa yang ditolak pemblokiran negara {#what-country-blocking-refuses}
+
+- Pengaturan yang akan menolak alamat Anda sendiri di SSH, panel, atau alat basis data ditolak, jadi Anda tidak bisa mengunci diri sendiri. Tambahkan alamat Anda di **Jangan pernah diblokir** lebih dulu (**Tambahkan alamat saya (…)**), atau jangan sertakan port-port itu.
+- Sebelum Anda menyimpan, **Periksa** mencantumkan di **Terhubung sekarang** setiap alamat yang terhubung ke SSH, panel, atau alat basis data, beserta negaranya dan apakah koneksi berikutnya akan **ditolak** atau **diizinkan**. Koneksi yang sedang terbuka tetap terbuka.
+- Paling banyak 200.000 rentang alamat. Memblokir banyak negara besar bisa melewati batas ini: pilih lebih sedikit negara, atau hanya izinkan negara yang Anda butuhkan.
+
+### Apa yang tidak pernah diblokir {#server-country-never-blocked}
+
+- Koneksi yang sudah terbuka: hanya koneksi baru yang ditolak (paket pertama koneksi TCP, dan UDP ke port di bawah rentang ephemeral).
+- Koneksi server sendiri ke negara-negara ini, seperti pembaruan, webhook, dan cadangan, beserta jawabannya.
+- Loopback, alamat privat, dan alamat lain yang dicadangkan (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, dan sebagainya).
+- Alamat dan jaringan di **Jangan pernah diblokir**.
+
+Pengunjung yang datang lewat Cloudflare atau proxy lain terhubung dari alamat proxy tersebut. Untuk situs web itu, blokir negara di Cloudflare atau dengan pemblokiran negara milik situs web itu sendiri.
+
+### Cara kerja dan biayanya {#server-country-cost}
+
+Aturannya berupa tabel nftables tersendiri, `inet nefo_country`, berisi rentang alamat negara-negara itu dalam set untuk IPv4 dan IPv6, yang diperiksa sebelum Docker dan ufw. Aturan ini memakai sekitar 150 byte memori kernel per rentang alamat: di bawah 1 MB untuk kebanyakan negara, sekitar 15 MB untuk Amerika Serikat, yang punya rentang paling banyak. Memeriksa koneksi terhadap set itu tidak memakan CPU yang berarti, dan tidak ada program yang berjalan saat diam.
+
+Nefo menyimpan aturan di `/var/lib/nefo/firewall/country-block.nft`. Sebuah unit systemd kecil, `nefo-country-block.service`, memuatnya setiap kali boot sebelum jaringan aktif, lalu keluar. Memuat ulang ufw tidak menyentuhnya. Data negara berasal dari basis data DB-IP yang sama dengan pemblokiran negara situs web, dan diperbarui setiap bulan: panel memuat aturan lagi saat edisi baru tiba, dan saat Anda mengubah port SSH. Tab ini menampilkan **Aktif** dan berapa koneksi yang ditolak sejak aturan dimuat.
+
+## Penerusan port {#port-forwarding}
+
+Penerusan port meneruskan koneksi ke sebuah port server ini ke port lain di server ini (misalnya 2222 ke 22), atau ke port host lain (misalnya 8443 ke 10.0.0.5:443). Fitur ini membutuhkan ufw.
+
+1. Buka **Firewall & SSH** → **Penerusan port**.
+2. Pilih **Tambah penerusan**.
+3. Pilih **Protokol**: TCP atau UDP.
+4. Di **Port di server ini**, masukkan port yang menerima koneksi.
+5. Di **Menuju**, pilih **Port lain di server ini**, atau **Host lain** lalu masukkan **Alamat IPv4 host**.
+6. Di **Port-nya**, masukkan port tujuan.
+7. Opsional, tambahkan **Komentar** hingga 60 karakter, tanpa tanda kutip.
+8. Pilih **Tambah**. Jika panel menampilkan peringatan, baca lalu pilih **Tetap tambahkan** untuk melanjutkan.
+
+Penerusan berlaku selama firewall aktif. Jika firewall nonaktif, halaman menyebutkannya: penerusan mulai berlaku saat Anda mengaktifkan firewall.
+
+Port tujuan tetap tertutup untuk koneksi langsung: hanya koneksi yang datang lewat penerusan yang diizinkan. Penerusan ke server ini bekerja lewat IPv4 dan IPv6, penerusan ke host lain lewat IPv4. Untuk menghapus penerusan, pilih ikon tempat sampah di barisnya dan konfirmasi.
+
+### Apa yang ditolak penerusan port {#what-port-forwarding-refuses}
+
+- Port milik SSH, panel, dan alat basis data tidak bisa diteruskan, dan port panel serta alat basis data tidak bisa menjadi tujuan: hanya firewall yang menentukan siapa yang bisa menjangkaunya.
+- Port yang sudah dipakai program di server, atau yang sudah diteruskan.
+- Program yang hanya mendengarkan di `127.0.0.1`: penerusan tidak bisa menjangkaunya. Buat program itu mendengarkan di semua alamat (`0.0.0.0`).
+- Host lain berdasarkan alamat IPv6, atau berdasarkan alamat loopback, link-local, atau multicast.
+- Lebih dari 50 penerusan.
+
+Panel memberi peringatan, dan meminta Anda mengonfirmasi dengan **Tetap tambahkan**, jika:
+
+- firewall tidak mengizinkan semua orang menjangkau port tujuan, tetapi lewat penerusan semua orang bisa;
+- tujuannya adalah layanan yang sebaiknya jarang terbuka ke internet, seperti MySQL/MariaDB (3306), PostgreSQL (5432), Redis (6379), Memcached (11211), MongoDB (27017), Elasticsearch (9200), atau PHP-FPM (9000);
+- tujuannya adalah SSH, yang berarti SSH terbuka di satu port lagi (fail2ban dan pemblokiran negara tetap berlaku untuknya);
+- saat ini tidak ada program yang mendengarkan di port tujuan;
+- tujuannya adalah host lain: penerusan IPv4 dinyalakan, dan host itu melihat setiap koneksi datang dari alamat server ini.
+
+### Cara kerjanya {#how-port-forwarding-works}
+
+Aturannya ada di ufw. Nefo menambahkan blok bertanda ke `/etc/ufw/after.init`, yang dijalankan ufw setiap kali dimulai atau dihentikan. Blok itu menjalankan `/etc/ufw/nefo-forward.init`, yang memuat aturan dari `/etc/ufw/nefo-forward.rules` dan `/etc/ufw/nefo-forward6.rules`. Jadi penerusan tetap ada setelah `ufw reload` dan reboot, dan hilang selama ufw nonaktif. Jangan edit file-file ini secara manual.
+
+Untuk penerusan ke host lain, Nefo menyalakan penerusan IPv4 di `/etc/sysctl.d/60-nefo-forward.conf`. Saat penerusan terakhir jenis itu dihapus, Nefo mematikannya lagi jika sebelumnya memang mati dan Docker, yang juga membutuhkannya, tidak berjalan. Saat penerusan terakhir dihapus, `after.init` dikembalikan persis seperti semula.
+
+Blokir fail2ban dan pemblokiran negara tetap berlaku untuk koneksi yang diteruskan. Penerusan port tidak memakan apa pun saat diam: aturannya adalah bagian dari firewall.
+
 ## Keamanan situs web {#website-security}
 
 Setiap situs web punya pengaturan keamanannya sendiri. Buka **Situs web**, buka situs web dengan memilih namanya atau **Pengaturan**, lalu gunakan tab di bawah **Keamanan**.
+
+### Port yang tidak bisa diambil situs web {#bind-filter}
+
+Kode setiap situs web berjalan sebagai pengguna Linux-nya sendiri, tetapi program apa pun boleh mendengarkan di port kosong mulai 1024 ke atas. Sejak 0.27.0, filter port Nefo menjauhkan kode situs web dari port Redis, basis data, dan aplikasi situs web lain, yang tanpa filter ini bisa diambil situs web yang diretas saat program-program itu dimulai ulang. PHP, tugas cron, tugas `at`, dan perintah yang dijalankan Nefo sebagai pengguna situs web tidak boleh mendengarkan di port mana pun; situs web aplikasi boleh mendengarkan di port-nya sendiri, dan program latar belakang di port yang diberikan kepadanya. Koneksi keluar tidak terpengaruh, dan root tidak pernah difilter. [Pemeriksaan keamanan](./security-check#bind-filter) memberi tahu jika filter tidak berfungsi di server.
 
 ### Firewall aplikasi web {#web-application-firewall}
 
@@ -373,7 +496,7 @@ Pemindai membaca folder situs web, seperti `/var/www/example.com`. Pemindai mele
 
 Setiap temuan menampilkan file, baris, dan kutipan singkat. File PHP di folder unggahan yang hanya berisi komentar, seperti `index.php` "Silence is golden" milik WordPress, tidak dilaporkan.
 
-Panel menyimpan pemindaian terakhir setiap situs web. Panel tidak memindai sesuai jadwal: mulai pemindaian saat Anda membutuhkannya.
+Panel menyimpan pemindaian terakhir setiap situs web. Untuk memindai semua situs web sesuai jadwal, lihat [Pemindaian terjadwal semua situs web](#scheduled-malware-scan).
 
 ### Karantina dan pemulihan {#quarantine-and-restore}
 
@@ -398,6 +521,30 @@ ClamAV adalah mesin pemindai tambahan yang opsional.
 2. Di **Pemindaian malware**, centang **Pindai juga dengan ClamAV (lebih lambat, butuh memori bebas sekitar 1,4 GB)** dan pilih **Pindai sekarang**.
 
 ClamAV membutuhkan memori bebas sekitar 1,4 GB saat memindai, jadi cocok untuk server dengan 2 GB atau lebih. Jika memori bebas lebih sedikit, panel melewati ClamAV dan menyebutkannya di laporan. ClamAV berjalan dengan prioritas CPU terendah dan melewati file di atas 25 MB. Temuannya ditandai tinggi.
+
+### Pemindaian terjadwal semua situs web {#scheduled-malware-scan}
+
+Panel bisa memindai semua situs web sesuai jadwal dan mengirim peringatan saat menemukan file mencurigakan baru. Fitur ini nonaktif sampai Anda mengaktifkannya.
+
+1. Buka **Situs web** → (situs mana pun) → **Pemindaian malware**. Kartu **Pemindaian terjadwal semua situs web** sama di setiap situs web.
+2. Aktifkan **Pindai semua situs web sesuai jadwal**.
+3. Pilih **Seberapa sering**: **Setiap hari** atau **Setiap minggu**, **Hari** untuk pemindaian mingguan, dan **Jam (waktu server)**. Bawaannya setiap minggu, hari Minggu pukul 03:00.
+4. Biarkan **Kirim peringatan saat ditemukan file mencurigakan baru (lewat saluran di Pengaturan → Peringatan)** tercentang untuk mendapat peringatan. Siapkan salurannya di [Peringatan](./mail-alerts).
+5. Jika ClamAV terinstal, Anda bisa mencentang **Pindai juga dengan ClamAV (perlu sekitar 1,4 GB memori kosong)**.
+6. Pilih **Simpan**.
+
+Jadwal baru dimulai pada waktu berikutnya, bukan pada waktu yang baru saja lewat. **Pindai semua situs web sekarang** langsung memulai satu putaran.
+
+Cara satu putaran berjalan:
+
+- Putaran memindai situs web satu per satu, dengan prioritas CPU dan disk terendah (seperti `nice -n 19 ionice -c 3`), dan memperbarui laporan pemindaian setiap situs web.
+- Sebelum setiap situs web, putaran memeriksa apakah server sedang sibuk: load average satu menit terakhir minimal satu per CPU, atau memori tersedia kurang dari 150 MB. Jika sibuk, putaran menunggu dan memeriksa lagi setiap menit. Setelah 15 menit, putaran dijeda, lalu dicoba lagi setiap jam pada hari yang sama dengan situs web yang belum dipindai. Jika server masih sibuk saat hari berakhir, putaran berhenti: peringatan mencantumkan temuan sejauh itu, dan putaran berikutnya dimulai pada jadwal berikutnya.
+- Putaran yang terputus karena panel dimulai ulang dilanjutkan tak lama kemudian, pada hari yang sama.
+- Temuan baru adalah temuan yang tidak dilaporkan pemindaian sebelumnya di situs web itu: file baru, atau file yang berubah sejak saat itu. Di akhir putaran, satu peringatan mencantumkannya (hingga 30 file). Tidak ada yang dikarantina dengan sendirinya: periksa temuan di tab **Pemindaian malware** setiap situs web dan putuskan sendiri.
+
+Kartu ini menampilkan pemindaian berikutnya, kemajuan putaran yang sedang berjalan, jeda dan alasannya, serta hasil putaran terakhir beserta temuan barunya. Setiap putaran juga dicatat di [log aktivitas](#activity-log).
+
+Pemindaian memakai pembacaan disk dan waktu CPU selama berjalan, dengan prioritas terendah, dan tidak memakan apa pun saat diam. Dengan ClamAV, pemindaian juga membutuhkan memori bebas sekitar 1,4 GB selama ClamAV memindai.
 
 ### Pemblokiran negara dan penguncian file {#country-blocking-and-file-lock}
 

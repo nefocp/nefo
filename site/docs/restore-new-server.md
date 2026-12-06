@@ -1,13 +1,15 @@
 ---
 title: Restore on a new server
-description: Find the backups on your S3, SFTP or Google Drive storage from a new Nefo server, restore websites that aren't there yet with their databases, and decrypt a backup copy by hand.
+description: Find the backups on your S3, SFTP or Google Drive storage from a new Nefo server, restore websites that aren't there yet with their databases, move a whole server with its panel settings, and decrypt a backup copy by hand.
 ---
 
 # Restore on a new server
 
 If a server is lost, a new server with Nefo can find the backups on your remote storage (S3-compatible, SFTP or Google Drive) with **Find backups**, and restore them. A website that doesn't exist on the new server is created again from its backup, with its domain, aliases, PHP version, files and databases. This works from v0.24.0.
 
-This page covers finding the backups, what a restore creates and what it doesn't, other kinds of backups, and decrypting a copy by hand. For backups in general, see [Backups](./backups).
+With a backup of the **Panel settings** next to the websites' backups, the new server also takes over the websites' settings and certificates, cron jobs, background programs, SFTP keys, firewall rules and the rest, in one task: see [Move a whole server](#move-a-whole-server).
+
+This page covers finding the backups, moving a whole server, what a restore creates and what it doesn't, other kinds of backups, and decrypting a copy by hand. For backups in general, see [Backups](./backups).
 
 ## What you need
 
@@ -27,6 +29,89 @@ This page covers finding the backups, what a restore creates and what it doesn't
 A backup that the panel can't read stays in the list with the reason, such as a wrong passphrase, a damaged file, or a manifest that names another website than the folder it's in. **Look again** reads the storage again.
 
 Backups found on a storage have no checksum recorded in the list, and never get one: each restore reads the whole archive once before it changes anything, so a damaged file is refused. The panel can't tell who made them, so it restores them with fewer rights than its own backups: see [Backups found on a storage](#found-backups).
+
+## Move a whole server
+
+A website's backup brings back the website, its files and its databases. A backup of the **Panel settings** (see [Panel settings](./backups#panel-settings)) brings back what the panel set up around them: the software, the websites' settings and certificates, SFTP keys, Git deploy, cron jobs, background programs, firewall rules, alerts, storages and backup schedules. With both on the same storage, a new server takes over from the old one in one task, from v0.27.0.
+
+### On the old server
+
+1. Set up a remote storage, with **Encrypt backups before upload** (see [Remote storage](./backups#remote-storage)).
+2. Add a schedule for **All websites** with **Also upload to remote storage**, and one for **Panel settings**, uploaded too (see [Automatic backups](./backups#automatic-backups)). Databases linked to a website are in its backup; add **All databases** for the ones that belong to no website.
+3. Right before a planned move, select **Back up now** for **Panel settings** and the websites that changed since their last backup, with **Also upload to remote storage**.
+
+### On the new server
+
+1. Install Nefo (see [Install](./install)). The web server, PHP and the other software can come from the backup.
+2. Go to **Backups** → **Remote storage** and set up the same storage, with the old passphrase if the copies are encrypted.
+3. Select **Find backups** on its row. The panel settings backup is listed under the old server's host name, with **The panel settings of that server: restore them to move that server here.** The websites' backups are listed too; you don't need to add them.
+4. Select **Restore** on the panel settings backup. The dialog **Move (old server) to this server** reads it and lists what it would set up here, group by group, in the order the restore applies them.
+5. Check the ticks (see [What the dialog lists](#what-the-dialog-lists)). Items marked **Check this** run commands, change the firewall or decide where data and alerts go: read them before you tick them.
+6. Type the old server's host name and select **Move here**.
+
+The move runs as one task, with its progress in the log. It installs the ticked software first, then restores each ticked website from its newest backup on the storage, then applies the websites' settings, the cron jobs, the background programs, the firewall, the panel's services and the schedules. An item that fails is written in the log and the others go on; the last line says how many items were applied and which failed. Installing software and restoring large websites takes as long as doing it by hand.
+
+Restoring the panel settings backup again later is safe: what was applied shows **Already here**, and you can tick what you left out the first time.
+
+The administrator account isn't in the backup: the new server keeps its own administrator, password, two-factor key, API keys, port and entrance.
+
+### What the dialog lists
+
+Each item has a status. Only items with **New** can be ticked:
+
+| Status | Meaning |
+|---|---|
+| **New** | Not on this server yet. Ticked in advance, except the items marked **Check this** in a backup found on a storage, and the settings of a website that exists here |
+| **Already here** | This server has it, so the move skips it |
+| **Website not here** | It belongs to a website that isn't on this server and isn't restored by this move |
+| **No backup found** | There is no backup of the website on the storage. Select **Find backups** on the storage, then open the dialog again |
+| **Refused** | The move never applies it; the line below says why |
+| **By hand** | The panel can't set it up from the backup; the line below says what to do |
+| **Not available here** | This server can't have it, such as software its system doesn't offer |
+
+What each group does on the new server:
+
+| Group | What the move does |
+|---|---|
+| **Software** | Installs the web server, PHP versions, databases, Redis, Node.js versions and Docker as on the **Software** page. A server with another web server keeps it, and its websites are set up for that web server |
+| **Websites** | Restores each website from its newest backup on the storage that holds the panel settings backup, as described in [Restoring a website that doesn't exist here](#restoring-a-website-that-doesn-t-exist-here). A website that exists here is skipped. The website of a Docker app is **By hand**: install the app from the App store, then restore its app backup |
+| **Certificates** | Installs each certificate with its private key, before the settings that need it (the redirect to HTTPS and HSTS). This server renews a Let's Encrypt certificate from 30 days before it expires, once the website's DNS points here. An expired certificate is **Refused** |
+| **Website settings** | PHP limits, the PHP slow log and time limit, password protection, redirects, HTTPS, page cache, protection, blocked addresses, and the domain expiry check when it left the website out. For a website that exists here, they start unticked, so its current settings stay unless you tick them |
+| **SFTP accounts** | Turns SFTP on with the same keys, so the same private keys sign in. Passwords aren't moved: an account that signed in with a password only is **Refused**, set a new password on the website's **SFTP** tab |
+| **Git deploy** | The same repository, branch, folder, script and webhook secret, so the repository's webhook keeps working. The deploy key is new: the log shows it, add it to the repository |
+| **Uptime monitoring** | As on the old server |
+| **Redis accesses** | The same user name, password and database, so the website's configuration keeps working. When that isn't possible here, a new access with a new password, and a warning in the log. Redis must be installed |
+| **Cron jobs** | As the website's user, or as root. Jobs that exist here with the same schedule and command are skipped |
+| **Background programs** | Started as the website's user, with the same command, folder and environment |
+| **Firewall** | Adds the rules the panel can add (allow or deny a port, from anywhere or from one address) to ufw. **Turn the firewall on** keeps SSH, the panel and the websites' ports open. The rules of the old panel's port aren't in the backup: this server opens its own. If this server has no ufw (Debian has none by default), **Install ufw** comes first: it stays off until the firewall is turned on. Port forwards are checked on this server as the **Firewall & SSH** page checks them, before they are added: one it refuses fails, with the reason in the log. |
+| **Security** | Installs fail2ban, then the website jails with the addresses they never ban. Country blocking is first checked by this server's lock-out guard, with your address and the open sessions, and refused if it would cut you off. The schedule of the scan of every website |
+| **Alerts** | The alert channels, with their addresses and tokens, the alerts that are on, and the daily report |
+| **Remote storage** | The storages, saved only after their connection test passes. An SFTP server must show the host key the old server trusted |
+| **DNS** | The DNS provider accounts, with their credentials. Each one is checked with its provider before it is saved, as when you add it in **Settings** → **DNS providers**. An account with the same credentials here is **Already here** |
+| **Mail** | The mail relay |
+| **Other settings** | How long the monitoring history and deleted databases are kept, when the old server didn't keep the default. A server that made its own choice keeps it unless you tick the item |
+| **Automatic backups** | The schedules, with their hours, number of backups to keep, files to leave out and skipped targets |
+
+### What the move never does
+
+- A firewall rule that denies SSH, the panel's port or a range of ports is **Refused**: a move never locks you out. Rules in a form the panel doesn't add (application profiles, limits, outgoing rules) are **By hand**.
+- A cron job of a Linux user that is neither root nor a website's user is **Refused**.
+- It doesn't overwrite what this server has: a website, cron job, program, rule or schedule that exists here is skipped, and the settings of a website that exists here are applied only if you tick them.
+- It applies only what the dialog showed. Each item carries a checksum of what it does; the move reads the backup again and skips an item whose content changed since the dialog showed it, with "the backup says something else now" in the log.
+
+### A panel settings backup found on a storage {#found-panel-backup}
+
+Anyone who can write to the storage could put a panel settings backup there, or change one. A backup that **Find backups** found has no checksum recorded, so the panel can't tell who made it (see [Backups found on a storage](#found-backups)). The dialog then warns about it, and every item marked **Check this** starts unticked and shows exactly what it would set up:
+
+- root cron jobs, with their schedule and command;
+- cron jobs and background programs of a website that exists here already;
+- background programs, with their command, folder and environment;
+- Git deploy scripts;
+- each firewall rule, and turning the firewall on;
+- the alert channels, the remote storages and the mail relay, which decide where alerts, backups and the server's mail go;
+- a website's own web server directives and a reverse proxy to an address on this server, from the website's backup, as **Own web server directives of (site)** and **Reverse proxy of (site) to this server**. Without the tick, the website is restored without its directives, and a website whose proxy isn't approved isn't created.
+
+Tick only what you recognise. The websites themselves are restored with the rules of [Backups found on a storage](#found-backups): their files never bring symbolic links, and their databases must be their own.
 
 ## Backups found on a storage {#found-backups}
 
@@ -51,7 +136,7 @@ When the website of a backup doesn't exist on this server, the restore dialog sa
 - with its files, owned by the new website's user;
 - with its databases and their users. Backups made by v0.24.0 and later keep each database user's password, so the website's own configuration (`wp-config.php` and the like) keeps working. With an older backup, the user gets a new password: WordPress gets it in `wp-config.php` automatically; for other software, copy it from **Databases**.
 
-Not in a backup, so not created again: the SSL certificate (get a new one on the website's **SSL / HTTPS** tab once its DNS points to the new server), cron jobs, SFTP accounts, background programs, redirects, password protection and the website's other settings.
+Not in a website's backup, so not created again: the SSL certificate (get a new one on the website's **SSL / HTTPS** tab once its DNS points to the new server), cron jobs, SFTP accounts, background programs, redirects, password protection and the website's other settings. A backup of the **Panel settings** has them: see [Move a whole server](#move-a-whole-server).
 
 Backups made by Nefo 0.24.1 or later record each website's type: an app website (Node.js, Python, Java) is created again with its runtime, start command, port and memory limit, and a reverse proxy website with its address and options. Install the app's runtime on the **Software** page first; the restore stops and says so if it's missing. Backups made by older versions record only the PHP version, and such a website is created again as a static website: create it first with the same domain and type (see [Websites](./websites#create-a-website)), then restore, and the restore only replaces its files and databases.
 
@@ -68,6 +153,7 @@ A website backup holds the passwords of its databases' users, next to the files 
 | **Database** | Created again if missing, with its user's password from the backup when the backup has it |
 | **Folder** | Created again if missing |
 | **App** | Install the app from the App store first (its images are downloaded again), then restore |
+| **Panel settings** | Lists what it would set up here and applies what you tick: see [Move a whole server](#move-a-whole-server) |
 
 ## Decrypt a copy by hand
 

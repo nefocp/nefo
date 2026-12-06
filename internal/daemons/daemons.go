@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/nefocp/nefo/internal/bindfilter"
 	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/hosting"
 	"github.com/nefocp/nefo/internal/run"
@@ -50,6 +52,8 @@ const (
 	maxCommand = 1000
 	maxEnv     = 20
 	maxDir     = 200
+	// MaxPorts is how many TCP ports a program may listen on.
+	MaxPorts = 8
 )
 
 var (
@@ -69,7 +73,15 @@ type Manager struct {
 	scriptDir string // start scripts and environment files
 	lookup    func(name string) error
 	supported func() bool
-	mu        sync.Mutex
+	// portCheck checks a port the program may listen on (SetPortCheck).
+	portCheck func(ctx context.Context, port int, id int64) error
+	// listening finds the TCP ports the processes of a control group
+	// listen on (LearnPorts).
+	listening func(controlGroup string) ([]int, error)
+	// uptime is the time since boot, the clock of systemd's monotonic
+	// timestamps (LearnPorts).
+	uptime func() (time.Duration, error)
+	mu     sync.Mutex
 }
 
 // New returns a Manager for the standard locations.
@@ -85,7 +97,18 @@ func New(st Store, r run.Runner) *Manager {
 			_, err := exec.LookPath("systemctl")
 			return runtime.GOOS == "linux" && err == nil
 		},
+		portCheck: func(context.Context, int, int64) error { return nil },
+		listening: bindfilter.ListeningPorts,
+		uptime:    uptime,
 	}
+}
+
+// SetPortCheck sets the check of a port a program may listen on: that no
+// website, app, service or other program uses it (hosting.CheckListenPort).
+func (m *Manager) SetPortCheck(f func(ctx context.Context, port int, id int64) error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.portCheck = f
 }
 
 // Unit is the systemd unit of a program.
@@ -111,6 +134,9 @@ type Request struct {
 	Command string   `json:"command"`
 	Dir     string   `json:"dir"`
 	Env     []string `json:"env"`
+	// Ports are the TCP ports it may listen on: none by default. Left
+	// out of a change (nil, not []), the program keeps its ports.
+	Ports []int `json:"ports"`
 	// Enabled starts the program now and at boot; nil means true.
 	Enabled *bool `json:"enabled"`
 }
@@ -135,10 +161,14 @@ type Program struct {
 	Command   string    `json:"command"`
 	Dir       string    `json:"dir"`
 	Env       []string  `json:"env"`
+	Ports     []int     `json:"ports"`
 	Enabled   bool      `json:"enabled"`
 	CreatedAt time.Time `json:"created_at"`
 	Unit      string    `json:"unit"`
 	Status    Status    `json:"status"`
+	// PortsPending: made before the panel had the bind filter, it runs
+	// without it until its ports are known (store.Daemon.BindFilter).
+	PortsPending bool `json:"ports_pending,omitempty"`
 }
 
 // Supported reports whether this machine runs systemd.
@@ -235,13 +265,16 @@ func checkFields(d *store.Daemon, site *store.Site) error {
 	return nil
 }
 
-// check validates a request and returns the program to store and its site.
-func (m *Manager) check(ctx context.Context, req Request) (*store.Daemon, *store.Site, error) {
+// check validates a request for program id (0 for a new one) and returns
+// the program to store and its site.
+func (m *Manager) check(ctx context.Context, req Request, id int64) (*store.Daemon, *store.Site, error) {
 	d := &store.Daemon{
 		Name:    strings.TrimSpace(req.Name),
 		SiteID:  req.SiteID,
 		Command: strings.TrimSpace(req.Command),
 		Enabled: req.Enabled == nil || *req.Enabled,
+		// The administrator names the ports it may listen on.
+		BindFilter: true,
 	}
 	if !validName(d.Name) {
 		return nil, nil, usererr.New("invalid_daemon_name")
@@ -254,6 +287,9 @@ func (m *Manager) check(ctx context.Context, req Request) (*store.Daemon, *store
 		return nil, nil, err
 	}
 	d.Env = env
+	if d.Ports, err = m.checkPorts(ctx, req.Ports, id); err != nil {
+		return nil, nil, err
+	}
 	site, err := m.store.SiteByID(ctx, req.SiteID)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil, usererr.New("invalid_daemon_site")
@@ -276,6 +312,30 @@ func (m *Manager) check(ctx context.Context, req Request) (*store.Daemon, *store
 		return nil, nil, err
 	}
 	return d, site, nil
+}
+
+// checkPorts checks the ports a program may listen on and returns them
+// sorted, without duplicates.
+func (m *Manager) checkPorts(ctx context.Context, ports []int, id int64) ([]int, error) {
+	out := []int{}
+	for _, p := range ports {
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	if len(out) > MaxPorts {
+		return nil, usererr.New("too_many_daemon_ports", strconv.Itoa(MaxPorts))
+	}
+	for _, p := range out {
+		if p < 1024 || p > 65535 {
+			return nil, usererr.New("invalid_daemon_port", strconv.Itoa(p))
+		}
+		if err := m.portCheck(ctx, p, id); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // checkDirExists makes sure the working folder exists and, after following
@@ -354,7 +414,7 @@ Group=%[3]s
 UMask=0027
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 EnvironmentFile=%[4]s
-ExecStart=%[5]s
+%[6]sExecStart=%[5]s
 Restart=always
 RestartSec=3
 TimeoutStopSec=30
@@ -365,7 +425,17 @@ ProtectHome=yes
 
 [Install]
 WantedBy=multi-user.target
-`, d.ID, site.Domain, site.SysUser, filepath.ToSlash(m.envPath(d.ID)), filepath.ToSlash(m.scriptPath(d.ID)))
+`, d.ID, site.Domain, site.SysUser, filepath.ToSlash(m.envPath(d.ID)), filepath.ToSlash(m.scriptPath(d.ID)),
+		m.filterLines(d))
+}
+
+// filterLines are the unit's lines of the bind filter: none for a program
+// whose ports are not known yet (store.Daemon.BindFilter).
+func (m *Manager) filterLines(d *store.Daemon) string {
+	if !d.BindFilter {
+		return ""
+	}
+	return bindfilter.UnitLines(d.Ports)
 }
 
 func (m *Manager) systemctl(ctx context.Context, args ...string) error {
@@ -435,7 +505,7 @@ func (m *Manager) Create(ctx context.Context, req Request) (*store.Daemon, error
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	d, site, err := m.check(ctx, req)
+	d, site, err := m.check(ctx, req, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -462,11 +532,30 @@ func (m *Manager) Update(ctx context.Context, id int64, req Request) (*store.Dae
 	if err != nil {
 		return nil, err
 	}
-	d, site, err := m.check(ctx, req)
+	noPorts := req.Ports == nil
+	if noPorts {
+		req.Ports = old.Ports
+	}
+	d, site, err := m.check(ctx, req, id)
 	if err != nil {
 		return nil, err
 	}
 	d.ID, d.CreatedAt = old.ID, old.CreatedAt
+	if !old.BindFilter {
+		// Made before the panel had the filter: it keeps the ports it
+		// listens on now, next to those given. Given none, and not
+		// running long enough for its ports to be known, it stays
+		// without the filter until LearnPorts sees it run.
+		learned, ok := m.learn(ctx, old)
+		if !ok && noPorts {
+			d.BindFilter, d.Ports = false, nil
+		}
+		for _, p := range learned {
+			if m.portCheck(ctx, p, id) == nil {
+				d.Ports = mergePorts(d.Ports, []int{p})
+			}
+		}
+	}
 	if err := m.store.SaveDaemon(ctx, d); err != nil {
 		return nil, err
 	}
@@ -583,7 +672,7 @@ func (m *Manager) List(ctx context.Context) ([]Program, error) {
 	for _, d := range list {
 		p := Program{
 			ID: d.ID, Name: d.Name, SiteID: d.SiteID, Command: d.Command, Dir: d.Dir,
-			Env: d.Env, Enabled: d.Enabled, CreatedAt: d.CreatedAt, Unit: Unit(d.ID),
+			Env: d.Env, Ports: d.Ports, Enabled: d.Enabled, CreatedAt: d.CreatedAt, Unit: Unit(d.ID), PortsPending: !d.BindFilter,
 			Status: Status{Active: "unknown"},
 		}
 		if s, ok := byID[d.SiteID]; ok {

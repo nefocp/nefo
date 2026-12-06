@@ -78,6 +78,9 @@ export function dismissFinished() {
 // App store installs are "install_<app>": they share one sentence.
 export function jobTitle(j, t, te) {
   const key = `jobs.${j.kind}`
+  // A schedule of all websites, databases or apps runs as "<kind> *".
+  const all = j.kind === 'backup' && /^(site|database|app) \*$/.exec(j.target || '')
+  if (all) return t(key, { target: t(`backups.all_${all[1]}`) })
   if (te(key)) return t(key, { target: j.target })
   if (j.kind.startsWith('install_')) {
     const id = j.kind.slice('install_'.length)

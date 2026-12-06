@@ -1,6 +1,6 @@
 ---
 title: PostgreSQL
-description: Instala PostgreSQL desde tu distribución o las versiones 15 a 19 del proyecto PostgreSQL, crea bases de datos y propietarios, permite el acceso remoto por TLS, importa y exporta, haz copias de seguridad y actualiza a una versión mayor más reciente.
+description: Instala PostgreSQL desde tu distribución o las versiones 15 a 19 del proyecto PostgreSQL, crea bases de datos y propietarios, permite el acceso remoto por TLS, importa y exporta, limpia tablas con VACUUM, restaura bases de datos eliminadas, haz copias de seguridad y actualiza a una versión mayor más reciente.
 ---
 
 # PostgreSQL
@@ -99,6 +99,22 @@ Las reglas:
 La contraseña nunca llega a PostgreSQL en texto claro: el panel solo envía su verificador SCRAM-SHA-256, así que tampoco puede aparecer en el registro de PostgreSQL.
 
 **Mostrar acceso**, **Contraseña nueva** y **Eliminar** funcionan como en MariaDB. Eliminar también cierra las conexiones abiertas de la base de datos y quita sus líneas de acceso remoto y sus reglas de firewall. Una base de datos quitada fuera del panel se marca como **No se encontró en PostgreSQL**.
+
+Como en MariaDB, Nefo conserva durante 7 días una copia de cada base de datos que elimina: la lista **Bases de datos eliminadas** de la pestaña **PostgreSQL** la restaura. La copia es una exportación de `pg_dump`, y una restauración vuelve a crear el rol y la base de datos y la importa como el rol, en una sola transacción. Consulta [Bases de datos eliminadas](./databases#deleted-databases) para el ajuste, la comprobación del espacio en disco y **Eliminar sin guardar una copia**.
+
+## Limpiar una base de datos PostgreSQL con VACUUM {#vacuum}
+
+PostgreSQL no libera de inmediato el espacio de las filas eliminadas y actualizadas: `VACUUM` lo hace reutilizable más adelante y actualiza las estadísticas que usa el planificador (`ANALYZE`). El autovacuum de PostgreSQL lo hace por su cuenta. Ejecútalo a mano después de eliminar o cambiar muchas filas.
+
+1. Abre el menú de la base de datos y selecciona **Limpieza (VACUUM)**.
+2. La ventana enumera las tablas de las que es propietario el rol de la base de datos, con su **Tamaño**, **Filas**, **Filas muertas** y **Último VACUUM**.
+3. Selecciona **VACUUM (ANALYZE)** o **VACUUM FULL**.
+
+Los dos se ejecutan como una tarea, como el rol propio de la base de datos, una tabla tras otra. Una tabla que falla, por ejemplo porque se quedó bloqueada demasiado tiempo, se nombra en el registro y las demás continúan.
+
+::: warning
+**VACUUM FULL** reescribe cada tabla para devolver su espacio libre al disco. Cada tabla queda bloqueada mientras tanto: el sitio web no puede leerla ni escribir en ella. El disco necesita un espacio libre de aproximadamente el tamaño de la tabla más grande, más 100 MB, y el panel se niega cuando tiene menos. Ejecútalo cuando el sitio web tenga poco tráfico.
+:::
 
 ## ¿Pueden otros servidores conectarse a una base de datos PostgreSQL? {#postgresql-remote-access}
 

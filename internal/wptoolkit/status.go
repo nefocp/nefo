@@ -29,7 +29,12 @@ type Status struct {
 	Maintenance   bool      `json:"maintenance"`
 	Debug         bool      `json:"debug"`
 	AutoUpdates   bool      `json:"auto_updates"`
-	URL           string    `json:"url"`
+	// NoIndex: WordPress asks search engines not to index the site
+	// (Settings, Reading; the blog_public option is 0).
+	NoIndex bool `json:"noindex"`
+	// LoginPlugin: the site has the one-time sign-in plugin (login.go).
+	LoginPlugin bool   `json:"login_plugin"`
+	URL         string `json:"url"`
 	// Error explains why the rest is missing, for example when the
 	// database cannot be reached.
 	Error string `json:"error,omitempty"`
@@ -81,6 +86,7 @@ func (t *Toolkit) Status(ctx context.Context, site *store.Site) (*Status, error)
 		return nil, err
 	}
 	st := &Status{Updates: []Pending{}, Maintenance: t.maintenanceOn(site)}
+	st.LoginPlugin, _ = t.LoginPluginState(site)
 	fail := func(err error) (*Status, error) {
 		st.Error = ErrorText(err)
 		if ctx.Err() != nil {
@@ -109,10 +115,12 @@ func (t *Toolkit) Status(ctx context.Context, site *store.Site) (*Status, error)
 	st.AutoUpdates = string(cfg["WP_AUTO_UPDATE_CORE"]) == "true"
 
 	// The rest loads WordPress and its database.
-	if out, err = t.wp(ctx, site, nil, "option", "get", "home", "--format=json"); err != nil {
+	if out, err = t.wp(ctx, site, []byte(optionsScript), "eval-file", "-"); err != nil {
 		return fail(err)
 	}
-	st.URL = parseURL(out)
+	if st.URL, st.NoIndex, err = parseOptions(out); err != nil {
+		return fail(err)
+	}
 
 	if out, err = t.wp(ctx, site, nil, "core", "check-update", "--force-check", "--format=json"); err != nil {
 		return fail(err)
@@ -152,6 +160,55 @@ func (t *Toolkit) Status(ctx context.Context, site *store.Site) (*Status, error)
 		}
 	}
 	return st, nil
+}
+
+// optionsScript reads the options the status shows in one wp-cli run, so
+// that the search engine setting costs no PHP process of its own.
+const optionsScript = `<?php
+echo "\npanel-wp-options " . wp_json_encode(array(
+	'home'        => (string) get_option('home'),
+	'blog_public' => (string) get_option('blog_public'),
+)) . "\n";
+`
+
+var optionsLineRe = regexp.MustCompile(`(?m)^panel-wp-options (\{.*\})\r?$`)
+
+// parseOptions reads optionsScript's answer: the site's address and whether
+// it asks search engines not to index it. A must-use plugin may print
+// around it, so the last such line counts.
+func parseOptions(out string) (home string, noIndex bool, err error) {
+	m := optionsLineRe.FindAllStringSubmatch(out, -1)
+	if m == nil {
+		return "", false, errors.New("wp eval-file: unexpected output")
+	}
+	var o struct {
+		Home       string `json:"home"`
+		BlogPublic string `json:"blog_public"`
+	}
+	if json.Unmarshal([]byte(m[len(m)-1][1]), &o) != nil {
+		return "", false, errors.New("wp eval-file: unexpected output")
+	}
+	return parseURL(o.Home), strings.TrimSpace(o.BlogPublic) == "0", nil
+}
+
+// SetSearchEngines lets search engines index the site (visible) or asks
+// them not to, as Settings, Reading in WP Admin does.
+func (t *Toolkit) SetSearchEngines(ctx context.Context, site *store.Site, visible bool) error {
+	if err := checkSite(site); err != nil {
+		return err
+	}
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
+	v := "0"
+	if visible {
+		v = "1"
+	}
+	_, err := t.wp(ctx, site, nil, "option", "update", "blog_public", v)
+	if hasMessage(err, "unchanged") {
+		return nil
+	}
+	return err
 }
 
 // ErrorText is the message to show for an error: wp-cli's own words when
@@ -425,6 +482,11 @@ func maintenanceActive(content []byte, now time.Time) bool {
 	}
 	ts, err := strconv.ParseInt(string(m[1]), 10, 64)
 	return err == nil && now.Unix()-ts < 600
+}
+
+// MaintenanceOn tells whether WordPress shows its maintenance page.
+func (t *Toolkit) MaintenanceOn(site *store.Site) bool {
+	return checkSite(site) == nil && t.maintenanceOn(site)
 }
 
 func (t *Toolkit) maintenanceOn(site *store.Site) bool {

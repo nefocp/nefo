@@ -118,7 +118,9 @@ func (s *Server) SyncToolsFirewall(ctx context.Context) {
 	}
 }
 
-// JobRunning reports whether a background job runs.
+// JobRunning reports whether a job that changes the server runs (see
+// jobs.Manager.Busy): a job started aside, such as the disk usage scan,
+// which only reads, does not count, and is stopped if the panel restarts.
 func (s *Server) JobRunning() bool { return s.jobRunning() }
 
 // PanelUnit returns the systemd unit the panel runs in ("nefo.service"),

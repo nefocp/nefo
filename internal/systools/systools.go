@@ -73,6 +73,11 @@ type Paths struct {
 	VarLog      string   // /var/log
 	KeepLogs    []string // folders in VarLog whose old logs are kept (web server logs: traffic statistics)
 	DockerBin   string   // /usr/bin/docker
+
+	// Disk usage
+	Mountinfo     string // /proc/self/mountinfo
+	DockerData    string // /var/lib/docker, counted as one item
+	DiskUsageFile string // where the last scan is kept ("" keeps none)
 }
 
 // DefaultPaths are the paths on a Debian or Ubuntu server.
@@ -106,6 +111,9 @@ func DefaultPaths() Paths {
 		VarLog:      "/var/log",
 		KeepLogs:    []string{"/var/log/nginx", "/var/log/apache2", "/var/log/openlitespeed", "/var/log/journal"},
 		DockerBin:   "/usr/bin/docker",
+
+		Mountinfo:  "/proc/self/mountinfo",
+		DockerData: "/var/lib/docker",
 	}
 }
 
@@ -121,6 +129,9 @@ type Manager struct {
 	// diskFree returns the free bytes and the file system type ("ext4",
 	// "btrfs"…) of the file system that holds dir.
 	diskFree func(dir string) (uint64, string, error)
+	// fsUsage returns the size, the used and the available bytes of the
+	// file system mounted at dir.
+	fsUsage func(dir string) (int64, int64, int64, error)
 	// trustedDir reports whether the cleanup may delete old logs in a
 	// folder: only root's own folders, so nobody can swap one for a link.
 	trustedDir func(fs.FileInfo) bool
@@ -135,8 +146,12 @@ type Manager struct {
 // New returns a Manager for this server.
 func New(r run.Runner, st Settings) *Manager {
 	return &Manager{run: r, settings: st, p: DefaultPaths(),
-		now: time.Now, hostname: os.Hostname, diskFree: diskFree, trustedDir: rootOwned, memory: cgmem.Read}
+		now: time.Now, hostname: os.Hostname, diskFree: diskFree, fsUsage: fsUsage, trustedDir: rootOwned, memory: cgmem.Read}
 }
+
+// SetDiskUsageFile sets where the last disk usage scan is kept (in the
+// panel's data folder).
+func (m *Manager) SetDiskUsageFile(path string) { m.p.DiskUsageFile = path }
 
 func rootOwned(fi fs.FileInfo) bool {
 	uid, _ := fsutil.Owner(fi)

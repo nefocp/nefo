@@ -13,7 +13,7 @@ import { errorMessage } from '../errors.js'
 import JobLog from '../components/JobLog.vue'
 import { useJob } from '../composables/useJob.js'
 import AlertsCard from '../components/AlertsCard.vue'
-import CloudflareCard from '../components/CloudflareCard.vue'
+import DnsProvidersCard from '../components/DnsProvidersCard.vue'
 import ApiKeysCard from '../components/ApiKeysCard.vue'
 import MailRelayCard from '../components/MailRelayCard.vue'
 
@@ -88,10 +88,12 @@ const tabs = computed(() => [
   { id: 'cert', icon: 'lock', label: t('pg.set_tab_cert') },
   { id: 'mail', icon: 'upload', label: t('pg.set_tab_mail') },
   { id: 'alerts', icon: 'bell', label: t('pg.set_tab_alerts') },
-  { id: 'cloudflare', icon: 'cloud', label: t('pg.set_tab_cloudflare') },
+  { id: 'dns', icon: 'cloud', label: t('pg.set_tab_dns') },
   { id: 'apikeys', icon: 'key', label: t('pg.set_tab_apikeys') },
 ])
-const tab = computed(() => (tabs.value.some((x) => x.id === route.query.tab) ? route.query.tab : 'panel'))
+// ?tab=cloudflare: the tab's address before 0.27.
+const tabQuery = computed(() => (route.query.tab === 'cloudflare' ? 'dns' : route.query.tab))
+const tab = computed(() => (tabs.value.some((x) => x.id === tabQuery.value) ? tabQuery.value : 'panel'))
 const setTab = (id) => router.replace({ query: { ...route.query, tab: id === 'panel' ? undefined : id } })
 const power = ref('') // '', 'panel' or 'reboot': the dialog shown
 usePageMeta(() => ({ sub: data.value ? `${BRAND.name} ${data.value.version}` : '' }))
@@ -198,7 +200,7 @@ onMounted(async () => {
 
       <MailRelayCard v-else-if="tab === 'mail'" />
       <AlertsCard v-else-if="tab === 'alerts'" />
-      <CloudflareCard v-else-if="tab === 'cloudflare'" />
+      <DnsProvidersCard v-else-if="tab === 'dns'" />
       <ApiKeysCard v-else-if="tab === 'apikeys'" />
     </template>
 

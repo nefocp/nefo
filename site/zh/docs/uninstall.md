@@ -78,6 +78,16 @@ systemctl daemon-reload
 rm /usr/local/bin/nefo
 ```
 
+然后移除 [端口绑定过滤器](./security-check#bind-filter) 为 PHP-FPM、cron 和 at 添加的 drop-in 文件，以及它的程序：
+
+```sh
+rm -f /etc/systemd/system/*.service.d/nefo-bind.conf
+systemctl daemon-reload
+rm -rf /sys/fs/bpf/nefo
+```
+
+正在运行的服务会保留过滤器，直到它们重启。应用网站和后台程序的单元中仍有一行 `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`：程序不存在时，systemd 会跳过这一行，这些服务启动时就不再有过滤器。
+
 ## 6. 关闭面板的端口 {#_6-close-the-panel-s-port}
 
 如果 ufw 已开启，删除面板端口和数据库工具端口的规则。它们带有注释 `Nefo` 和 `Nefo DB tools`。

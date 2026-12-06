@@ -214,7 +214,7 @@ defineExpose({ load })
       </div>
 
       <div v-if="accesses.length" class="table-wrap access-table">
-        <table class="table">
+        <table class="table acc-table">
           <thead>
             <tr>
               <th>{{ t('redis.col_site') }}</th>
@@ -226,14 +226,14 @@ defineExpose({ load })
           </thead>
           <tbody>
             <tr v-for="a in accesses" :key="a.id" :class="{ 'row-selected': shown?.id === a.id }">
-              <td>
+              <td class="acc-site">
                 <RouterLink v-if="a.domain" :to="{ name: 'websites', query: { site: String(a.site_id) } }">{{ a.domain }}</RouterLink>
                 <span v-else class="muted">—</span>
               </td>
-              <td class="mono">{{ a.username }}</td>
-              <td class="mono">{{ a.db }}</td>
-              <td class="mono">{{ a.prefix }}</td>
-              <td class="actions"><RowActions :actions="actions(a)" /></td>
+              <td class="mono acc-cell" :data-label="t('redis.col_user')">{{ a.username }}</td>
+              <td class="mono acc-cell" :data-label="t('redis.col_db')">{{ a.db }}</td>
+              <td class="mono acc-cell" :data-label="t('redis.col_prefix')">{{ a.prefix }}</td>
+              <td class="actions acc-act"><RowActions :actions="actions(a)" /></td>
             </tr>
           </tbody>
         </table>
@@ -312,6 +312,18 @@ defineExpose({ load })
 .shared-label { font-weight: 600; }
 .shared p { flex-basis: 100%; }
 .access-table { margin: 0 -18px 12px; }
+@media (max-width: 900px) { .access-table { margin-left: -16px; margin-right: -16px; } }
+/* Phones: one card per access, its menu next to the website, so nothing
+   needs scrolling sideways. */
+@media (max-width: 640px) {
+  .acc-table thead { display: none; }
+  .acc-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .acc-table.table tbody td { padding: 0; border: 0; overflow-wrap: anywhere; }
+  .acc-table .acc-site, .acc-table .acc-cell { grid-column: 1; }
+  .acc-table .acc-act { grid-column: 2; grid-row: 1 / span 4; align-self: start; }
+  .acc-table .acc-cell::before { content: attr(data-label) ': '; color: var(--muted); font-family: var(--font); }
+  .acc-table tbody tr.row-selected { background: var(--accent-soft); }
+}
 .wp-lines { white-space: pre; overflow-x: auto; margin: 0 0 8px; }
 .secure-list { margin: 0 0 12px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 </style>

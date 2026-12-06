@@ -400,7 +400,8 @@ func (m *Manager) installMoodle(ctx context.Context, site *store.Site, app *apps
 	}
 	ctx2, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
-	out, err := m.run.Input(ctx2, in, "runuser", full...)
+	name, argv := asSiteUser(site, full...)
+	out, err := m.run.Input(ctx2, in, name, argv...)
 	if err != nil || !strings.Contains(out, "Installation completed successfully") || !existsIn(sr, "config.php") {
 		return fmt.Errorf("the Moodle installer failed: %v\n%s", err, run.Tail(out, 15))
 	}

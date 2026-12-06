@@ -72,21 +72,39 @@ var severityRank = map[string]int{malware.Critical: 0, malware.High: 1, malware.
 
 // ScanSite scans a site's folder and stores the result.
 func (m *Manager) ScanSite(ctx context.Context, id int64, clamav bool, lg Logger) error {
+	return m.scanSite(ctx, id, clamav, lg, false, nil)
+}
+
+// scanSite scans a site's folder and stores the result; low runs the scan
+// at the lowest CPU and disk priority (scheduled scans, see guard.go), and
+// seen, if set, gets the findings before they are stored.
+func (m *Manager) scanSite(ctx context.Context, id int64, clamav bool, lg Logger, low bool, seen func([]malware.Finding)) error {
 	site, err := m.store.SiteByID(ctx, id)
 	if err != nil {
 		return err
 	}
 	dir := m.paths.siteRoot(site.Domain)
 	lg.Logf("Checking the files in %s", dir)
-	res, err := malware.Scan(ctx, dir, func(n int) { lg.Logf("%d files checked", n) })
+	var res *malware.Result
+	scan := func() {
+		res, err = malware.Scan(ctx, dir, func(n int) { lg.Logf("%d files checked", n) })
+	}
+	if low {
+		lowPriority(scan)
+	} else {
+		scan()
+	}
 	if err != nil {
 		return err
 	}
 	note := ""
 	if clamav {
 		var found []malware.Finding
-		found, note = m.clamScan(ctx, dir, lg)
+		found, note = m.clamScan(ctx, dir, lg, low)
 		res.Findings = append(res.Findings, found...)
+	}
+	if seen != nil {
+		seen(res.Findings)
 	}
 	slices.SortStableFunc(res.Findings, func(a, b malware.Finding) int {
 		if d := severityRank[a.Severity] - severityRank[b.Severity]; d != 0 {
@@ -112,7 +130,7 @@ func (m *Manager) ScanSite(ctx context.Context, id int64, clamav bool, lg Logger
 
 // clamScan runs ClamAV over dir when there is memory for it. The note says
 // what happened, for the report.
-func (m *Manager) clamScan(ctx context.Context, dir string, lg Logger) ([]malware.Finding, string) {
+func (m *Manager) clamScan(ctx context.Context, dir string, lg Logger, low bool) ([]malware.Finding, string) {
 	if !clamAVInstalled() {
 		return nil, "not_installed"
 	}
@@ -124,8 +142,14 @@ func (m *Manager) clamScan(ctx context.Context, dir string, lg Logger) ([]malwar
 		return nil, fmt.Sprintf("low_memory:%d", avail>>20)
 	}
 	lg.Logf("Scanning with ClamAV (this takes a few minutes)")
-	out, err := m.run.Output(ctx, "nice", "-n", "19", "clamscan", "--recursive", "--infected", "--no-summary",
-		"--max-filesize=25M", "--max-scansize=100M", dir)
+	args := []string{"-n", "19", "clamscan", "--recursive", "--infected", "--no-summary",
+		"--max-filesize=25M", "--max-scansize=100M", dir}
+	name := "nice"
+	if low {
+		// Scheduled: the idle disk class too.
+		name, args = "ionice", append([]string{"-c", "3", "nice"}, args...)
+	}
+	out, err := m.run.Output(ctx, name, args...)
 	var exit *exec.ExitError
 	switch {
 	case err == nil: // nothing found

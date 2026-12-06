@@ -5,14 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"net/http"
 	"net/netip"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/nefocp/nefo/internal/dnsprov"
 	"github.com/nefocp/nefo/internal/usererr"
 )
 
@@ -76,7 +75,8 @@ type MailChange struct {
 	New    string `json:"new,omitempty"`
 
 	recordID string
-	priority int // MX
+	rec      DNSRecord // the record before, for update and delete
+	priority int       // MX
 }
 
 // MailNote is a remark about the plan, as a code the UI translates
@@ -360,33 +360,37 @@ func recPriority(r DNSRecord) int {
 // changes nothing. relayHost and relayInclude are the panel's SMTP relay and
 // its SPF include, which the SPF record also allows ("" without a relay).
 func (m *Manager) PlanMailDNS(ctx context.Context, zoneID string, o MailOptions, relayHost, relayInclude string) (*MailPlan, error) {
-	plan, _, err := m.planMailDNS(ctx, zoneID, o, relayHost, relayInclude)
+	plan, _, _, err := m.planMailDNS(ctx, zoneID, o, relayHost, relayInclude)
 	return plan, err
 }
 
-func (m *Manager) planMailDNS(ctx context.Context, zoneID string, o MailOptions, relayHost, relayInclude string) (*MailPlan, *cloudflare, error) {
+func (m *Manager) planMailDNS(ctx context.Context, zoneID string, o MailOptions, relayHost, relayInclude string) (*MailPlan, *dnsAccount, *dnsprov.Zone, error) {
 	c, zone, err := m.dnsZone(ctx, zoneID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
+	}
+	// Cloudflare's Email Routing only works for zones at Cloudflare.
+	if o.Provider == "cloudflare" && c.cf == nil {
+		return nil, nil, nil, usererr.New("dns_mail_cloudflare_only", c.info.Name)
 	}
 	domain, err := mailName(zone.Name, o.Domain)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	prov, err := o.provider(domain)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	ips, err := o.spfIPs()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	report := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(o.DMARCReport), "mailto:"))
 	if report != "" && !mailAddrRe.MatchString(report) {
-		return nil, nil, usererr.New("dns_mail_invalid_report", truncateText(report, 100))
+		return nil, nil, nil, usererr.New("dns_mail_invalid_report", truncateText(report, 100))
 	}
 	if len(o.DKIM) > maxMailDKIM {
-		return nil, nil, usererr.New("dns_mail_too_many_dkim", strconv.Itoa(maxMailDKIM))
+		return nil, nil, nil, usererr.New("dns_mail_too_many_dkim", strconv.Itoa(maxMailDKIM))
 	}
 	type dkimRec struct{ name, typ, value string }
 	var dkims []dkimRec
@@ -396,39 +400,39 @@ func (m *Manager) planMailDNS(ctx context.Context, zoneID string, o MailOptions,
 		}
 		name, err := dkimName(zone.Name, domain, d.Name)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		typ := strings.ToUpper(strings.TrimSpace(d.Type))
 		v := strings.TrimSpace(d.Value)
 		switch typ {
 		case "TXT":
 			if err := checkTXT(v); err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 		case "CNAME":
 			h, ok := hostName(v)
 			if !ok {
-				return nil, nil, usererr.New("dns_invalid_target", truncateText(v, 100))
+				return nil, nil, nil, usererr.New("dns_invalid_target", truncateText(v, 100))
 			}
 			v = h
 		default:
-			return nil, nil, usererr.New("dns_mail_dkim_type", truncateText(d.Type, 20))
+			return nil, nil, nil, usererr.New("dns_mail_dkim_type", truncateText(d.Type, 20))
 		}
 		if slices.ContainsFunc(dkims, func(x dkimRec) bool { return x.name == name }) {
-			return nil, nil, usererr.New("dns_mail_dkim_twice", name)
+			return nil, nil, nil, usererr.New("dns_mail_dkim_twice", name)
 		}
 		dkims = append(dkims, dkimRec{name, typ, v})
 	}
 
-	plan := &MailPlan{Zone: zoneJSON(*zone), Domain: domain, Provider: o.Provider, Changes: []MailChange{}, Notes: []MailNote{}, DKIM: o.Provider}
+	plan := &MailPlan{Zone: zoneInfo(c, *zone), Domain: domain, Provider: o.Provider, Changes: []MailChange{}, Notes: []MailNote{}, DKIM: o.Provider}
 	byName := map[string][]DNSRecord{}
 	fetch := func(name string) ([]DNSRecord, error) {
 		if recs, ok := byName[name]; ok {
 			return recs, nil
 		}
-		recs, _, err := c.records(ctx, zone.ID, "&name="+url.QueryEscape(name))
+		recs, _, err := c.prov.Records(ctx, *zone, name)
 		if err != nil {
-			return nil, cfUserError(err, permDNSRead)
+			return nil, dnsUserError(c, err, permDNSRead)
 		}
 		var mine []DNSRecord
 		for _, r := range recs {
@@ -441,7 +445,7 @@ func (m *Manager) planMailDNS(ctx context.Context, zoneID string, o MailOptions,
 	}
 	recs, err := fetch(domain)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	// MX: the provider's records; others are conflicts.
@@ -456,7 +460,7 @@ func (m *Manager) planMailDNS(ctx context.Context, zoneID string, o MailOptions,
 	accepted := 0
 	for _, r := range existing {
 		h := host(r)
-		ch := MailChange{Name: domain, Type: "MX", Role: "mx", Old: mxText(recPriority(r), h), recordID: r.ID, priority: recPriority(r)}
+		ch := MailChange{Name: domain, Type: "MX", Role: "mx", Old: mxText(recPriority(r), h), recordID: r.ID, rec: r, priority: recPriority(r)}
 		want := slices.IndexFunc(prov.mx, func(x MailMX) bool { return x.Host == h })
 		switch {
 		case !matched[h] && want >= 0:
@@ -514,7 +518,7 @@ func (m *Manager) planMailDNS(ctx context.Context, zoneID string, o MailOptions,
 	}
 	plan.SPF = mergeSPF(texts, extra)
 	if err := checkTXT(plan.SPF); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if n := spfLookups(plan.SPF); n > maxSPFLookup {
 		plan.Notes = append(plan.Notes, MailNote{Code: "spf_lookups", Detail: strconv.Itoa(n)})
@@ -522,13 +526,13 @@ func (m *Manager) planMailDNS(ctx context.Context, zoneID string, o MailOptions,
 	if len(spfs) == 0 {
 		plan.Changes = append(plan.Changes, MailChange{Name: domain, Type: "TXT", Role: "spf", Action: "create", New: plan.SPF})
 	} else {
-		ch := MailChange{Name: domain, Type: "TXT", Role: "spf", Action: "keep", Old: texts[0], New: plan.SPF, recordID: spfs[0].ID}
+		ch := MailChange{Name: domain, Type: "TXT", Role: "spf", Action: "keep", Old: texts[0], New: plan.SPF, recordID: spfs[0].ID, rec: spfs[0]}
 		if texts[0] != plan.SPF {
 			ch.Action = "update"
 		}
 		plan.Changes = append(plan.Changes, ch)
 		for i, r := range spfs[1:] {
-			plan.Changes = append(plan.Changes, MailChange{Name: domain, Type: "TXT", Role: "spf", Action: "delete", Old: texts[i+1], recordID: r.ID})
+			plan.Changes = append(plan.Changes, MailChange{Name: domain, Type: "TXT", Role: "spf", Action: "delete", Old: texts[i+1], recordID: r.ID, rec: r})
 		}
 		if len(spfs) > 1 {
 			plan.Notes = append(plan.Notes, MailNote{Code: "spf_merged", Detail: strconv.Itoa(len(spfs))})
@@ -539,13 +543,13 @@ func (m *Manager) planMailDNS(ctx context.Context, zoneID string, o MailOptions,
 	dmarcName := "_dmarc." + domain
 	drecs, err := fetch(dmarcName)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	kept := false
 	for _, r := range drecs {
 		if r.Type == "TXT" && hasTag(txtText(r.Content), "v=DMARC1") {
 			kept = true
-			plan.Changes = append(plan.Changes, MailChange{Name: dmarcName, Type: "TXT", Role: "dmarc", Action: "keep", Old: txtText(r.Content), New: txtText(r.Content), recordID: r.ID})
+			plan.Changes = append(plan.Changes, MailChange{Name: dmarcName, Type: "TXT", Role: "dmarc", Action: "keep", Old: txtText(r.Content), New: txtText(r.Content), recordID: r.ID, rec: r})
 		}
 	}
 	if kept {
@@ -562,7 +566,7 @@ func (m *Manager) planMailDNS(ctx context.Context, zoneID string, o MailOptions,
 	for _, d := range dkims {
 		krecs, err := fetch(d.name)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		done := false
 		for _, r := range krecs {
@@ -573,7 +577,7 @@ func (m *Manager) planMailDNS(ctx context.Context, zoneID string, o MailOptions,
 			if r.Type == "TXT" {
 				old = txtText(old)
 			}
-			ch := MailChange{Name: d.name, Type: r.Type, Role: "dkim", Old: old, recordID: r.ID}
+			ch := MailChange{Name: d.name, Type: r.Type, Role: "dkim", Old: old, recordID: r.ID, rec: r}
 			switch {
 			case !done && r.Type == d.typ && (old == d.value || (d.typ == "TXT" && old == txtText(d.value)) || (d.typ == "CNAME" && strings.EqualFold(strings.TrimSuffix(old, "."), d.value))):
 				ch.Action, ch.New = "keep", old
@@ -597,14 +601,14 @@ func (m *Manager) planMailDNS(ctx context.Context, zoneID string, o MailOptions,
 		fmt.Fprintf(h, "%s|%s|%s|%s|%s|%s|%d\n", ch.Name, ch.Type, ch.Action, ch.recordID, ch.Old, ch.New, ch.priority)
 	}
 	plan.Hash = hex.EncodeToString(h.Sum(nil)[:16])
-	return plan, c, nil
+	return plan, c, zone, nil
 }
 
 // ApplyMailDNS makes the changes of the plan the administrator saw (hash),
 // after working it out again. done is called after each change. On an error
 // the changes made so far stay; the count says how many.
 func (m *Manager) ApplyMailDNS(ctx context.Context, zoneID string, o MailOptions, relayHost, relayInclude, hash string, done func(MailChange)) (int, error) {
-	plan, c, err := m.planMailDNS(ctx, zoneID, o, relayHost, relayInclude)
+	plan, c, zone, err := m.planMailDNS(ctx, zoneID, o, relayHost, relayInclude)
 	if err != nil {
 		return 0, err
 	}
@@ -614,37 +618,33 @@ func (m *Manager) ApplyMailDNS(ctx context.Context, zoneID string, o MailOptions
 	if plan.NeedConfirm {
 		return 0, usererr.New("dns_mail_mx_conflict", strconv.Itoa(plan.Conflicts))
 	}
-	base := "/zones/" + url.PathEscape(plan.Zone.ID) + "/dns_records"
 	n := 0
 	for _, action := range []string{"delete", "update", "create"} {
 		for _, ch := range plan.Changes {
 			if ch.Action != action {
 				continue
 			}
+			spec := dnsprov.Spec{Type: ch.Type, Name: ch.Name, Content: ch.New, TTL: 1}
+			if ch.Type == "MX" {
+				_, h, _ := strings.Cut(ch.New, " ")
+				spec.Content, spec.Priority = h, ch.priority
+			}
 			var err error
 			switch action {
 			case "delete":
-				err = c.do(ctx, http.MethodDelete, base+"/"+url.PathEscape(ch.recordID), nil, nil)
+				err = c.prov.Delete(ctx, *zone, ch.rec)
 			case "update":
-				body := map[string]any{"content": ch.New}
-				if ch.Type == "MX" {
-					_, h, _ := strings.Cut(ch.New, " ")
-					body = map[string]any{"content": h, "priority": ch.priority}
+				// The record keeps its TTL and proxy setting.
+				spec.TTL, spec.Proxied = ch.rec.TTL, ch.rec.Proxied
+				if spec.TTL == 0 {
+					spec.TTL = 1
 				}
-				err = c.do(ctx, http.MethodPatch, base+"/"+url.PathEscape(ch.recordID), body, nil)
+				_, err = c.prov.Update(ctx, *zone, ch.rec, spec)
 			case "create":
-				body := map[string]any{"type": ch.Type, "name": ch.Name, "content": ch.New, "ttl": 1}
-				if ch.Type == "MX" {
-					_, h, _ := strings.Cut(ch.New, " ")
-					body["content"], body["priority"] = h, ch.priority
-				}
-				if ch.Type == "CNAME" {
-					body["proxied"] = false
-				}
-				err = c.do(ctx, http.MethodPost, base, body, nil)
+				_, err = c.prov.Create(ctx, *zone, spec)
 			}
 			if err != nil {
-				return n, cfUserError(err, permDNSEdit)
+				return n, dnsUserError(c, err, permDNSEdit)
 			}
 			n++
 			done(ch)

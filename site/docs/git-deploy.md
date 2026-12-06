@@ -127,7 +127,7 @@ Gogs works the same way: pick Gogs in step 1.
 
 ### How the panel checks a webhook
 
-- GitHub, Gitea, Forgejo and Gogs sign each webhook with the secret (HMAC-SHA256). GitLab sends the secret itself. A webhook with a wrong or missing signature gets HTTP 401 and is logged with the sender's address. On OpenLiteSpeed, which passes the sender's own address headers unchecked, the log says `local` instead.
+- GitHub, Gitea, Forgejo and Gogs sign each webhook with the secret (HMAC-SHA256). GitLab sends the secret itself. A webhook with a wrong or missing signature gets HTTP 401 and is logged with the sender's address.
 - The website's password protection and web firewall don't apply to the webhook path, so you don't need to make an exception for it.
 - Nefo runs one task at a time. If another task is running when a push arrives, the deploy waits and is tried again every 15 seconds for up to an hour. Several pushes in the meantime need one deploy: it fetches the newest commit.
 - **New secret** replaces the secret. Pushes are refused until you paste the new secret into the repository's webhook.

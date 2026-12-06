@@ -15,17 +15,18 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/nefocp/nefo/internal/dnsprov"
+	"github.com/nefocp/nefo/internal/store"
 	"github.com/nefocp/nefo/internal/usererr"
 	"github.com/nefocp/nefo/internal/version"
 )
 
-// DNS-01 validation through Cloudflare's API: needed for wildcard names, and
-// useful for sites that are not reachable over HTTP yet. The API token needs
-// the "Edit zone DNS" permission (Zone → DNS → Edit) for the zones in use.
-// The DNS page uses the same client and token (cloudflare_dns.go).
-
-// CloudflareTokenKey is the setting that holds the API token.
-const CloudflareTokenKey = "cloudflare_token"
+// Cloudflare's API: DNS-01 validation (needed for wildcard names, and
+// useful for sites that are not reachable over HTTP yet), and the DNS page
+// (cloudflare_dns.go). The API token needs the "Edit zone DNS" permission
+// (Zone → DNS → Edit) for the zones in use. Each Cloudflare account of
+// Settings → DNS providers has a token (dnsaccounts.go); cfProvider puts
+// the client behind the interface every DNS provider has (internal/dnsprov).
 
 // cloudflareAPI is the API base URL; tests point it at a fake server.
 var cloudflareAPI = "https://api.cloudflare.com/client/v4"
@@ -302,13 +303,68 @@ type dnsSolver interface {
 	Present(ctx context.Context, fqdn, value string, lg Logger) (cleanup func(), err error)
 }
 
-// cloudflareSolver returns the configured Cloudflare client.
-func (m *Manager) cloudflareSolver(ctx context.Context) (*cloudflare, error) {
-	token, _ := m.store.Setting(ctx, CloudflareTokenKey)
-	if token == "" {
-		return nil, errors.New("DNS validation needs a Cloudflare API token: add one in Settings → Cloudflare")
+// cfProvider is the Cloudflare client behind the DNS provider interface
+// (internal/dnsprov). The requests are the ones the DNS page always sent.
+type cfProvider struct{ c *cloudflare }
+
+func (p cfProvider) Verify(ctx context.Context) error { return p.c.Verify(ctx) }
+
+func (p cfProvider) Zones(ctx context.Context) ([]dnsprov.Zone, error) {
+	zones, err := p.c.listZones(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return newCloudflare(token), nil
+	out := make([]dnsprov.Zone, 0, len(zones))
+	for _, z := range zones {
+		out = append(out, dnsprov.Zone{ID: z.ID, Name: z.Name, Status: z.Status, Plan: z.Plan.Name, NameServers: z.NameServers})
+	}
+	return out, nil
+}
+
+func (p cfProvider) Records(ctx context.Context, z dnsprov.Zone, name string) ([]dnsprov.Record, bool, error) {
+	query := ""
+	if name != "" {
+		query = "&name=" + url.QueryEscape(name)
+	}
+	return p.c.records(ctx, z.ID, query)
+}
+
+func (p cfProvider) Create(ctx context.Context, z dnsprov.Zone, s dnsprov.Spec) (*dnsprov.Record, error) {
+	var r cfRecord
+	if err := p.c.do(ctx, http.MethodPost, "/zones/"+url.PathEscape(z.ID)+"/dns_records", cfBody(s), &r); err != nil {
+		return nil, err
+	}
+	rec := r.record()
+	return &rec, nil
+}
+
+// Update uses PATCH, which keeps what the panel does not edit, such as the
+// record's comment.
+func (p cfProvider) Update(ctx context.Context, z dnsprov.Zone, old dnsprov.Record, s dnsprov.Spec) (*dnsprov.Record, error) {
+	var r cfRecord
+	if err := p.c.do(ctx, http.MethodPatch, "/zones/"+url.PathEscape(z.ID)+"/dns_records/"+url.PathEscape(old.ID), cfBody(s), &r); err != nil {
+		return nil, err
+	}
+	rec := r.record()
+	return &rec, nil
+}
+
+func (p cfProvider) Delete(ctx context.Context, z dnsprov.Zone, old dnsprov.Record) error {
+	return p.c.do(ctx, http.MethodDelete, "/zones/"+url.PathEscape(z.ID)+"/dns_records/"+url.PathEscape(old.ID), nil, nil)
+}
+
+// firstCloudflare returns the first Cloudflare account, or nil.
+func (m *Manager) firstCloudflare(ctx context.Context) (*dnsAccount, error) {
+	accts, err := m.dnsAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range accts {
+		if a.cf != nil {
+			return a, nil
+		}
+	}
+	return nil, nil
 }
 
 // CloudflareStatus describes the saved Cloudflare token.
@@ -319,17 +375,21 @@ type CloudflareStatus struct {
 	Error      string   `json:"error,omitempty"`
 }
 
-// Cloudflare returns the state of the Cloudflare token, with its zones.
+// Cloudflare returns the state of the first Cloudflare account's token,
+// with its zones (GET /api/settings/cloudflare, kept for API clients of
+// older versions; the settings page lists every account).
 func (m *Manager) Cloudflare(ctx context.Context) CloudflareStatus {
-	token, _ := m.store.Setting(ctx, CloudflareTokenKey)
-	st := CloudflareStatus{Configured: token != "", Zones: []string{}}
-	if token == "" {
+	st := CloudflareStatus{Zones: []string{}}
+	a, err := m.firstCloudflare(ctx)
+	if err != nil || a == nil {
 		return st
 	}
+	token := a.Credentials["token"]
+	st.Configured = true
 	if len(token) > 4 {
 		st.Hint = "…" + token[len(token)-4:]
 	}
-	zones, err := newCloudflare(token).Zones(ctx)
+	zones, err := a.cf.Zones(ctx)
 	if err != nil {
 		st.Error = err.Error()
 	} else {
@@ -338,11 +398,19 @@ func (m *Manager) Cloudflare(ctx context.Context) CloudflareStatus {
 	return st
 }
 
-// SetCloudflare checks and saves the Cloudflare token; "" removes it.
+// SetCloudflare checks and saves the token of the first Cloudflare
+// account, adding one if there is none; "" removes that account.
 func (m *Manager) SetCloudflare(ctx context.Context, token string) error {
 	token = strings.TrimSpace(token)
+	a, err := m.firstCloudflare(ctx)
+	if err != nil {
+		return err
+	}
 	if token == "" {
-		return m.store.SetSetting(ctx, CloudflareTokenKey, "")
+		if a == nil {
+			return nil
+		}
+		return m.store.DeleteDNSAccount(ctx, a.ID)
 	}
 	if len(token) > 200 || strings.ContainsAny(token, " \t\r\n") {
 		return usererr.New("cloudflare_token_invalid", "")
@@ -354,5 +422,9 @@ func (m *Manager) SetCloudflare(ctx context.Context, token string) error {
 		}
 		return usererr.New("cloudflare_token_invalid", err.Error())
 	}
-	return m.store.SetSetting(ctx, CloudflareTokenKey, token)
+	if a == nil {
+		return m.store.CreateDNSAccount(ctx, &store.DNSAccount{Provider: dnsprov.Cloudflare, Credentials: map[string]string{"token": token}})
+	}
+	a.Credentials = map[string]string{"token": token}
+	return m.store.UpdateDNSAccount(ctx, a.DNSAccount)
 }

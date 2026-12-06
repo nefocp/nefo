@@ -20,6 +20,8 @@ description: 用 DB-IP 的免费国家数据，按国家/地区拦截或只允�
 
 国家/地区拦截适用于所有类型的网站，包括反向代理网站。每个网站各有自己的设置。
 
+要在服务器的所有端口上（包括 SSH 和面板）拒绝某些国家/地区，请改用 **防火墙与 SSH** 页面上的 [全服务器的国家/地区拦截](./security#server-country-blocking)。
+
 被拦截的访客会看到 **403 Forbidden**。要显示你自己的页面，在网站的 `public` 文件夹中放一个 `403.html` 文件，并在 **网站** → 你的网站 → **Nginx 配置** 中把 Web 服务器的 403 错误页面指向它（Nginx：`error_page 403 /403.html;`；Apache：`ErrorDocument 403 /403.html`，也可以写在 `.htaccess` 中；OpenLiteSpeed：一个 `errorpage 403` 块）。被拦截的访客仍然可以加载 `/403.html` 本身。
 
 ### 永远不会被拦截的内容 {#what-is-never-blocked}

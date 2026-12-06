@@ -12,12 +12,13 @@ import Modal from './Modal.vue'
 // preview before anything changes. The panel merges SPF into one record
 // and replaces another provider's MX records only when asked.
 const props = defineProps({
-  zone: { type: Object, required: true }, // { id, name }
+  zone: { type: Object, required: true }, // { id, name, provider }
 })
 const emit = defineEmits(['close', 'done'])
 const { t } = useI18n()
 
-const PROVIDERS = ['google', 'microsoft', 'zoho', 'cloudflare', 'custom']
+// Cloudflare's Email Routing only for zones at Cloudflare.
+const PROVIDERS = ['google', 'microsoft', 'zoho', 'cloudflare', 'custom'].filter((p) => p !== 'cloudflare' || props.zone.provider === 'cloudflare')
 const REGIONS = ['com', 'eu', 'in', 'com.au']
 // The DKIM records each provider gives: Microsoft two CNAMEs, the others a
 // TXT key; Cloudflare's Email Routing needs none here.
@@ -105,7 +106,7 @@ async function apply() {
   } catch (e) {
     error.value = errorMessage(e)
     busy.value = false
-    // Show what is at Cloudflare now: after a refusal some changes may be made.
+    // Show what is at the DNS provider now: after a refusal some changes may be made.
     await preview(true)
   } finally {
     busy.value = false

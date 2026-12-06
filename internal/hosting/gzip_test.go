@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/nefocp/nefo/internal/validate"
 )
 
 // The gzip part of Ubuntu 24.04's /etc/nginx/nginx.conf.
@@ -73,5 +75,66 @@ func TestNginxHTTPConf(t *testing.T) {
 	got := names(gzipDirectives(n.httpConf()))
 	if want := []string{"gzip_vary", "gzip_proxied", "gzip_comp_level", "gzip_min_length"}; !slices.Equal(got, want) {
 		t.Fatalf("%v, want %v", got, want)
+	}
+}
+
+// nginxNameFits reports whether Nginx (64-bit) can hash a server name of n
+// characters with a server_names_hash_bucket_size of bucket, as
+// ngx_hash_init checks it: the element (a pointer, then the name's length
+// + 2 rounded up to 8) and a pointer must fit the bucket, which Nginx
+// rounds up to the cache line (64 bytes).
+func nginxNameFits(n, bucket int) bool {
+	bucket = (bucket + 63) &^ 63
+	return 8+((n+2+7)&^7)+8 <= bucket
+}
+
+// A website with a 58-character name failed "nginx -t" with Nginx's
+// default bucket (64), and its creation answered 500. The hook sets a
+// bucket that holds every name the panel accepts, unless another file of
+// the http block sets one (a directive set twice is an error).
+func TestServerNamesHashBucket(t *testing.T) {
+	found := strings.Repeat("a", 54) + ".com"
+	if len(found) != 58 || nginxNameFits(len(found), 64) || !nginxNameFits(46, 64) || nginxNameFits(47, 64) || !nginxNameFits(110, 128) {
+		t.Fatal("the model of Nginx's check is wrong")
+	}
+	longest := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 58) + ".io"
+	if len(longest) != 253 || validate.Domain(longest) != nil || validate.Alias("www."+longest) == nil {
+		t.Fatalf("the longest name the panel accepts is not %d characters", len(longest))
+	}
+	if !nginxNameFits(len(longest), namesHashBucket) || nginxNameFits(len(longest), 256) {
+		t.Fatalf("bucket %d", namesHashBucket)
+	}
+	for _, on := range []bool{true, false} {
+		out, err := render(hookTmpl, hookData{nginxFeatures: featuresFor("1.24.0", true), SitesDir: "/etc/nginx/panel/sites",
+			SnippetDir: "/etc/nginx/panel", NamesHash: on})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(out), "\nserver_names_hash_bucket_size 512;\n"); got != on {
+			t.Errorf("NamesHash %v: directive %v in\n%s", on, got, out)
+		}
+	}
+
+	m := newTestManager(t)
+	m.paths.Nginx = t.TempDir() // never the real /etc/nginx
+	n := nginxServer{m}
+	dir := m.paths.Nginx
+	os.MkdirAll(filepath.Join(dir, "conf.d"), 0o755)
+	os.MkdirAll(filepath.Join(dir, "sites-enabled"), 0o755)
+	write := func(rel, text string) { os.WriteFile(filepath.Join(dir, rel), []byte(text), 0o644) }
+	// Ubuntu and Debian: commented out in nginx.conf.
+	write("nginx.conf", "http {\n\t# server_names_hash_bucket_size 64;\n\tinclude /etc/nginx/conf.d/*.conf;\n\tinclude /etc/nginx/sites-enabled/*;\n}\n")
+	write("sites-enabled/mine", "server {\n\tserver_name mine.test;\n}\n")
+	os.WriteFile(n.hookFile(), []byte("server_names_hash_bucket_size 512;\n"), 0o644) // the hook itself doesn't count
+	if !n.namesHashFree(n.httpConf()) {
+		t.Error("not set anywhere, yet not free")
+	}
+	for _, rel := range []string{"nginx.conf", "conf.d/other.conf", "sites-enabled/mine"} {
+		old, _ := os.ReadFile(filepath.Join(dir, rel))
+		write(rel, string(old)+"server_names_hash_bucket_size 128;\n")
+		if n.namesHashFree(n.httpConf()) {
+			t.Errorf("set in %s, yet free", rel)
+		}
+		write(rel, string(old))
 	}
 }

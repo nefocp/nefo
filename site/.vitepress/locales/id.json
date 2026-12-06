@@ -30,7 +30,7 @@
     "websites": "Situs web",
     "import": "Mengimpor situs web",
     "ssl": "Sertifikat SSL",
-    "dns": "DNS (Cloudflare)",
+    "dns": "DNS",
     "git-deploy": "Deploy dari Git",
     "wordpress": "Toolkit WordPress",
     "apps": "Toko aplikasi",
@@ -175,8 +175,8 @@
         },
         "security": {
           "label": "Pemeriksaan keamanan",
-          "caption": "<b>24 pemeriksaan server</b>, masing-masing dengan temuannya dan tautan ke perbaikannya.",
-          "alt": "Halaman Pemeriksaan keamanan: 24 pemeriksaan server, masing-masing dengan hasilnya dan tautan ke perbaikannya"
+          "caption": "<b>28 pemeriksaan server</b>, masing-masing dengan temuannya dan tautan ke perbaikannya.",
+          "alt": "Halaman Pemeriksaan keamanan: 28 pemeriksaan server, masing-masing dengan hasilnya dan tautan ke perbaikannya"
         },
         "software": {
           "label": "Perangkat lunak",
@@ -197,7 +197,7 @@
           "p": "Setiap situs web mendapat pengguna Linux sendiri, pengaturan PHP sendiri, dan sertifikat gratis, di Nginx, Apache, atau OpenLiteSpeed.",
           "ticks": [
             "PHP 5.6 sampai 8.6 berdampingan, satu versi per situs",
-            "Sertifikat Let's Encrypt yang diperpanjang otomatis, wildcard lewat DNS Cloudflare, atau sertifikat Anda sendiri",
+            "Sertifikat Let's Encrypt yang diperpanjang otomatis, wildcard lewat penyedia DNS Anda, atau sertifikat Anda sendiri",
             "SFTP yang terkunci di folder situs, dengan kata sandi atau kunci SSH",
             "Kloning situs, buat salinan staging WordPress, deploy dari Git di setiap push",
             "Impor dari cadangan lengkap cPanel, atau dari arsip situs dan dump SQL"
@@ -235,12 +235,12 @@
         "sec": {
           "kicker": "Keamanan",
           "h3": "Pemeriksaan keamanan seluruh server",
-          "p": "24 pemeriksaan cepat, sesuai permintaan atau sekali sehari, masing-masing dengan temuannya dan tautan ke perbaikannya. Tidak ada yang terus berjalan di antara pemeriksaan.",
+          "p": "28 pemeriksaan cepat, sesuai permintaan atau sekali sehari, masing-masing dengan temuannya dan tautan ke perbaikannya. Tidak ada yang terus berjalan di antara pemeriksaan.",
           "ticks": [
             "SSH, firewall, pembaruan yang tertunda, basis data atau Redis yang terbuka ke internet, port Docker yang melewati ufw",
             "File yang bisa diakses lewat HTTP, sertifikat, pengaturan PHP",
-            "Firewall aplikasi web (ModSecurity dengan aturan OWASP), batas laju, alamat yang diblokir, pemblokiran negara",
-            "Penguncian file yang membuat kode situs web hanya-baca bagi PHP; pemindai malware dengan karantina",
+            "Firewall aplikasi web (ModSecurity dengan aturan OWASP), batas laju, alamat yang diblokir, jail fail2ban untuk situs web, pemblokiran negara untuk satu situs web atau seluruh server",
+            "Penguncian file yang membuat kode situs web hanya-baca bagi PHP; pemindai malware dengan karantina dan pemindaian harian atau mingguan untuk semua situs web",
             "Peringatan saat ada yang masuk lewat SSH dan saat banyak upaya masuk gagal dalam waktu singkat"
           ],
           "alt": "Hasil pemeriksaan keamanan di Nefo",
@@ -276,19 +276,19 @@
         },
         "monitoring": {
           "title": "Pemantauan",
-          "text": "Beban langsung, riwayat 7 hari, pemeriksaan uptime per situs web."
+          "text": "Beban langsung, riwayat hingga 90 hari, pemeriksaan uptime per situs web."
         },
         "alerts": {
           "title": "Peringatan",
           "text": "Telegram, email, Discord, Slack, atau webhook yang ditandatangani."
         },
         "dns": {
-          "title": "DNS Cloudflare",
-          "text": "Record, pengosongan cache, serta MX, SPF, dan DMARC untuk penyedia email Anda."
+          "title": "Record DNS",
+          "text": "Di Cloudflare, Route 53, Hetzner, dan enam penyedia lain, serta MX, SPF, dan DMARC untuk penyedia email Anda."
         },
         "wordpress": {
           "title": "Toolkit WordPress",
-          "text": "Pembaruan dengan cadangan basis data lebih dulu, staging, mode pemeliharaan."
+          "text": "Masuk ke WP Admin dari panel, pembaruan dengan cadangan basis data lebih dulu, pemeriksaan file, staging."
         },
         "docker": {
           "title": "Docker",
@@ -386,7 +386,7 @@
           "mark": "yes"
         },
         {
-          "label": "Pengaman agar tidak terkunci untuk firewall dan SSH",
+          "label": "Pengaman agar tidak terkunci untuk firewall, SSH, dan pemblokiran negara",
           "us": "Ya",
           "them": "Jarang",
           "mark": "yes"

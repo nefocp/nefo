@@ -160,47 +160,100 @@ const hours = ref(24)
 const history = ref([])
 const netTotal = ref(null) // { rx, tx } bytes in the range
 const histLoading = ref(true)
+// keepDays: how many days of history the server keeps (7, 30 or 90); the
+// ranges longer than that are hidden.
+const keepDays = ref(7)
+const RANGES = [1, 24, 168, 720, 2160]
+const ranges = computed(() => RANGES.filter((h) => h <= keepDays.value * 24))
+// histSeq drops an answer that comes after a newer request's (a 90-day
+// range is slower than a 1-hour one).
+let histSeq = 0
 async function loadHistory() {
+  const seq = ++histSeq
   histLoading.value = true
   try {
     const res = await api('GET', `api/system/history?hours=${hours.value}`)
+    if (seq !== histSeq) return
     history.value = list(res.points)
     netTotal.value = res.net ?? null
+    if (res.retention_days) keepDays.value = res.retention_days
   } catch {
+    if (seq !== histSeq) return
     history.value = []
     netTotal.value = null
   } finally {
-    histLoading.value = false
+    if (seq === histSeq) histLoading.value = false
   }
 }
 watch(hours, loadHistory)
+const keepSaving = ref(false)
+// setKeep saves how long the history is kept. A shorter choice deletes the
+// older history at once, so it asks first.
+async function setKeep(ev) {
+  const days = Number(ev.target.value)
+  if (days < keepDays.value && !window.confirm(t('dash.keep_shorter_confirm', { days }))) {
+    ev.target.value = String(keepDays.value)
+    return
+  }
+  keepSaving.value = true
+  try {
+    const res = await api('PUT', 'api/system/history/retention', { days })
+    keepDays.value = res.retention_days
+    toast(t('dash.keep_saved', { days: res.retention_days }))
+    if (hours.value > days * 24) hours.value = 168 // the longest range left
+    else loadHistory()
+  } catch (e) {
+    ev.target.value = String(keepDays.value)
+    toast(errorMessage(e), 'crit', 6000)
+  } finally {
+    keepSaving.value = false
+  }
+}
 function niceMax(v) {
   if (!(v > 0)) return 1
   const m = 10 ** Math.floor(Math.log10(v))
   for (const f of [1, 2, 4, 5, 8, 10]) if (f * m >= v) return f * m
   return 10 * m
 }
-// Network: bytes per second received (rx) and sent (tx). Samples from before
-// the panel recorded traffic have no rx/tx and are left out.
+// Network: bytes per second received (rx) and sent (tx); disk I/O: bytes per
+// second read (rd) and written (wr). Samples from before the panel recorded
+// them have neither and are left out, like the swap's.
 const isNet = computed(() => metric.value === 'net')
-const netPoints = computed(() => history.value.filter((p) => p.rx != null && p.tx != null))
-const series = computed(() =>
-  isNet.value
-    ? netPoints.value.map((p) => ({ t: p.t, v: Number(p.rx) || 0 }))
-    : history.value.map((p) => ({ t: p.t, v: Number(p[metric.value === 'load' ? 'load1' : metric.value]) || 0 })),
-)
-const series2 = computed(() => (isNet.value ? netPoints.value.map((p) => ({ t: p.t, v: Number(p.tx) || 0 })) : null))
+const isIO = computed(() => metric.value === 'io')
+const isSwap = computed(() => metric.value === 'swap')
+const isRate = computed(() => isNet.value || isIO.value)
+const PAIRS = { net: ['rx', 'tx'], io: ['rd', 'wr'] }
+const pairPoints = computed(() => {
+  const [a, b] = PAIRS[metric.value] || []
+  return a ? history.value.filter((p) => p[a] != null && p[b] != null) : []
+})
+const swapPoints = computed(() => history.value.filter((p) => p.swap_total != null))
+const series = computed(() => {
+  if (isRate.value) return pairPoints.value.map((p) => ({ t: p.t, v: Number(p[PAIRS[metric.value][0]]) || 0 }))
+  if (isSwap.value) return swapPoints.value.map((p) => ({ t: p.t, v: Number(p.swap) || 0 }))
+  return history.value.map((p) => ({ t: p.t, v: Number(p[metric.value === 'load' ? 'load1' : metric.value]) || 0 }))
+})
+const series2 = computed(() => (isRate.value ? pairPoints.value.map((p) => ({ t: p.t, v: Number(p[PAIRS[metric.value][1]]) || 0 })) : null))
+// swapTotal: the largest swap size in the range, or the live one; 0 = no swap.
+const swapTotal = computed(() => Math.max(Number(server.stats?.swap_total) || 0, ...swapPoints.value.map((p) => Number(p.swap_total) || 0)))
+const noSwap = computed(() => isSwap.value && !histLoading.value && swapTotal.value === 0 && (server.stats?.supported || swapPoints.value.length > 0))
 // A 1024-based nice maximum, so the scale reads 4 KB/s, 2 KB/s, 0.
 function niceBytes(v) {
   const unit = 1024 ** Math.max(0, Math.floor(Math.log(Math.max(v, 1)) / Math.log(1024)))
   return niceMax(v / unit) * unit
 }
 const chartMax = computed(() => {
-  if (isNet.value) return niceBytes(Math.max(1024, ...series.value.map((p) => p.v), ...series2.value.map((p) => p.v)))
+  if (isRate.value) return niceBytes(Math.max(1024, ...series.value.map((p) => p.v), ...series2.value.map((p) => p.v)))
+  if (isSwap.value) return Math.max(swapTotal.value, 1024 * 1024, ...series.value.map((p) => p.v))
   return metric.value === 'load' ? niceMax(Math.max(1, ...series.value.map((p) => p.v))) : 100
 })
 const fmtRate = (v) => `${formatBytesL(v, locale.value, 1)}/s`
-const fmtVal = (v) => (isNet.value ? fmtRate(v) : metric.value === 'load' ? formatNumber(v, locale.value, 2) : `${formatNumber(v, locale.value, 0)}%`)
+const fmtPct = (v) => `${formatNumber(v, locale.value, 0)}%`
+const fmtVal = (v) => {
+  if (isRate.value) return fmtRate(v)
+  if (isSwap.value) return formatBytesL(v, locale.value, 1)
+  return metric.value === 'load' ? formatNumber(v, locale.value, 2) : fmtPct(v)
+}
 const summary = computed(() => {
   const v = series.value.map((p) => p.v)
   if (!v.length) return null
@@ -212,9 +265,20 @@ const netSummary = computed(() => {
   if (!isNet.value || !series.value.length) return null
   return { rx: series.value.at(-1).v, tx: series2.value.at(-1).v, rxTotal: netTotal.value?.rx ?? 0, txTotal: netTotal.value?.tx ?? 0 }
 })
-const metricName = computed(() => ({ cpu: 'CPU', mem: t('dash.memory'), disk: t('dash.disk'), load: t('dash.load'), net: t('dash.net') })[metric.value])
+// The latest disk rates, requests per second and the share of CPU time spent
+// waiting for the disks.
+const ioSummary = computed(() => {
+  if (!isIO.value || !series.value.length) return null
+  const last = pairPoints.value.at(-1)
+  const iowait = [...history.value].reverse().find((p) => p.iowait != null)
+  return { rd: series.value.at(-1).v, wr: series2.value.at(-1).v, iops: (Number(last.rio) || 0) + (Number(last.wio) || 0), iowait: iowait ? Number(iowait.iowait) : null }
+})
+const metricName = computed(
+  () => ({ cpu: 'CPU', mem: t('dash.memory'), disk: t('dash.disk'), load: t('dash.load'), net: t('dash.net'), io: t('dash.io'), swap: t('dash.swap') })[metric.value],
+)
 const chartLabel = computed(() => {
   if (isNet.value) return netSummary.value ? t('dash.net_chart_label', { rx: fmtRate(netSummary.value.rx), tx: fmtRate(netSummary.value.tx) }) : t('dash.net')
+  if (isIO.value) return ioSummary.value ? t('dash.io_chart_label', { rd: fmtRate(ioSummary.value.rd), wr: fmtRate(ioSummary.value.wr) }) : t('dash.io')
   return t('dash.chart_label', { metric: metricName.value, now: summary.value ? fmtVal(summary.value.now) : '', peak: summary.value ? fmtVal(summary.value.max) : '' })
 })
 
@@ -341,13 +405,13 @@ const stateClass = (s) => (s === 'active' ? 'text-ok' : s === 'failed' ? 'text-c
           <h2 class="panel-title"><Icon name="activity" :size="17" />{{ t('dash.history') }}</h2>
           <div class="row">
             <div class="tabs" role="tablist" :aria-label="t('dash.metric')">
-              <button v-for="m in ['cpu', 'mem', 'disk', 'load', 'net']" :key="m" type="button" role="tab" :aria-selected="metric === m" @click="metric = m">
-                {{ { cpu: 'CPU', mem: t('dash.memory_short'), disk: t('dash.disk_short'), load: t('dash.load_short'), net: t('dash.net') }[m] }}
+              <button v-for="m in ['cpu', 'mem', 'disk', 'load', 'net', 'io', 'swap']" :key="m" type="button" role="tab" :aria-selected="metric === m" @click="metric = m">
+                {{ { cpu: 'CPU', mem: t('dash.memory_short'), disk: t('dash.disk_short'), load: t('dash.load_short'), net: t('dash.net'), io: t('dash.io'), swap: t('dash.swap') }[m] }}
               </button>
             </div>
             <label class="sr-only" for="dash-range">{{ t('dashboard.range') }}</label>
             <select id="dash-range" v-model.number="hours" class="input input-sm">
-              <option v-for="h in [1, 24, 168]" :key="h" :value="h">{{ t('dashboard.range_' + h) }}</option>
+              <option v-for="h in ranges" :key="h" :value="h">{{ t('dashboard.range_' + h) }}</option>
             </select>
           </div>
         </div>
@@ -363,24 +427,45 @@ const stateClass = (s) => (s === 'active' ? 'text-ok' : s === 'failed' ? 'text-c
             <div v-else class="sum-val sum-val-sm">—</div>
           </div>
         </div>
-        <div v-else class="chart-sum">
-          <div><div class="sum-label"><span class="sum-swatch" aria-hidden="true"></span>{{ t('dash.now') }}</div><div class="sum-val">{{ summary ? fmtVal(summary.now) : '—' }}</div></div>
+        <div v-else-if="isIO" class="chart-sum four">
+          <div><div class="sum-label"><span class="sum-key" aria-hidden="true"></span>{{ t('dash.io_read') }}</div><div class="sum-val">{{ ioSummary ? fmtRate(ioSummary.rd) : '—' }}</div></div>
+          <div><div class="sum-label"><span class="sum-key second" aria-hidden="true"></span>{{ t('dash.io_write') }}</div><div class="sum-val">{{ ioSummary ? fmtRate(ioSummary.wr) : '—' }}</div></div>
+          <div :title="t('dash.iops_hint')"><div class="sum-label">{{ t('dash.iops') }}</div><div class="sum-val">{{ ioSummary ? formatNumber(ioSummary.iops, locale, ioSummary.iops < 10 ? 1 : 0) : '—' }}</div></div>
+          <div :title="t('dash.iowait_hint')"><div class="sum-label">{{ t('dash.iowait') }}</div><div class="sum-val">{{ ioSummary && ioSummary.iowait != null ? fmtPct(ioSummary.iowait) : '—' }}</div></div>
+        </div>
+        <div v-else-if="!noSwap" class="chart-sum">
+          <div>
+            <div class="sum-label"><span class="sum-swatch" aria-hidden="true"></span>{{ isSwap && swapTotal ? t('dash.swap_now', { total: formatBytesL(swapTotal, locale, 1) }) : t('dash.now') }}</div>
+            <div class="sum-val">{{ summary ? fmtVal(summary.now) : '—' }}</div>
+          </div>
           <div><div class="sum-label">{{ t('dash.avg') }}</div><div class="sum-val">{{ summary ? fmtVal(summary.avg) : '—' }}</div></div>
           <div><div class="sum-label">{{ t('dash.peak') }}</div><div class="sum-val">{{ summary ? fmtVal(summary.max) : '—' }}</div></div>
         </div>
         <div class="chart-body">
           <span v-if="histLoading && !history.length" class="skel" style="height: 180px"></span>
-          <p v-else-if="series.length < 2" class="muted chart-empty">{{ isNet && history.length ? t('dash.net_empty') : t('dashboard.history_empty') }}</p>
+          <p v-else-if="noSwap" class="muted chart-empty">
+            {{ t('dash.swap_none') }} <router-link :to="{ name: 'system', query: { tab: 'swap' } }">{{ t('dash.swap_add') }}</router-link>
+          </p>
+          <p v-else-if="series.length < 2" class="muted chart-empty">
+            {{ (isNet || isIO || isSwap) && history.length ? t(isNet ? 'dash.net_empty' : isIO ? 'dash.io_empty' : 'dash.swap_empty') : t('dashboard.history_empty') }}
+          </p>
           <AreaChart
             v-else
             :label="chartLabel"
             :points="series"
             :points2="series2"
-            :names="[t('dash.net_in'), t('dash.net_out')]"
+            :names="isIO ? [t('dash.io_read'), t('dash.io_write')] : [t('dash.net_in'), t('dash.net_out')]"
             :max="chartMax"
             :format="fmtVal"
             :locale="locale"
           />
+        </div>
+        <div class="chart-foot">
+          <label for="dash-keep">{{ t('dash.keep') }}</label>
+          <select id="dash-keep" class="input input-sm" :value="keepDays" :disabled="keepSaving" @change="setKeep">
+            <option v-for="d in [7, 30, 90]" :key="d" :value="d">{{ t('dash.keep_days', { n: d }) }}</option>
+          </select>
+          <span class="muted">{{ t('dash.keep_hint') }}</span>
         </div>
       </section>
 
@@ -511,6 +596,10 @@ const stateClass = (s) => (s === 'active' ? 'text-ok' : s === 'failed' ? 'text-c
 .sum-val { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .chart-body { padding: 12px 18px 16px; }
 .chart-empty { margin: 0; padding: 40px 0; text-align: center; }
+.chart-sum.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.chart-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 18px 12px; border-top: 1px solid var(--border); font-size: 12.5px; }
+.chart-foot label { font-weight: 600; }
+.chart-foot select { width: auto; }
 
 /* installed software */
 .sw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 12px; padding: 16px 18px 18px; }
@@ -545,7 +634,9 @@ const stateClass = (s) => (s === 'active' ? 'text-ok' : s === 'failed' ? 'text-c
   .tile { padding: 12px 14px; }
   .sw-grid { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .chart-sum { padding: 12px 14px 0; }
+  .chart-sum.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chart-body { padding: 10px 14px 14px; }
+  .chart-foot { padding: 10px 14px 12px; }
   .alert-row { padding: 12px 14px; }
 }
 </style>

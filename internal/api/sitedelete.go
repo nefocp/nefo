@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/nefocp/nefo/internal/backup"
+	"github.com/nefocp/nefo/internal/database"
+	"github.com/nefocp/nefo/internal/dbtrash"
 	"github.com/nefocp/nefo/internal/hosting"
 	"github.com/nefocp/nefo/internal/jobs"
 	"github.com/nefocp/nefo/internal/store"
@@ -22,7 +24,12 @@ import (
 // app's data, named <domain>_before-delete_<time>) and deletes the website
 // only if the backup succeeded (202, with the job). Databases are deleted
 // only with delete_databases; otherwise they stay on the Databases page,
-// linked to no website.
+// linked to no website. A database that is deleted is kept as a copy for a
+// while first (dbtrash.go), unless skip_db_copy is set: without
+// backup_first, the website is then deleted in a job too (202), after a
+// check that each copy can be made (db_trash_space otherwise, before
+// anything is deleted). With backup_first, a database whose copy can't be
+// made is deleted all the same, as the backup holds it.
 
 func (s *Server) handleDeleteSite(w http.ResponseWriter, r *http.Request, a *authed) {
 	id, ok := siteID(r)
@@ -34,6 +41,7 @@ func (s *Server) handleDeleteSite(w http.ResponseWriter, r *http.Request, a *aut
 		Confirm         string `json:"confirm"`
 		DeleteDatabases bool   `json:"delete_databases"`
 		BackupFirst     bool   `json:"backup_first"`
+		SkipDBCopy      bool   `json:"skip_db_copy"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -54,13 +62,47 @@ func (s *Server) handleDeleteSite(w http.ResponseWriter, r *http.Request, a *aut
 		return
 	}
 	user, ip := a.user.Username, clientIP(r)
-	if !req.BackupFirst {
-		warnings, err := s.deleteSite(ctx, site, req.DeleteDatabases, user, ip)
+	dbs := siteDBs{drop: req.DeleteDatabases, keep: req.DeleteDatabases && !req.SkipDBCopy, backedUp: req.BackupFirst}
+	if !req.BackupFirst && dbs.keep {
+		n, err := s.checkKeepSiteDBs(ctx, id)
+		if err != nil {
+			s.opError(w, r, err)
+			return
+		}
+		dbs.keep = n > 0
+	}
+	if !req.BackupFirst && !dbs.keep {
+		warnings, err := s.deleteSite(ctx, site, dbs, nil, user, ip)
 		if err != nil {
 			s.opError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"warnings": warnings})
+		return
+	}
+	if !req.BackupFirst {
+		// The databases are exported before they go: that takes a while.
+		domain := site.Domain
+		job, err := s.jobs.Start("site_delete", domain, 6*time.Hour, func(ctx context.Context, j *jobs.Job) error {
+			site, err := s.store.SiteByID(ctx, id)
+			if err != nil || site.Domain != domain {
+				return fmt.Errorf("%s changed meanwhile: it was not deleted", domain)
+			}
+			j.Logf("Deleting %s", domain)
+			warnings, err := s.deleteSite(ctx, site, dbs, j, user, ip)
+			for _, w := range warnings {
+				j.Logf("Warning: %s", w)
+			}
+			if err == nil {
+				j.Logf("%s was deleted.", domain)
+			}
+			return err
+		})
+		if err != nil {
+			s.opError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{"job": job.Snapshot()})
 		return
 	}
 	if !s.hosting.Supported() {
@@ -94,7 +136,7 @@ func (s *Server) handleDeleteSite(w http.ResponseWriter, r *http.Request, a *aut
 			}
 		}
 		j.Logf("Deleting %s", domain)
-		warnings, err := s.deleteSite(ctx, site, req.DeleteDatabases, user, ip)
+		warnings, err := s.deleteSite(ctx, site, dbs, j, user, ip)
 		for _, w := range warnings {
 			j.Logf("Warning: %s", w)
 		}
@@ -116,12 +158,44 @@ func (s *Server) handleDeleteSite(w http.ResponseWriter, r *http.Request, a *aut
 	writeJSON(w, http.StatusAccepted, map[string]any{"job": job.Snapshot()})
 }
 
+// siteDBs says what deleting a website does with its databases.
+type siteDBs struct {
+	drop     bool // delete them (otherwise they stay, linked to no website)
+	keep     bool // keep a copy of each first (dbtrash.go)
+	backedUp bool // a backup holds them: one whose copy can't be made goes all the same
+}
+
+// checkKeepSiteDBs checks that a copy of each database of a website can be
+// kept (CheckKeep) and returns how many it has.
+func (s *Server) checkKeepSiteDBs(ctx context.Context, id int64) (int, error) {
+	linked, err := s.store.DatabasesForSite(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	pgLinked, err := s.store.PGDatabasesForSite(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	for _, d := range linked {
+		if err := s.db.CheckKeep(ctx, d.ID, d.Name); err != nil {
+			return 0, err
+		}
+	}
+	for _, d := range pgLinked {
+		if err := s.pg.CheckKeep(ctx, d.ID, d.Name); err != nil {
+			return 0, err
+		}
+	}
+	return len(linked) + len(pgLinked), nil
+}
+
 // deleteSite removes a website and what belongs to it: its background
 // programs, Docker app, SFTP account (hosting.DeleteSite), cron jobs,
 // backup schedules, Git deploy settings, trash, staging link, and its
-// databases when deleteDBs is set. Monitoring goes with the site's record.
-// The website's backups stay.
-func (s *Server) deleteSite(ctx context.Context, site *store.Site, deleteDBs bool, user, ip string) ([]string, error) {
+// databases as dbs says. Monitoring goes with the site's record. The
+// website's backups stay. j is the job it runs in, nil when it has none
+// (then it keeps no copy of the databases).
+func (s *Server) deleteSite(ctx context.Context, site *store.Site, dbs siteDBs, j *jobs.Job, user, ip string) ([]string, error) {
 	id := site.ID
 	// Read the linked databases first: deleting the site unlinks them.
 	linked, err := s.store.DatabasesForSite(ctx, id)
@@ -143,6 +217,7 @@ func (s *Server) deleteSite(ctx context.Context, site *store.Site, deleteDBs boo
 	// next minute's reload.
 	s.uptime.Reload(ctx)
 	s.forgetStagingLink(ctx, id)
+	s.forgetIntegrity(ctx, id)
 	s.gitDeploy().SiteDeleted(ctx, id) // the key went with the site folder
 	s.syncRedisUsers(ctx)              // its Redis account went with its record (redis.go)
 	if err := s.files.DropSiteTrash(site.Domain); err != nil {
@@ -159,11 +234,20 @@ func (s *Server) deleteSite(ctx context.Context, site *store.Site, deleteDBs boo
 		}
 		s.cron.Sync(ctx)
 	}
-	if !deleteDBs {
+	if !dbs.drop {
 		return warnings, nil
 	}
+	keep := dbs.keep && j != nil
 	for _, d := range linked {
-		if err := s.db.Delete(ctx, d.ID, d.Name); err != nil {
+		var err error
+		if keep {
+			err = s.dropKept(ctx, j, d.Name, dbs.backedUp,
+				func() (string, error) { return s.db.DeleteKept(ctx, d.ID, d.Name, site, j) },
+				func() error { return s.db.Delete(ctx, d.ID, d.Name) })
+		} else {
+			err = s.db.Delete(ctx, d.ID, d.Name)
+		}
+		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("database %s: %v", d.Name, err))
 			continue
 		}
@@ -171,10 +255,27 @@ func (s *Server) deleteSite(ctx context.Context, site *store.Site, deleteDBs boo
 		s.audit(ctx, user, "db_deleted", ip, d.Name)
 	}
 	if len(linked) > 0 {
-		s.restartDBIfNeeded(ctx, user, ip)
+		if j == nil {
+			s.restartDBIfNeeded(ctx, user, ip)
+		} else if s.db.RestartPending(ctx) {
+			// In this job: another one can't start while it runs.
+			if err := s.db.Restart(ctx, j); err != nil {
+				warnings = append(warnings, fmt.Sprintf("restart %s: %v", database.InstalledEngine().Name(), err))
+			} else {
+				s.audit(ctx, user, "db_restarted", ip, "listen setting")
+			}
+		}
 	}
 	for _, d := range pgLinked {
-		if err := s.pg.Delete(ctx, d.ID, d.Name); err != nil {
+		var err error
+		if keep {
+			err = s.dropKept(ctx, j, d.Name, dbs.backedUp,
+				func() (string, error) { return s.pg.DeleteKept(ctx, d.ID, d.Name, site, j) },
+				func() error { return s.pg.Delete(ctx, d.ID, d.Name) })
+		} else {
+			err = s.pg.Delete(ctx, d.ID, d.Name)
+		}
+		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("PostgreSQL database %s: %v", d.Name, err))
 			continue
 		}
@@ -182,9 +283,36 @@ func (s *Server) deleteSite(ctx context.Context, site *store.Site, deleteDBs boo
 		s.audit(ctx, user, "pg_db_deleted", ip, d.Name)
 	}
 	if len(pgLinked) > 0 {
-		s.restartPGIfNeeded(ctx, user, ip)
+		if j == nil {
+			s.restartPGIfNeeded(ctx, user, ip)
+		} else if s.pg.RestartPending(ctx) {
+			if err := s.pg.Restart(ctx, j); err != nil {
+				warnings = append(warnings, fmt.Sprintf("restart PostgreSQL: %v", err))
+			} else {
+				s.audit(ctx, user, "pg_restarted", ip, "listen setting")
+			}
+		}
 	}
 	return warnings, nil
+}
+
+// dropKept deletes a website's database after keeping a copy of it (kept),
+// in the website's deletion job. When the copy can't be made, the database
+// stays (the error says why), unless a backup holds it (backedUp): then it
+// is deleted without a copy (drop).
+func (s *Server) dropKept(ctx context.Context, j *jobs.Job, name string, backedUp bool, kept func() (string, error), drop func() error) error {
+	tid, err := kept()
+	if err == nil {
+		if tid != "" {
+			j.Logf("%s", s.keptUntil(ctx, name))
+		}
+		return nil
+	}
+	if !backedUp || ctx.Err() != nil {
+		return fmt.Errorf("it was not deleted, as no copy of it could be kept (%v): delete it on the Databases page", err)
+	}
+	j.Logf("No copy of %s could be kept (%v); the website's backup holds it, so it is deleted all the same.", name, err)
+	return drop()
 }
 
 // deleteInfoDB is a database of a website about to be deleted.
@@ -220,6 +348,7 @@ func (s *Server) handleSiteDeleteInfo(w http.ResponseWriter, r *http.Request, a 
 		}
 	}
 	out["databases"] = dbs
+	out["db_trash_days"] = dbtrash.Days(ctx, s.store) // how long deleted ones are kept
 	out["docker_app"] = ""
 	if name, ok := strings.CutPrefix(site.App, "docker:"); ok {
 		out["docker_app"] = name

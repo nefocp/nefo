@@ -130,6 +130,6 @@ Panel vẫn giữ mở SSH và cổng của chính panel. Nếu trang báo máy 
 
 1. Mở **Kiểm tra bảo mật**, trong nhóm **Bảo mật** ở menu bên trái.
 2. Bấm **Chạy kiểm tra**.
-3. Sửa những gì được liệt kê ở **Cần sửa**, bắt đầu từ **Nghiêm trọng**: mỗi phát hiện có một nút dẫn tới trang để sửa nó.
+3. Sửa những gì được liệt kê ở **Chưa xử lý**, bắt đầu từ **Nghiêm trọng**: mỗi phát hiện có một nút dẫn tới trang để sửa nó.
 
 Sau đó, việc kiểm tra tự chạy mỗi ngày một lần, và trang chủ hiện những gì nó tìm thấy. Xem [Kiểm tra bảo mật](./security-check).

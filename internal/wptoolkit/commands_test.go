@@ -47,11 +47,12 @@ func TestCommandLine(t *testing.T) {
 	site := newSite(t, k, "example.com", "example_com")
 	root := k.root("example.com")
 	tmp := filepath.Join(root, "tmp")
-	got, err := k.command(site, "027", "core", "version")
+	name, args, err := k.command(site, "027", "core", "version")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"-u", "example_com", "--", "sh", "-c", `umask 027 && exec "$@"`, "sh",
+	got := append([]string{name}, args...)
+	want := []string{"runuser", "-u", "example_com", "--", "sh", "-c", `umask 027 && exec "$@"`, "sh",
 		"env", "HOME=" + tmp, "TMPDIR=" + tmp, "PATH=/usr/local/bin:/usr/bin:/bin",
 		"WP_CLI_CACHE_DIR=" + filepath.Join(tmp, ".wp-cli", "cache"), "WP_CLI_DISABLE_AUTO_CHECK_UPDATE=1",
 		"php8.3", "-d", "memory_limit=512M", "-d", "sendmail_path=/bin/true",
@@ -64,7 +65,7 @@ func TestCommandLine(t *testing.T) {
 		{"root;id", "8.3", "example.com"}, {"u", "8.3 -r x", "example.com"}, {"u", "8.3", "../etc"},
 	} {
 		site.SysUser, site.PHPVersion, site.Domain = bad.user, bad.php, bad.domain
-		if _, err := k.command(site, "027"); err == nil {
+		if _, _, err := k.command(site, "027"); err == nil {
 			t.Errorf("accepted %+v", bad)
 		}
 	}
@@ -77,8 +78,8 @@ func statusAnswers(c call) (string, error) {
 		return "6.8.3\n", nil
 	case strings.HasPrefix(w, "config list WP_DEBUG WP_AUTO_UPDATE_CORE --strict"):
 		return `[{"name":"WP_DEBUG","value":true,"type":"constant"},{"name":"WP_AUTO_UPDATE_CORE","value":true,"type":"constant"}]`, nil
-	case w == "option get home --format=json":
-		return `"https:\/\/example.com"`, nil
+	case w == "eval-file -" && strings.Contains(c.stdin, "panel-wp-options"):
+		return "A must-use plugin says hello\npanel-wp-options {\"home\":\"https:\\/\\/example.com\",\"blog_public\":\"0\"}\n", nil
 	case strings.HasPrefix(w, "core check-update"):
 		return coreUpdateJSON, nil
 	case strings.HasPrefix(w, "plugin list"):
@@ -100,7 +101,7 @@ func TestStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	if st.Error != "" || st.Version != "6.8.3" || st.CoreUpdate != "6.9" || st.URL != "https://example.com" ||
-		!st.Maintenance || !st.Debug || !st.AutoUpdates {
+		!st.Maintenance || !st.Debug || !st.AutoUpdates || !st.NoIndex || st.LoginPlugin {
 		t.Fatalf("status = %+v", st)
 	}
 	// Must-use plugins and drop-ins are not counted; "unavailable" is no update.
@@ -118,7 +119,7 @@ func TestStatus(t *testing.T) {
 	wantLines(t, r.wpLines(), []string{
 		"core version",
 		"config list WP_DEBUG WP_AUTO_UPDATE_CORE --strict --fields=name,value,type --format=json",
-		"option get home --format=json",
+		"eval-file -",
 		"core check-update --force-check --format=json",
 		"plugin list " + extFields + " --format=json",
 		"theme list " + extFields + " --format=json",
@@ -133,7 +134,7 @@ func TestStatus(t *testing.T) {
 func TestStatusProblems(t *testing.T) {
 	// The database is down: what could be read is shown, with wp-cli's words.
 	r := &fakeRunner{answer: func(c call) (string, error) {
-		if c.wpLine() == "option get home --format=json" {
+		if c.wpLine() == "eval-file -" {
 			return "", cliFail("Error establishing a database connection.")
 		}
 		if strings.HasPrefix(c.wpLine(), "config list") {
@@ -158,6 +159,27 @@ func TestStatusProblems(t *testing.T) {
 	r.answer = func(call) (string, error) { return strings.Repeat("x", maxOutput+1), nil }
 	if st, err := k.Status(context.Background(), site); err != nil || !strings.Contains(st.Error, "more output than expected") {
 		t.Fatalf("huge output: %+v, %v", st, err)
+	}
+}
+
+func TestParseOptions(t *testing.T) {
+	for _, c := range []struct {
+		out, home string
+		noIndex   bool
+		ok        bool
+	}{
+		{"panel-wp-options {\"home\":\"https:\\/\\/example.com\",\"blog_public\":\"1\"}\n", "https://example.com", false, true},
+		{"noise\r\npanel-wp-options {\"home\":\"http://example.com/blog\",\"blog_public\":\"0\"}\r\n", "http://example.com/blog", true, true},
+		// The last line counts; an address that is no web address is dropped.
+		{"panel-wp-options {\"home\":\"https://a.test\",\"blog_public\":\"1\"}\npanel-wp-options {\"home\":\"javascript:alert(1)\",\"blog_public\":\"0\"}\n", "", true, true},
+		{"", "", false, false},
+		{"panel-wp-options {broken\n", "", false, false},
+		{"Error: Error establishing a database connection.\n", "", false, false},
+	} {
+		home, noIndex, err := parseOptions(c.out)
+		if home != c.home || noIndex != c.noIndex || (err == nil) != c.ok {
+			t.Errorf("parseOptions(%q) = %q, %v, %v", c.out, home, noIndex, err)
+		}
 	}
 }
 

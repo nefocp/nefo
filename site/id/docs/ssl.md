@@ -1,13 +1,13 @@
 ---
 title: Sertifikat SSL
-description: Dapatkan sertifikat Let's Encrypt gratis, sertifikat wildcard lewat DNS Cloudflare, atau instal sertifikat Anda sendiri, dan atasi kegagalan yang umum.
+description: Dapatkan sertifikat Let's Encrypt gratis, sertifikat wildcard lewat penyedia DNS Anda, atau instal sertifikat Anda sendiri, dan atasi kegagalan yang umum.
 ---
 
 # Sertifikat SSL
 
-Nefo mendapatkan sertifikat Let's Encrypt gratis untuk setiap situs web dengan satu klik dan memperpanjangnya sendiri. Nefo juga bisa mendapatkan sertifikat wildcard lewat DNS Cloudflare, menginstal sertifikat yang sudah Anda miliki, mengalihkan HTTP ke HTTPS, dan mengirim HSTS. Sebelum setiap permintaan, Nefo memeriksa bahwa setiap nama mengarah ke server, jadi upaya yang gagal tidak dihitung dalam batas Let's Encrypt.
+Nefo mendapatkan sertifikat Let's Encrypt gratis untuk setiap situs web dengan satu klik dan memperpanjangnya sendiri. Nefo juga bisa mendapatkan sertifikat wildcard lewat API penyedia DNS Anda, menginstal sertifikat yang sudah Anda miliki, mengalihkan HTTP ke HTTPS, dan mengirim HSTS. Sebelum setiap permintaan, Nefo memeriksa bahwa setiap nama mengarah ke server, jadi upaya yang gagal tidak dihitung dalam batas Let's Encrypt.
 
-Halaman ini membahas persyaratannya, pengalihan ke HTTPS dan HSTS, sertifikat wildcard lewat DNS Cloudflare, pemasangan sertifikat yang sudah Anda miliki, menonaktifkan HTTPS lagi, dan apa yang harus dilakukan jika sertifikat gagal.
+Halaman ini membahas persyaratannya, pengalihan ke HTTPS dan HSTS, sertifikat wildcard lewat DNS, pemasangan sertifikat yang sudah Anda miliki, menonaktifkan HTTPS lagi, dan apa yang harus dilakukan jika sertifikat gagal.
 
 ## Sebelum mulai {#before-you-start}
 
@@ -22,7 +22,7 @@ Dengan mengaktifkan HTTPS, Anda menyetujui [Perjanjian Pelanggan](https://letsen
 ## Mendapatkan sertifikat gratis {#get-a-free-certificate}
 
 1. Buka **Situs web**, lalu tab **SSL / HTTPS** milik situs web tersebut. Di daftar situs web, **Aktifkan HTTPS** di kolom **SSL** membuka tab yang sama.
-2. Di bawah **Sertifikat gratis dari Let's Encrypt**, biarkan **Validasi lewat DNS (Cloudflare)** tidak dicentang.
+2. Di bawah **Sertifikat gratis dari Let's Encrypt**, biarkan **Validasi lewat DNS** tidak dicentang.
 3. Klik **Dapatkan sertifikat**.
 
 Sebuah log menampilkan langkah-langkahnya: Nefo memeriksa bahwa setiap nama mengarah ke server ini, meminta sertifikat ke Let's Encrypt, memvalidasi setiap nama, dan mengaktifkan HTTPS di server web. Log diakhiri dengan "Done. The certificate is valid until" (Selesai. Sertifikat berlaku sampai) dan tanggalnya.
@@ -77,35 +77,27 @@ Nefo mendaftarkan akun Let's Encrypt-nya tanpa alamat email, jadi Let's Encrypt 
 
 Untuk memperpanjang secara manual, misalnya setelah Anda memperbaiki masalah, klik **Perpanjang sertifikat** di tab **SSL / HTTPS**.
 
-## Sertifikat wildcard lewat DNS Cloudflare {#wildcard-certificates-through-cloudflare-dns}
+## Sertifikat wildcard lewat DNS {#wildcard-certificates-through-cloudflare-dns}
 
-Nama wildcard seperti `*.example.com` hanya bisa divalidasi lewat DNS. Nefo melakukannya lewat API Cloudflare, jadi DNS domain harus di-hosting di Cloudflare. Validasi DNS juga berfungsi untuk situs yang belum bisa dijangkau lewat HTTP, misalnya di balik proxy Cloudflare. Untuk sertifikat, Nefo hanya menambah dan menghapus record TXT `_acme-challenge`.
+Nama wildcard seperti `*.example.com` hanya bisa divalidasi lewat DNS. Nefo melakukannya lewat API penyedia DNS yang meng-hosting domain tersebut: Cloudflare, DigitalOcean, Hetzner, Vultr, Akamai (Linode), Amazon Route 53, Porkbun, Namecheap, atau Gandi. Validasi DNS juga berfungsi untuk situs yang belum bisa dijangkau lewat HTTP, misalnya di balik proxy Cloudflare. Untuk sertifikat, Nefo hanya menambah dan menghapus record TXT `_acme-challenge`.
 
-### Membuat token API Cloudflare {#create-a-cloudflare-api-token}
+### Menghubungkan penyedia DNS {#connect-the-dns-provider}
 
-Token yang sama juga dipakai [halaman DNS](./dns). Izinnya dicantumkan di satu tempat, di bawah [Token API](./dns#the-api-token): sertifikat hanya butuh Zone → DNS → Edit; halaman DNS juga bisa memakai Zone → Zone → Read dan Zone → Cache Purge → Purge.
+Tambahkan akun penyedia yang meng-hosting domain tersebut di **Pengaturan** → **Penyedia DNS**: lihat [Penyedia DNS](./dns#dns-providers) untuk kredensial dan izin setiap penyedia. Di Cloudflare, sertifikat hanya butuh izin Zone → DNS → Edit; lihat [Cloudflare](./dns#the-api-token).
 
-1. Di dasbor Cloudflare, buka **My Profile → API Tokens → Create Token**.
-2. Gunakan template **Edit zone DNS**. Template ini memberi izin Zone → DNS → Edit.
-3. Di bawah sumber daya zona (zone resources), sertakan zona (domain) yang Anda pakai di server ini.
-4. Buat token dan salin.
-
-Lihat panduan Cloudflare untuk [membuat token API](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/).
-
-### Menyimpan token di Nefo {#save-the-token-in-nefo}
-
-1. Buka **Pengaturan**, lalu tab **Cloudflare**.
-2. Tempelkan token ke **Token API** dan klik **Periksa dan simpan**.
-
-Nefo memeriksa bahwa Cloudflare menerima token itu dan token itu aktif, lalu menampilkan "Token disimpan" dengan karakter terakhir token dan **Zona** yang bisa dipakainya. Gunakan **Ganti token API** untuk menggantinya, atau **Hapus** untuk menghapusnya.
+Nama-nama dalam satu sertifikat bisa berada di zona dari akun yang berbeda, bahkan dari penyedia yang berbeda: setiap nama divalidasi di akun yang zonanya memuat nama itu (nama zona terpanjang yang cocok, jadi `shop.example.com` lebih diutamakan daripada `example.com`).
 
 ### Mendapatkan sertifikat {#get-the-certificate}
 
 1. Untuk wildcard, buka tab **Domain** situs web, tambahkan `*.example.com` ke **Nama domain tambahan**, lalu klik **Simpan**.
-2. Di tab **SSL / HTTPS**, centang **Validasi lewat DNS (Cloudflare)**. Untuk situs dengan nama wildcard, opsi ini sudah dicentang dan tidak bisa diubah: "Wajib: situs ini memakai nama wildcard (*.domain)."
+2. Di tab **SSL / HTTPS**, centang **Validasi lewat DNS**. Untuk situs dengan nama wildcard, opsi ini sudah dicentang dan tidak bisa diubah: "Wajib: situs ini memakai nama wildcard (*.domain)." Tab itu lalu menampilkan akun yang memvalidasi setiap nama, dan memperingatkan tentang nama yang tidak dimuat akun mana pun.
 3. Klik **Dapatkan sertifikat**.
 
-Nefo menambahkan record TXT `_acme-challenge.example.com`, menunggu hingga 3 menit sampai name server Cloudflare menjawab dengan record itu, memvalidasi, lalu menghapus record tersebut. Situs mengingat pilihan ini, jadi perpanjangannya juga memakai validasi DNS.
+Untuk setiap nama, Nefo menambahkan record TXT `_acme-challenge.example.com` di penyedia, menanyai name server zona itu sendiri sampai masing-masing menjawab dengan record tersebut, dan baru setelah itu meminta Let's Encrypt memvalidasi. Sesudahnya Nefo menghapus record itu, juga jika validasi gagal. Situs mengingat pilihan ini, jadi perpanjangannya juga memakai validasi DNS.
+
+Lama Nefo menunggu name server bergantung pada penyedianya: hingga 3 menit di Cloudflare, DigitalOcean, Hetzner, Vultr, dan Route 53, 5 menit di Porkbun dan Gandi, dan 8 menit di Akamai (Linode) dan Namecheap, yang name server-nya bisa selama itu. Sertifikat dengan beberapa nama memakan waktu lebih lama, karena setiap nama divalidasi bergiliran.
+
+Anda bisa terus mengubah situs web lain selama Nefo menunggu; hanya tugas yang punya jendela progresnya sendiri, seperti menginstal perangkat lunak, yang menunggu sampai tugas sertifikat selesai, seperti biasa untuk tugas. Permintaan kedua untuk situs web yang sama ditolak sampai permintaan pertama selesai: "Sertifikat untuk example.com sedang diminta atau diperpanjang." Sebelum menginstal sertifikat, Nefo memeriksa bahwa situs web itu masih ada dengan nama-nama yang sama. Jika situs itu dihapus atau namanya berubah sementara itu, sertifikat tidak diinstal, dan tugas itu menjelaskan alasannya.
 
 Sertifikat mencakup nama-namanya; pengunjung tetap membutuhkan record DNS yang mengarahkan subdomain ke server ini.
 
@@ -155,7 +147,7 @@ Lihat [pemeriksaan sebelum permintaan](#the-check-before-the-request). Sebagian 
 
 Dengan proxy Cloudflare aktif, domain di-resolve ke alamat Cloudflare, dan permintaan sampai ke Cloudflare sebelum ke server Anda. Pengaturan Cloudflare seperti **Always Use HTTPS** (pengalihan ke HTTPS, di bawah **SSL/TLS → Edge Certificates**) lalu bisa membuat pemeriksaan tidak sampai ke server dalam keadaan utuh, dan Nefo melaporkan bahwa nama itu "answered HTTP …, but not from this server" (menjawab HTTP …, tetapi bukan dari server ini). Lihat juga [Let's Encrypt di balik awan oranye](./dns#let-s-encrypt-behind-the-orange-cloud). Ada tiga jalan keluar:
 
-- centang **Validasi lewat DNS (Cloudflare)** dan dapatkan sertifikat lewat DNS. Proxy boleh tetap aktif, dan perpanjangan berjalan dengan cara yang sama;
+- centang **Validasi lewat DNS** dan dapatkan sertifikat lewat DNS. Proxy boleh tetap aktif, dan perpanjangan berjalan dengan cara yang sama;
 - instal sertifikat origin Cloudflare sebagai [sertifikat Anda sendiri](#use-your-own-certificate);
 - nonaktifkan proxy (DNS only, awan abu-abu) untuk nama tersebut. Perpanjangan juga memeriksa lewat HTTP, jadi biarkan proxy tetap nonaktif.
 
@@ -171,11 +163,13 @@ Let's Encrypt membatasi berapa banyak sertifikat dan validasi gagal yang boleh d
 Untuk menguji tanpa menghabiskan batas, tambahkan `"acme_directory": "https://acme-staging-v02.api.letsencrypt.org/directory"` ke `/etc/nefo/config.json` dan mulai ulang panel dengan `systemctl restart nefo`. Sertifikat staging tidak dipercaya browser. Hapus baris itu dan mulai ulang lagi untuk mendapatkan sertifikat sungguhan.
 :::
 
-### Validasi DNS lewat Cloudflare {#dns-validation-through-cloudflare}
+### Validasi DNS {#dns-validation-through-cloudflare}
 
 | Pesan | Yang perlu diperbaiki |
 |---|---|
-| `DNS validation needs a Cloudflare API token: add one in Settings → Cloudflare` | Simpan token di halaman **Pengaturan**, tab **Cloudflare**. |
+| `DNS validation needs a DNS provider account: add one in Settings → DNS providers` | Tambahkan akun penyedia DNS domain tersebut di **Pengaturan** → **Penyedia DNS**. |
+| `no zone of the DNS provider accounts holds example.com` | Tambahkan akun yang meng-hosting domain tersebut. Di Cloudflare, tambahkan juga zona domain ke sumber daya zona (zone resources) token. Jika pesan diakhiri dengan "the zones of … could not be listed", kredensial akun itu ditolak: periksa di **Penyedia DNS**. |
 | `Cloudflare did not accept this token.` | Token salah, kedaluwarsa, atau tidak aktif. Buat token baru. |
-| `none of the Cloudflare zones this API token can use holds example.com` | Tambahkan zona domain ke sumber daya zona (zone resources) token di Cloudflare. |
-| `the DNS record _acme-challenge.example.com did not appear on … in time` | Name server Cloudflare lambat. Coba lagi beberapa menit kemudian. |
+| `none of the Cloudflare zones this API token can use holds example.com` | Dengan satu akun Cloudflare: tambahkan zona domain ke sumber daya zona (zone resources) token di Cloudflare. |
+| `add the DNS record _acme-challenge.example.com at …` | Penyedia menolak record tersebut; pesannya menyusul sesudahnya. Periksa izin akun di **Penyedia DNS**. |
+| `the DNS record _acme-challenge.example.com did not appear on … in time` | Name server penyedia lambat. Coba lagi beberapa menit kemudian. |

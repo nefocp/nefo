@@ -5,7 +5,7 @@ description: The dashboard, cron jobs, services, background programs, processes 
 
 # System tools
 
-The **Dashboard** shows the server's live CPU, memory, disk and load with 7 days of history, and lists what needs attention. Nefo's server tools also manage cron jobs, systemd services, background programs that must keep running, processes and listening ports, SSH sign-ins and a root terminal in the browser, and restart the panel or reboot the server.
+The **Dashboard** shows the server's live CPU, memory, disk and load with up to 90 days of history, and lists what needs attention. Nefo's server tools also manage cron jobs, systemd services, background programs that must keep running, processes and listening ports, SSH sign-ins and a root terminal in the browser, and restart the panel or reboot the server.
 
 This page covers each of these tools, and where to find the logs. Most of them are in the **Server** group of the left menu. Operating system updates, swap, the time zone and host name, TCP BBR and disk cleanup are on the [System](./os) page.
 
@@ -16,11 +16,30 @@ The **Dashboard** opens after you sign in.
 - The top of the page shows the server's name, operating system, uptime, CPU count and memory. On a VPS that is a container (LXC), the memory is the container's limit, marked "container limit" (see [A VPS that is a container](./first-steps#a-vps-that-is-a-container)). Buttons there let you **Check for updates**, open the **Terminal**, and use the **Power** menu.
 - Four gauges show the live **System load**, CPU, **Memory** and **Disk /**. They refresh every 5 seconds. System load is the 1-minute load average divided by the number of CPUs.
 - Tiles count websites, databases, SFTP accounts, cron jobs, backups and security risks. Select a tile to open its page. When no serious problem is open, the **Security risks** tile shows when the [security check](./security-check) last ran.
-- **Resource history** draws a chart of CPU, RAM, Disk, Load or Network, over 1 hour, 24 hours or 7 days. Under the chart are the **Now**, **Average** and **Highest** values. For the network, it shows the **In** and **Out** rates and the totals for the time range.
+- **Resource history** draws a chart of CPU, RAM, Disk, Load, Network, **Disk I/O** or **Swap**, over 1 hour, 24 hours, 7 days, 30 days or 90 days. The longer ranges appear when the history is kept that long (see [How long the history is kept](#history-retention)). Under the chart are the **Now**, **Average** and **Highest** values. For the network, it shows the **In** and **Out** rates and the totals for the time range.
 - **Needs attention** lists problems that need you, worst first.
 - **Installed software** shows the main components and their state.
 
-The panel records the load every minute and keeps 7 days of history. After a fresh install, the charts appear after a few minutes. The bottom of the left menu also shows the current CPU and RAM use.
+The panel records the load every minute. The CPU in the chart is the average of each minute. After a fresh install, the charts appear after a few minutes. The bottom of the left menu also shows the current CPU and RAM use.
+
+### Disk I/O and swap {#disk-io-and-swap}
+
+- **Disk I/O** draws the bytes read and written per second, with **Read** and **Write** above the chart, and **IOPS**: read and write requests per second. **I/O wait** is the share of CPU time spent waiting for the disks. A high I/O wait while the CPU is otherwise idle means the disk is what slows the server down.
+- The figures come from the kernel's `/proc/diskstats`, for the server's disks only: `sda`, `vda`, `xvda`, `nvme0n1`, `mmcblk0` and the like. Partitions, loop devices, RAM disks, `zram`, LVM (`dm-*`) and software RAID (`md*`) are left out, so the same write isn't counted twice. In a container (LXC), what the container sees depends on the host: the tab can stay empty.
+- **Swap** draws the swap in use, with its size above the chart. On a server without swap, the tab says so and links to the [System](./os) page, where you can add a swap file.
+- Samples taken before the update to this version have no disk I/O or swap. Those tabs fill from the update on.
+
+### How long the history is kept {#history-retention}
+
+Under the chart, **Keep history for** sets how long the panel keeps the history: **7 days** (the default), **30 days** or **90 days**.
+
+- The last 7 days keep one point a minute.
+- From 7 to 30 days old, the points are averaged over 5 minutes.
+- Older than 30 days, they are averaged over an hour.
+
+Averages lose the short peaks: a CPU spike of one minute shows lower in a 5-minute or hourly average. The history is in the panel's own database. It takes about 1.2 MB for 7 days, 2 MB for 30 days and 2.1 MB for 90 days. A 90-day chart loads in about a tenth of a second.
+
+A shorter choice deletes the older history, so the panel asks first. The averaging and deleting run in the background, right after you change the setting and then once an hour; if the panel stops in the middle, the next run finishes the work.
 
 ### What "Needs attention" checks
 
@@ -80,6 +99,7 @@ In each field, use `*` for every value, a list such as `1,15`, a range such as `
 - The command's output and errors are added to the job's log, `/var/log/panel-cron/<id>.log`, which belongs to the job's user.
 - A `%` in the command works as typed: the panel escapes it for cron.
 - A job stops running when its user no longer exists, for example after you delete the website.
+- A job of a website's user may not listen on a port (it can still connect anywhere): see the [bind filter](./security-check#bind-filter). Jobs that run as root are not filtered. A program that must keep listening belongs in [Background programs](#background-programs), with its ports.
 
 ### Run, check and change a job
 
@@ -139,7 +159,8 @@ Background programs are commands that must keep running, such as a queue worker.
 4. Optionally, set the **Working folder**: a folder inside the website's folder, such as `app`. Leave it empty for the website's folder itself.
 5. Enter the **Command**: one program with its arguments, on one line, up to 1000 characters.
 6. Optionally, add **Environment variables**: one `NAME=value` per line, up to 20. On the server, only root can read them.
-7. Leave **Start now and when the server starts** on, and select **Create**.
+7. If the program listens on ports, such as a websocket server, enter them in **Ports it listens on**: TCP ports from 1024, separated by commas, at most 8. Leave it empty for a queue worker.
+8. Leave **Start now and when the server starts** on, and select **Create**.
 
 For a PHP website, the link **Use the Laravel queue worker** fills in `php8.3 artisan queue:work --sleep=3 --tries=3 --max-time=3600`, with the website's PHP version.
 
@@ -150,6 +171,8 @@ For a PHP website, the link **Use the Laravel queue worker** fills in `php8.3 ar
 - At boot, it starts after MariaDB and Redis.
 - It runs with systemd's protections: `/usr`, `/boot` and `/etc` are read-only, `/home` and `/root` are hidden, and it has its own `/tmp`.
 - The working folder must exist and stay inside the website's folder, also through symbolic links.
+- It may listen on its **Ports it listens on** only, through the [bind filter](./security-check#bind-filter). Nefo refuses a port that the panel, MariaDB, PostgreSQL, Redis, Memcached, an app website or another program has.
+- A program made before Nefo 0.27.0 has no ports yet. The list shows "may listen on any port until the panel has seen it run". While it runs, the panel checks it every hour and keeps the ports it listens on then. Saving the program with ports gives it the filter at once.
 - Its output goes to the system journal.
 
 ### Control a program

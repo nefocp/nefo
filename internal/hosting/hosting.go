@@ -46,6 +46,7 @@ type Paths struct {
 	NginxCache  string // Nginx's page cache: <NginxCache>/<domain>
 	GeoIP       string // the country database (see geo.go)
 	FileLock    string // what locking each site's files changed (see filelock.go)
+	PHPSlow     string // PHP-FPM slow logs: <PHPSlow>/<domain>.log (see phpslow.go)
 }
 
 // DefaultPaths returns the Debian and Ubuntu locations. dataDir is the
@@ -72,6 +73,7 @@ func DefaultPaths(dataDir string) Paths {
 		// public data.
 		GeoIP:    "/var/lib/panel-geoip",
 		FileLock: filepath.Join(dataDir, "filelock"),
+		PHPSlow:  "/var/log/panel-php-slow",
 	}
 }
 
@@ -112,6 +114,11 @@ type Manager struct {
 	now           func() time.Time
 
 	ops sync.Mutex // held during every change to the web server, PHP or sites
+
+	// certBusy are the websites whose certificate is being requested or
+	// renewed (see certStart): DNS validation releases ops while it waits.
+	certMu   sync.Mutex
+	certBusy map[int64]bool
 
 	// The web servers the panel knows; serverKind says which one this
 	// server runs (see webserver.go).

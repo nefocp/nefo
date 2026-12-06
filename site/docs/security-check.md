@@ -5,14 +5,14 @@ description: Nefo's security check finds the settings that leave a server open (
 
 # Security check
 
-The security check, new in v0.24.0, runs 24 quick checks of the server: SSH that accepts passwords, a firewall that is off, waiting security updates, a database or Redis open to the internet, Docker ports that bypass ufw, website files anyone can download, expiring certificates and PHP settings. Each finding has a severity and a button to the page that fixes it.
+The security check, new in v0.24.0, runs 28 quick checks of the server: SSH that accepts passwords, a firewall that is off, waiting security updates, a database or Redis open to the internet, Docker ports that bypass ufw, website files anyone can download, expiring certificates and PHP settings. Each finding has a severity and a button to the page that fixes it.
 
 It runs when you start it, and once a day by default. It sends nothing outside your server. Open **Security check** in the **Security** group of the left menu.
 
 ## Run the check
 
 1. Click **Run the check**. It takes a few seconds.
-2. Read the findings on the **To fix** tab. Each has a severity:
+2. Read the findings on the **Open** tab. Each has a severity:
    - **Critical**: fix it now. For example, root can sign in over SSH with a password, or a website serves a database dump.
    - **Warning**: fix it soon. For example, the firewall is off or security updates are waiting.
    - **Note**: worth knowing, often fine as it is. For example, SSH listens on port 22.
@@ -29,6 +29,8 @@ The counters at the top show the **Critical** problems, **Warnings** and **Notes
 | SSH listens on port 22 | Note | **Firewall & SSH** → SSH |
 | The firewall (ufw) is not installed, or off | Warning | **Firewall & SSH** |
 | fail2ban is not installed, not running, or doesn't watch SSH (no `sshd` jail) | Warning | **Firewall & SSH** → fail2ban, or **Services** |
+| Country blocking is on, but its rules are not loaded in the kernel | Warning | **Firewall & SSH** → Country blocking: save the settings again |
+| A port forward leads to a database, a cache or a similar service, such as MySQL/MariaDB, PostgreSQL, Redis, Memcached, MongoDB, Elasticsearch or PHP-FPM | Warning | **Firewall & SSH** → Port forwarding |
 | The panel is reached without HTTPS | Critical | `/etc/nefo/config.json` (see below) |
 | The panel uses its self-signed certificate | Note | **Settings** |
 | A panel account has no two-factor sign-in | Critical | **Account** |
@@ -42,6 +44,10 @@ The counters at the top show the **Critical** problems, **Warnings** and **Notes
 | Redis has no password | Critical on a public address the firewall lets through, Warning on another public address or when two or more websites run code on this server, otherwise Note | **Databases** → Redis |
 | Memcached runs while two or more websites run code | Warning | **Databases** → Memcached |
 | A Docker container publishes ports on every address | Warning | **Docker** |
+| Website code can listen on other programs' ports: the [bind filter](#bind-filter) doesn't work on this server | Warning | See [below](#bind-filter) |
+| A service that runs website code (PHP-FPM, cron, at, an app) runs without the bind filter | Warning | **Services**: restart it |
+| A background program made before the bind filter may still listen on any port | Note | **Background programs** |
+| Programs that don't run as root may listen on ports below 1024 (`net.ipv4.ip_unprivileged_port_start`) | Warning, or Note when the bind filter keeps websites off them | **Terminal** (see [below](#unprivileged-ports)) |
 | Stored programs or views of a database run as another account, such as `root@localhost` ([more](#db-definers)) | Warning | **Databases** |
 | A website has no HTTPS | Warning | **Websites** → (site) → **SSL / HTTPS** |
 | A website has a certificate but doesn't redirect to HTTPS | Note | **Websites** → (site) → **SSL / HTTPS** |
@@ -64,6 +70,50 @@ Some details:
 - **PHP**: the check reads each PHP version's `php.ini` and `conf.d` files, and the PHP-FPM pools for `display_errors` turned on for one website.
 - **WordPress** updates come from the last check on the **WordPress** page (or a website's **WordPress** tab). The security check never runs wp-cli itself. After you update a site, the next check there tells what is left.
 - **The panel without HTTPS**: Nefo turns HTTPS on when it is installed. If it is off, set `"enabled": true` in the `"tls"` part of `/etc/nefo/config.json` and run `systemctl restart nefo`. A panel that only listens on 127.0.0.1 is not reported.
+
+## Website code and other programs' ports {#bind-filter}
+
+Any program on a Linux server may listen on a free port from 1024 up. Redis, MariaDB, PostgreSQL, Memcached and the app websites listen on such ports on 127.0.0.1. While one of them restarts, a website's code (a hacked plugin, for example) could take its port and receive what was meant for it: passwords, sessions, database queries.
+
+Since 0.27.0, Nefo's bind filter keeps website code off those ports. It is a tiny program that the kernel runs when a process asks for a port:
+
+- PHP-FPM (every PHP version, also one installed later), cron and at (the cron jobs of websites, and what a website's user hands to `at`) may not listen on any port.
+- An app website may listen on its own port only, and a background program on the ports in its **Ports it listens on**.
+- The commands Nefo runs as a website's user, such as **Run now** of a cron job, wp-cli, Composer, npm and Git deploy scripts, get the filter too.
+- Root is never filtered: PHP-FPM's main process opens the pools' sockets as root, root's cron jobs may start servers, and the panel, its terminal and root's own shell work as before.
+- Clients are not affected: outgoing connections (a database, Redis, an API, e-mail), DNS and ping work as before.
+
+PHP-FPM, cron and at get a drop-in, `/etc/systemd/system/<unit>.d/nefo-bind.conf`, with a line that attaches the filter as the unit starts; app websites and background programs have that line in their own unit. When the panel starts, it attaches the filter to the units that already run, without restarting them. It looks again every hour, for example for `at` installed with apt. The filter costs nothing while no process asks for a port, and no program runs for it.
+
+**When the filter doesn't work on this server**, the check shows a warning with the reason:
+
+| Reason | What to do |
+|---|---|
+| The bind filter needs systemd 249 or newer | Nefo supports systemd 249 and newer (Ubuntu 22.04, Debian 12 and later). Upgrade the distribution |
+| The bind filter needs the unified control group hierarchy (cgroup v2) | Remove `systemd.unified_cgroup_hierarchy=0` from the kernel's command line (`GRUB_CMDLINE_LINUX` in `/etc/default/grub`), run `update-grub` and reboot |
+| The kernel refused the bind filter's program | An old kernel, or a container (LXC, OpenVZ, Docker) that doesn't allow BPF programs. Use a virtual machine, or ask the host |
+| The bind filter needs the BPF file system at `/sys/fs/bpf`, which is not mounted | systemd mounts it when the server starts, so this is usually a container (LXC, OpenVZ, Docker) without it. Use a virtual machine, or ask the host to mount it |
+| The kernel accepted the bind filter, but a test program could still listen on a port | Report it with the details the finding shows |
+| The panel's test of the bind filter failed | Restart the panel with `systemctl restart nefo`. If the finding stays, report it with its details |
+
+Without the filter everything works as before, and Nefo still refuses to give an app website or a background program the port of another one, of the panel, or of MariaDB, PostgreSQL, Redis or Memcached.
+
+**A service without the filter** started before it got the filter (installed outside the panel, which looks for such services every hour), or the filter could not be attached. Restart it on the **Services** page.
+
+**A background program made before 0.27.0** may still listen on any port: Nefo doesn't know which ports it needs. While it runs, the panel checks it every hour and gives it the filter with the ports it listens on then (a queue worker gets none). Or open it on the **Background programs** page, fill in **Ports it listens on** and click **Save**.
+
+## Ports below 1024 {#unprivileged-ports}
+
+Ports below 1024, such as 80, 443 and 25, are normally root's. When the kernel setting `net.ipv4.ip_unprivileged_port_start` is lower than 1024, any program may listen on them: while the web server or the mail server restarts, such a program could take port 80 or 443 and receive the visitors' requests, or get certificates issued for your domains. The bind filter keeps the websites' code off those ports, so the check then shows a note instead of a warning.
+
+Some programs need a lower value, such as rootless Docker. Otherwise set it back in a terminal as root:
+
+```sh
+grep -r ip_unprivileged_port_start /etc/sysctl.conf /etc/sysctl.d/
+sysctl -w net.ipv4.ip_unprivileged_port_start=1024
+```
+
+Then remove or change the line the first command found, so the setting stays after a reboot.
 
 ## Stored programs that run as another account {#db-definers}
 

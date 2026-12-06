@@ -30,7 +30,7 @@
     "websites": "Sitios web",
     "import": "Importar sitios web",
     "ssl": "Certificados SSL",
-    "dns": "DNS (Cloudflare)",
+    "dns": "DNS",
     "git-deploy": "Desplegar desde Git",
     "wordpress": "Herramientas de WordPress",
     "apps": "Tienda de aplicaciones",
@@ -175,8 +175,8 @@
         },
         "security": {
           "label": "Revisión de seguridad",
-          "caption": "<b>24 comprobaciones del servidor</b>, cada una con lo que encontró y un enlace a la solución.",
-          "alt": "La página Revisión de seguridad: 24 comprobaciones del servidor, cada una con su resultado y un enlace a la solución"
+          "caption": "<b>28 comprobaciones del servidor</b>, cada una con lo que encontró y un enlace a la solución.",
+          "alt": "La página Revisión de seguridad: 28 comprobaciones del servidor, cada una con su resultado y un enlace a la solución"
         },
         "software": {
           "label": "Software",
@@ -197,7 +197,7 @@
           "p": "Cada sitio web tiene su propio usuario de Linux, sus propios ajustes de PHP y un certificado gratuito, en Nginx, Apache u OpenLiteSpeed.",
           "ticks": [
             "PHP 5.6 a 8.6 en paralelo, una versión por sitio",
-            "Certificados de Let's Encrypt que se renuevan solos, comodín mediante el DNS de Cloudflare, o los tuyos",
+            "Certificados de Let's Encrypt que se renuevan solos, comodín mediante tu proveedor de DNS, o los tuyos",
             "SFTP limitado a la carpeta del sitio, con contraseña o claves SSH",
             "Clona un sitio, crea una copia de staging de WordPress, despliega desde Git en cada push",
             "Importa desde una copia de seguridad completa de cPanel, o desde un archivo comprimido del sitio y un volcado SQL"
@@ -235,12 +235,12 @@
         "sec": {
           "kicker": "Seguridad",
           "h3": "Una revisión de seguridad de todo el servidor",
-          "p": "24 comprobaciones rápidas, cuando quieras o una vez al día, cada una con lo que encontró y un enlace a la solución. Entre una revisión y otra no queda nada en ejecución.",
+          "p": "28 comprobaciones rápidas, cuando quieras o una vez al día, cada una con lo que encontró y un enlace a la solución. Entre una revisión y otra no queda nada en ejecución.",
           "ticks": [
             "SSH, firewall, actualizaciones pendientes, bases de datos o Redis abiertos a internet, puertos de Docker que se saltan ufw",
             "Archivos accesibles por HTTP, certificados, ajustes de PHP",
-            "Firewall de aplicaciones web (ModSecurity con reglas de OWASP), límites de solicitudes, direcciones bloqueadas, bloqueo por país",
-            "Bloqueo de archivos, que deja el código de un sitio web de solo lectura para PHP; escáner de malware con cuarentena",
+            "Firewall de aplicaciones web (ModSecurity con reglas de OWASP), límites de solicitudes, direcciones bloqueadas, jails de fail2ban para los sitios web, bloqueo por país para un sitio web o todo el servidor",
+            "Bloqueo de archivos, que deja el código de un sitio web de solo lectura para PHP; escáner de malware con cuarentena y un análisis diario o semanal de todos los sitios web",
             "Alertas por inicios de sesión SSH y por ráfagas de inicios de sesión fallidos"
           ],
           "alt": "Los resultados de la revisión de seguridad en Nefo",
@@ -276,19 +276,19 @@
         },
         "monitoring": {
           "title": "Monitoreo",
-          "text": "Carga en vivo, 7 días de historial y comprobaciones de disponibilidad por sitio web."
+          "text": "Carga en vivo, hasta 90 días de historial y comprobaciones de disponibilidad por sitio web."
         },
         "alerts": {
           "title": "Alertas",
           "text": "Telegram, correo electrónico, Discord, Slack o un webhook firmado."
         },
         "dns": {
-          "title": "DNS de Cloudflare",
-          "text": "Registros, vaciado de caché, y MX, SPF y DMARC para tu proveedor de correo."
+          "title": "Registros DNS",
+          "text": "En Cloudflare, Route 53, Hetzner y otros seis proveedores, con MX, SPF y DMARC para tu proveedor de correo."
         },
         "wordpress": {
           "title": "Herramientas de WordPress",
-          "text": "Actualizaciones con una copia de seguridad previa de la base de datos, staging y modo de mantenimiento."
+          "text": "Acceso a WP Admin desde el panel, actualizaciones con una copia de seguridad previa de la base de datos, comprobación de archivos y staging."
         },
         "docker": {
           "title": "Docker",
@@ -386,7 +386,7 @@
           "mark": "yes"
         },
         {
-          "label": "Protecciones para no quedarte fuera en el firewall y SSH",
+          "label": "Protecciones para no quedarte fuera en el firewall, SSH y el bloqueo por país",
           "us": "Sí",
           "them": "Poco comunes",
           "mark": "yes"

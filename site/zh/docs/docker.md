@@ -113,7 +113,8 @@ services:
 | 拒绝的内容 | 原因 |
 |---|---|
 | `privileged: true` | 特权容器可以完全控制服务器 |
-| `network_mode`、`pid`、`ipc`、`userns_mode` 或 `cgroup` 设为 `host` | 容器会共享服务器自己的命名空间 |
+| `network_mode`、`pid`、`ipc`、`userns_mode` 或 `cgroup` 设为 `host`，或名为 `host`、使用 `host` 驱动的网络 | 容器会共享服务器自己的命名空间 |
+| `network_mode`、`pid` 或 `ipc` 设为指向项目外容器的 `container:<name>` | 容器会共享另一个容器的网络或进程。对于同一项目中的服务，请使用 `service:<name>` |
 | 任何 `cap_add` | 额外的容器权限 |
 | 任何 `devices` 或 `device_cgroup_rules` | 把宿主机设备交给容器 |
 | `no-new-privileges` 以外的 `security_opt` | `seccomp=unconfined` 或 `apparmor=unconfined` 这类选项会削弱对容器的限制 |
@@ -158,7 +159,7 @@ services:
 6. **启动命令（可选）** 留空：由 Docker 运行应用。
 7. 点击 **创建网站**。
 
-端口必须在 1024 到 65535 之间，并且不能是面板的端口、3306（MariaDB）、6379（Redis）或 7809（Nefo 0.25 及更早版本接收 Git Webhook 的端口）。两个应用网站不能使用同一个端口。
+端口必须在 1024 到 65535 之间，并且不能是面板的端口、3306（MariaDB）、5432（PostgreSQL）、6379（Redis）、11211（Memcached）、33060（MySQL 的 X 协议）或 7809（Nefo 0.25 及更早版本接收 Git Webhook 的端口）。两个应用网站不能使用同一个端口，应用网站也不能使用某个 [后台程序](./system#background-programs) 的端口。
 
 然后为网站获取证书，见 [SSL 证书](./ssl)。网站的其他设置见 [网站](./websites)。
 

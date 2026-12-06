@@ -130,6 +130,6 @@ The panel keeps SSH and the panel's own port open. If the page says that ufw is 
 
 1. Open **Security check**, in the **Security** group of the left menu.
 2. Click **Run the check**.
-3. Fix what it lists under **To fix**, starting with **Critical**: each finding has a button to the page that fixes it.
+3. Fix what it lists under **Open**, starting with **Critical**: each finding has a button to the page that fixes it.
 
 The check runs once a day by itself afterwards, and the dashboard shows what it found. See [Security check](./security-check).

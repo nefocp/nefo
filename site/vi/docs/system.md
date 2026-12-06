@@ -5,7 +5,7 @@ description: Trang chủ, cron job, dịch vụ, chương trình nền, tiến t
 
 # Công cụ hệ thống
 
-**Trang chủ** hiện trực tiếp CPU, bộ nhớ, ổ đĩa và tải của máy chủ, kèm lịch sử 7 ngày, và liệt kê những gì cần xử lý. Các công cụ máy chủ của Nefo còn quản lý cron job, dịch vụ systemd, chương trình nền cần chạy liên tục, tiến trình và cổng đang mở, lịch sử đăng nhập SSH và một terminal root ngay trong trình duyệt, và khởi động lại panel hoặc máy chủ.
+**Trang chủ** hiện trực tiếp CPU, bộ nhớ, ổ đĩa và tải của máy chủ, kèm lịch sử tối đa 90 ngày, và liệt kê những gì cần xử lý. Các công cụ máy chủ của Nefo còn quản lý cron job, dịch vụ systemd, chương trình nền cần chạy liên tục, tiến trình và cổng đang mở, lịch sử đăng nhập SSH và một terminal root ngay trong trình duyệt, và khởi động lại panel hoặc máy chủ.
 
 Trang này giới thiệu từng công cụ đó, và nơi xem log. Phần lớn nằm trong nhóm **Máy chủ** ở menu bên trái. Cập nhật hệ điều hành, bộ nhớ swap, múi giờ và tên máy, TCP BBR và dọn dẹp ổ đĩa nằm ở trang [Hệ thống](./os).
 
@@ -16,11 +16,30 @@ Trang này giới thiệu từng công cụ đó, và nơi xem log. Phần lớn
 - Phần trên cùng của trang hiện tên máy chủ, hệ điều hành, thời gian hoạt động, số CPU và dung lượng RAM. Trên VPS là container (LXC), RAM là giới hạn của container, có ghi "giới hạn của container" (xem [VPS là một container](./first-steps#a-vps-that-is-a-container)). Các nút ở đây cho phép **Kiểm tra cập nhật**, mở **Terminal** và dùng menu **Nguồn**.
 - Bốn đồng hồ hiện trực tiếp **Tải hệ thống**, CPU, **Bộ nhớ** và **Ổ đĩa /**, cập nhật mỗi 5 giây. Tải hệ thống là tải trung bình 1 phút chia cho số CPU.
 - Các ô đếm số website, cơ sở dữ liệu, tài khoản SFTP, cron job, bản sao lưu và rủi ro bảo mật. Chọn một ô để mở trang tương ứng. Khi không còn vấn đề nghiêm trọng nào, ô **Rủi ro bảo mật** cho biết lần [kiểm tra bảo mật](./security-check) gần nhất chạy lúc nào.
-- **Lịch sử tài nguyên** vẽ biểu đồ CPU, RAM, Ổ đĩa, Tải hoặc Mạng trong 1 giờ, 24 giờ hoặc 7 ngày. Dưới biểu đồ là các giá trị **Hiện tại**, **Trung bình** và **Cao nhất**. Với mạng, biểu đồ hiện tốc độ **Vào** và **Ra**, cùng tổng lưu lượng trong khoảng thời gian đã chọn.
+- **Lịch sử tài nguyên** vẽ biểu đồ CPU, RAM, Ổ đĩa, Tải, Mạng, **I/O đĩa** hoặc **Swap** trong 1 giờ, 24 giờ, 7 ngày, 30 ngày hoặc 90 ngày. Các khoảng dài hơn chỉ hiện khi lịch sử được giữ đủ lâu (xem [Thời gian giữ lịch sử](#history-retention)). Dưới biểu đồ là các giá trị **Hiện tại**, **Trung bình** và **Cao nhất**. Với mạng, biểu đồ hiện tốc độ **Vào** và **Ra**, cùng tổng lưu lượng trong khoảng thời gian đã chọn.
 - **Cần xử lý** liệt kê các vấn đề cần bạn xem, nặng nhất trước.
 - **Phần mềm đã cài** hiện các thành phần chính và trạng thái của chúng.
 
-Panel ghi lại tải mỗi phút và giữ lịch sử 7 ngày. Sau khi mới cài, biểu đồ sẽ xuất hiện sau vài phút. Cuối menu bên trái cũng hiện mức dùng CPU và RAM hiện tại.
+Panel ghi lại tải mỗi phút. CPU trên biểu đồ là giá trị trung bình của từng phút. Sau khi mới cài, biểu đồ sẽ xuất hiện sau vài phút. Cuối menu bên trái cũng hiện mức dùng CPU và RAM hiện tại.
+
+### I/O đĩa và swap {#disk-io-and-swap}
+
+- **I/O đĩa** vẽ số byte đọc và ghi mỗi giây, với **Đọc** và **Ghi** ở phía trên biểu đồ, và **IOPS**: số yêu cầu đọc và ghi mỗi giây. **Chờ I/O** là phần thời gian CPU phải chờ ổ đĩa. Chờ I/O cao trong khi CPU gần như rảnh nghĩa là chính ổ đĩa đang làm máy chủ chậm lại.
+- Số liệu lấy từ `/proc/diskstats` của kernel, chỉ tính các ổ đĩa của máy chủ: `sda`, `vda`, `xvda`, `nvme0n1`, `mmcblk0` và tương tự. Phân vùng, thiết bị loop, RAM disk, `zram`, LVM (`dm-*`) và RAID phần mềm (`md*`) không được tính, để cùng một lần ghi không bị tính hai lần. Trong container (LXC), những gì container thấy được tùy vào máy chủ vật lý (host): tab này có thể vẫn trống.
+- **Swap** vẽ lượng swap đang dùng, với dung lượng swap ở phía trên biểu đồ. Trên máy chủ không có swap, tab này báo như vậy và có liên kết tới trang [Hệ thống](./os), nơi bạn có thể thêm file swap.
+- Số liệu ghi trước khi cập nhật lên phiên bản này không có I/O đĩa hay swap. Hai tab đó có dữ liệu từ lúc cập nhật trở đi.
+
+### Thời gian giữ lịch sử {#history-retention}
+
+Dưới biểu đồ, **Giữ lịch sử trong** đặt thời gian panel giữ lịch sử: **7 ngày** (mặc định), **30 ngày** hoặc **90 ngày**.
+
+- 7 ngày gần nhất giữ mỗi phút một điểm.
+- Từ 7 đến 30 ngày trước, các điểm được lấy trung bình theo 5 phút.
+- Cũ hơn 30 ngày, các điểm được lấy trung bình theo giờ.
+
+Giá trị trung bình làm mất các đỉnh ngắn: CPU tăng vọt trong một phút sẽ hiện thấp hơn trong trung bình 5 phút hoặc trung bình theo giờ. Lịch sử nằm trong cơ sở dữ liệu riêng của panel. Nó chiếm khoảng 1,2 MB cho 7 ngày, 2 MB cho 30 ngày và 2,1 MB cho 90 ngày. Biểu đồ 90 ngày tải xong trong khoảng một phần mười giây.
+
+Chọn thời gian ngắn hơn sẽ xóa phần lịch sử cũ hơn, nên panel hỏi trước. Việc lấy trung bình và xóa chạy ở chế độ nền, ngay sau khi bạn đổi cài đặt và sau đó mỗi giờ một lần; nếu panel dừng giữa chừng, lần chạy sau sẽ làm nốt.
 
 ### Mục "Cần xử lý" kiểm tra những gì {#what-needs-attention-checks}
 
@@ -80,6 +99,7 @@ Trong mỗi trường, dùng `*` cho mọi giá trị, một danh sách như `1,
 - Kết quả và lỗi của lệnh được ghi nối vào log của cron job, `/var/log/panel-cron/<id>.log`, file này thuộc về user chạy cron job.
 - Dấu `%` trong lệnh hoạt động đúng như bạn gõ: panel tự thoát ký tự cho cron.
 - Cron job sẽ ngừng chạy khi user của nó không còn, ví dụ sau khi bạn xóa website.
+- Cron job của user một website không được lắng nghe trên cổng nào (nhưng vẫn kết nối đi bất cứ đâu được): xem [bộ lọc cổng](./security-check#bind-filter). Cron job chạy bằng root không bị lọc. Chương trình cần lắng nghe liên tục thì nên đặt ở [Chương trình nền](#background-programs), kèm các cổng của nó.
 
 ### Chạy, kiểm tra và sửa cron job {#run-check-and-change-a-job}
 
@@ -139,7 +159,8 @@ Chương trình nền là các lệnh cần chạy liên tục, ví dụ queue w
 4. Có thể đặt **Thư mục làm việc**: một thư mục bên trong thư mục của website, ví dụ `app`. Để trống để dùng chính thư mục của website.
 5. Nhập **Lệnh**: một chương trình kèm tham số, trên một dòng, tối đa 1000 ký tự.
 6. Có thể thêm **Biến môi trường**: mỗi dòng một `NAME=value`, tối đa 20. Trên máy chủ, chỉ root đọc được các biến này.
-7. Để **Chạy ngay và khi máy chủ khởi động** ở trạng thái bật, rồi chọn **Tạo**.
+7. Nếu chương trình lắng nghe trên cổng, ví dụ máy chủ websocket, hãy nhập các cổng đó vào **Cổng chương trình lắng nghe**: cổng TCP từ 1024, cách nhau bằng dấu phẩy, tối đa 8 cổng. Để trống với queue worker.
+8. Để **Chạy ngay và khi máy chủ khởi động** ở trạng thái bật, rồi chọn **Tạo**.
 
 Với website PHP, liên kết **Dùng queue worker của Laravel** sẽ điền sẵn `php8.3 artisan queue:work --sleep=3 --tries=3 --max-time=3600`, theo phiên bản PHP của website.
 
@@ -150,6 +171,8 @@ Với website PHP, liên kết **Dùng queue worker của Laravel** sẽ điền
 - Khi máy chủ khởi động, chương trình chạy sau MariaDB và Redis.
 - Chương trình chạy với các lớp bảo vệ của systemd: `/usr`, `/boot` và `/etc` chỉ đọc, `/home` và `/root` bị ẩn, và chương trình có `/tmp` riêng.
 - Thư mục làm việc phải tồn tại và nằm trong thư mục của website, kể cả khi đi qua liên kết tượng trưng (symlink).
+- Chương trình chỉ được lắng nghe trên các cổng trong **Cổng chương trình lắng nghe** của nó, nhờ [bộ lọc cổng](./security-check#bind-filter). Nefo từ chối cổng mà panel, MariaDB, PostgreSQL, Redis, Memcached, một website ứng dụng hoặc một chương trình khác đang dùng.
+- Chương trình tạo trước Nefo 0.27.0 chưa có cổng nào. Danh sách hiện "được lắng nghe mọi cổng cho đến khi panel thấy nó chạy". Khi chương trình chạy, panel kiểm tra nó mỗi giờ và giữ lại các cổng nó đang lắng nghe lúc đó. Lưu chương trình kèm các cổng thì nó có bộ lọc ngay.
 - Kết quả của chương trình được ghi vào journal của hệ thống.
 
 ### Điều khiển chương trình {#control-a-program}

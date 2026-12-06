@@ -60,6 +60,28 @@ func TestPeerUID(t *testing.T) {
 	}
 }
 
+// An old connection with the same address pair, in TIME_WAIT (06) or
+// FIN_WAIT2 (05), is listed with user ID 0 before the live one. Its 0 must
+// not be taken: it would make the website's listener look like root's.
+func TestPeerUIDSkipsClosedSockets(t *testing.T) {
+	const closed = `  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0100007F:18EB 0100007F:C350 06 00000000:00000000 03:00000F9B 00000000     0        0 0 3 0000000000000000
+   1: 0100007F:18EB 0100007F:C350 05 00000000:00000000 03:00000F9B 00000000     0        0 0 3 0000000000000000
+`
+	dir := t.TempDir()
+	tcp := filepath.Join(dir, "tcp")
+	server, client := netip.MustParseAddrPort("127.0.0.1:6379"), netip.MustParseAddrPort("127.0.0.1:50000")
+	os.WriteFile(tcp, []byte(closed+strings.SplitN(procTCP, "\n", 2)[1]), 0o600)
+	if uid, err := peerUID([]string{tcp}, server, client); err != nil || uid != 1001 {
+		t.Fatalf("uid %d %v, want 1001 from the ESTABLISHED line", uid, err)
+	}
+	// Only the closed sockets: not found, so nothing is trusted.
+	os.WriteFile(tcp, []byte(closed), 0o600)
+	if uid, err := peerUID([]string{tcp}, server, client); err == nil {
+		t.Fatalf("uid %d from a socket in TIME_WAIT", uid)
+	}
+}
+
 func TestTrustSocket(t *testing.T) {
 	dir := t.TempDir()
 	plain := filepath.Join(dir, "redis.sock")

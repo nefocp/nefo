@@ -9,6 +9,7 @@ const s = ref(null)
 const error = ref('')
 const notice = ref('')
 const results = ref(null)
+const resultsTitle = ref('')
 const busy = ref(false)
 
 onMounted(async () => {
@@ -26,7 +27,7 @@ async function save() {
   busy.value = true
   try {
     const body = { ...s.value }
-    for (const k of ['smtp_port', 'cpu_percent', 'mem_percent', 'disk_percent', 'ssh_failed']) body[k] = Number(body[k]) || 0
+    for (const k of ['smtp_port', 'cpu_percent', 'mem_percent', 'disk_percent', 'ssh_failed', 'report_hour']) body[k] = Number(body[k]) || 0
     await api('PUT', 'api/alerts', body)
     notice.value = t('alerts.saved')
   } catch (e) {
@@ -36,16 +37,30 @@ async function save() {
   }
 }
 
-async function test() {
+// test sends a test alert, or with report a daily report made now, through
+// the saved channels.
+async function test(report) {
   error.value = ''
+  notice.value = ''
+  results.value = null
   busy.value = true
   try {
-    results.value = (await api('POST', 'api/alerts/test', {})).results
+    results.value = (await api('POST', report ? 'api/alerts/report/test' : 'api/alerts/test', {})).results
+    resultsTitle.value = report ? t('alerts.report_test_title') : ''
   } catch (e) {
     error.value = errorMessage(e)
   } finally {
     busy.value = false
   }
+}
+
+// The daily report's channels: none ticked means every channel set up.
+const REPORT_CHANNELS = ['telegram', 'email', 'discord', 'slack', 'webhook']
+const hourText = (h) => `${String(h).padStart(2, '0')}:00`
+function toggleChannel(ch, on) {
+  const list = (s.value.report_channels || []).filter((c) => c !== ch)
+  if (on) list.push(ch)
+  s.value.report_channels = REPORT_CHANNELS.filter((c) => list.includes(c))
 }
 
 // Each channel answers { ok } or { error, detail }, error being a code
@@ -66,7 +81,8 @@ function resultText(r) {
     <p class="muted small">{{ t('alerts.hint') }}</p>
     <p v-if="error" class="alert alert-crit pre-wrap" role="alert">{{ error }}</p>
     <p v-if="notice" class="alert alert-ok" role="status">{{ notice }}</p>
-    <div v-if="results" class="alert" :class="Object.values(results).every((r) => r.ok) ? 'alert-ok' : 'alert-warn'">
+    <div v-if="results" class="alert" :class="Object.values(results).every((r) => r.ok) ? 'alert-ok' : 'alert-warn'" role="status">
+      <div v-if="resultsTitle"><strong>{{ resultsTitle }}</strong></div>
       <div v-if="!Object.keys(results).length">{{ t('alerts.no_channel') }}</div>
       <div v-for="(r, ch) in results" :key="ch">{{ channelName(ch) }}: {{ resultText(r) }}</div>
     </div>
@@ -158,7 +174,7 @@ function resultText(r) {
           <input v-model="s.disk_percent" class="input" type="number" min="0" max="100" />
         </label>
       </div>
-      <small class="muted">{{ t('alerts.zero_off') }}</small>
+      <small class="muted">{{ t('alerts.zero_off') }} {{ t('alerts.top_hint') }}</small>
       <label class="check"><input v-model="s.services" type="checkbox" /><span>{{ t('alerts.services') }}</span></label>
       <label class="check"><input v-model="s.events" type="checkbox" /><span>{{ t('alerts.events') }}</span></label>
 
@@ -185,10 +201,43 @@ function resultText(r) {
         <small class="muted">{{ t('alerts.ssh_failed_hint') }}</small>
       </label>
       <small class="muted">{{ t('alerts.logins_hint') }}</small>
+
+      <h3 class="subhead">{{ t('alerts.domains') }}</h3>
+      <label class="check"><input v-model="s.domain_expiry" type="checkbox" /><span>{{ t('alerts.domain_expiry') }}</span></label>
+      <small class="muted">{{ t('alerts.domain_expiry_hint') }}</small>
+
+      <h3 class="subhead">{{ t('alerts.report') }}</h3>
+      <label class="check"><input v-model="s.report" type="checkbox" /><span>{{ t('alerts.report_on') }}</span></label>
+      <label class="field">
+        <span>{{ t('alerts.report_hour') }}</span>
+        <select v-model.number="s.report_hour" class="input report-hour">
+          <option v-for="h in 24" :key="h" :value="h - 1">{{ hourText(h - 1) }}</option>
+        </select>
+        <small class="muted">{{ t('alerts.report_hour_hint') }}</small>
+      </label>
+      <fieldset class="field report-channels">
+        <legend>{{ t('alerts.report_channels') }}</legend>
+        <div class="row">
+          <label v-for="ch in REPORT_CHANNELS" :key="ch" class="check">
+            <input type="checkbox" :checked="(s.report_channels || []).includes(ch)" @change="toggleChannel(ch, $event.target.checked)" />
+            <span>{{ channelName(ch) }}</span>
+          </label>
+        </div>
+        <small class="muted">{{ t('alerts.report_channels_hint') }}</small>
+      </fieldset>
+      <small class="muted">{{ t('alerts.report_hint') }}</small>
       <div class="row">
         <button class="btn btn-primary" :disabled="busy">{{ t('files.save') }}</button>
-        <button type="button" class="btn" :disabled="busy" @click="test">{{ t('alerts.test') }}</button>
+        <button type="button" class="btn" :disabled="busy" @click="test(false)">{{ t('alerts.test') }}</button>
+        <button type="button" class="btn" :disabled="busy" @click="test(true)">{{ t('alerts.report_test') }}</button>
       </div>
     </form>
   </section>
 </template>
+
+<style scoped>
+.report-channels { border: 0; padding: 0; margin: 0; min-width: 0; }
+.report-channels legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: 13px; }
+.report-channels .row { gap: 6px 16px; }
+.report-hour { align-self: flex-start; width: auto; min-width: 120px; }
+</style>

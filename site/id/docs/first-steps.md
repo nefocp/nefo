@@ -130,6 +130,6 @@ Panel tetap membuka SSH dan port panel itu sendiri. Jika halaman ini menyatakan 
 
 1. Buka **Pemeriksaan keamanan**, di kelompok **Keamanan** pada menu kiri.
 2. Klik **Jalankan pemeriksaan**.
-3. Perbaiki yang tercantum di **Perlu diperbaiki**, mulai dari **Kritis**: setiap temuan punya tombol ke halaman yang memperbaikinya.
+3. Perbaiki yang tercantum di **Belum ditangani**, mulai dari **Kritis**: setiap temuan punya tombol ke halaman yang memperbaikinya.
 
 Setelah itu pemeriksaan berjalan sendiri sekali sehari, dan dasbor menampilkan temuannya. Lihat [Pemeriksaan keamanan](./security-check).

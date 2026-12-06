@@ -33,6 +33,9 @@ var redisUsers = []string{"redis", "valkey"}
 // procNetTCP lists the kernel's TCP sockets; tests point it elsewhere.
 var procNetTCP = []string{"/proc/net/tcp", "/proc/net/tcp6"}
 
+// tcpEstablished is the st column of an ESTABLISHED socket in /proc/net/tcp.
+const tcpEstablished = "01"
+
 // trustedUID reports whether uid is root or the account Redis runs as.
 func trustedUID(uid int) bool {
 	if uid == 0 {
@@ -113,13 +116,18 @@ func peerUID(files []string, server, client netip.AddrPort) (int, error) {
 	return 0, fmt.Errorf("could not find who listens on %s", server)
 }
 
+// findSocket returns the owner of the ESTABLISHED socket with this address
+// pair. Other states are skipped: the kernel shows user ID 0 for a socket in
+// TIME_WAIT (or FIN_WAIT2 after close), and an old connection with the same
+// address pair can still be listed before the live one. Taking its 0 would
+// make a website's listener look like root's, so it would be trusted.
 func findSocket(r io.Reader, server, client netip.AddrPort) (int, bool, error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 4096), 4096)
 	for sc.Scan() {
 		// sl local_address rem_address st tx_queue:rx_queue tr:tm->when retrnsmt uid ...
 		f := strings.Fields(sc.Text())
-		if len(f) < 8 || f[0] == "sl" {
+		if len(f) < 8 || f[0] == "sl" || f[3] != tcpEstablished {
 			continue
 		}
 		l, ok1 := parseProcAddr(f[1])

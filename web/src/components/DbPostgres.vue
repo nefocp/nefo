@@ -8,6 +8,9 @@ import Modal from './Modal.vue'
 import JobLog from './JobLog.vue'
 import CopyField from './CopyField.vue'
 import DbPgRemote from './DbPgRemote.vue'
+import DbDeleteModal from './DbDeleteModal.vue'
+import DbTrash from './DbTrash.vue'
+import DbPgVacuum from './DbPgVacuum.vue'
 import { api, ApiError } from '../api.js'
 import { errorMessage } from '../errors.js'
 import { formatBytesL, formatDateTime } from '../format.js'
@@ -34,7 +37,9 @@ const busy = ref(false)
 const versions = ref(null) // GET api/postgres/versions: where it comes from, upgrades
 const dumps = ref([]) // GET api/postgres/dumps: what upgrades kept
 
-const { job, running: jobRunning, watch: watchJob, resume, clear: clearJob } = useJob(() => load())
+const trash = ref(null) // DbTrash: deleted databases
+const trashDays = ref(7)
+const { job, running: jobRunning, watch: watchJob, resume, clear: clearJob } = useJob(() => Promise.all([load(), trash.value?.load()]))
 
 async function load() {
   try {
@@ -178,33 +183,30 @@ async function setPassword() {
   }
 }
 
-// ---- delete ----
+// ---- delete (a copy is kept first: DbDeleteModal, DbTrash) ----
 const deleting = ref(null)
-const confirmText = ref('')
 
 function askDelete(d) {
   clearMessages()
   deleting.value = d
-  confirmText.value = ''
 }
 
-async function remove() {
+async function deleted({ job: j }) {
   const d = deleting.value
-  busy.value = true
-  try {
-    const res = await api('DELETE', `api/postgres/databases/${d.id}`, { confirm: confirmText.value.trim() })
-    notice.value = t('databases.deleted', { name: d.name })
-    deleting.value = null
-    if (creds.value?.id === d.id) creds.value = null
-    // PostgreSQL restarts when the last database with remote access goes.
-    if (res?.job) watchJob(res.job)
-    await load()
-  } catch (e) {
-    error.value = errorMessage(e)
-    deleting.value = null
-  } finally {
-    busy.value = false
-  }
+  deleting.value = null
+  if (creds.value?.id === d.id) creds.value = null
+  // With a copy, a job exports and drops it; without, PostgreSQL may
+  // restart when the last database with remote access goes.
+  if (j) watchJob(j)
+  if (!j || j.status !== 'running') notice.value = t('databases.deleted', { name: d.name })
+  await load()
+}
+
+// ---- VACUUM ----
+const vacuumOf = ref(null)
+function vacuumStarted(j) {
+  vacuumOf.value = null
+  watchJob(j)
 }
 
 // ---- import ----
@@ -304,15 +306,16 @@ function actions(d, adminer) {
     adminer ? { label: t('databases.open_adminer'), icon: 'external', onClick: () => openAdminer(adminerPath(d)) } : null,
     { label: t('postgres.export'), icon: 'download', href: `api/postgres/databases/${d.id}/export` },
     { label: t('databases.import'), icon: 'upload', onClick: () => openImport(d) },
+    { label: t('postgres.vacuum.action'), icon: 'grid', disabled: jobRunning.value, onClick: () => { clearMessages(); vacuumOf.value = d } },
     { label: t('databases.change_password'), icon: 'refresh', onClick: () => newPassword(d) },
     { label: t('databases.remote'), icon: 'globe', disabled: jobRunning.value, onClick: () => openRemote(d) },
-    { label: t('websites.delete'), icon: 'trash', danger: true, onClick: () => askDelete(d) },
+    { label: t('websites.delete'), icon: 'trash', danger: true, disabled: jobRunning.value, onClick: () => askDelete(d) },
   ].filter(Boolean)
 }
 
 onMounted(async () => {
   await load()
-  resume(['pg_restart', 'pg_upgrade'])
+  resume(['pg_restart', 'pg_upgrade', 'pg_db_delete', 'db_restore', 'pg_vacuum'])
 })
 </script>
 
@@ -455,6 +458,7 @@ onMounted(async () => {
             </table>
           </div>
         </section>
+        <DbTrash v-if="status.running" ref="trash" engine="postgresql" :disabled="jobRunning" @job="watchJob" @days="(n) => (trashDays = n)" />
       </template>
     </template>
 
@@ -485,19 +489,8 @@ onMounted(async () => {
       </form>
     </Modal>
 
-    <Modal v-if="deleting" danger :title="t('databases.delete_title', { name: deleting.name })" @close="deleting = null">
-      <p>{{ t('postgres.delete_body') }}</p>
-      <form class="stack" @submit.prevent="remove">
-        <label class="field">
-          <span>{{ t('websites.delete_confirm', { domain: deleting.name }) }}</span>
-          <input v-model="confirmText" class="input mono" autocomplete="off" spellcheck="false" required />
-        </label>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" @click="deleting = null">{{ t('common.cancel') }}</button>
-          <button class="btn btn-danger btn-solid" :disabled="busy || confirmText.trim() !== deleting.name"><Icon name="trash" />{{ t('websites.delete') }}</button>
-        </div>
-      </form>
-    </Modal>
+    <DbDeleteModal v-if="deleting" :db="deleting" :url="`api/postgres/databases/${deleting.id}`" :body="t('postgres.delete_body')" :days="trashDays" @close="deleting = null" @deleted="deleted" />
+    <DbPgVacuum v-if="vacuumOf" :db="vacuumOf" @close="vacuumOf = null" @started="vacuumStarted" />
 
     <Modal v-if="pwFor" :title="t('databases.password_title', { name: pwFor.name })" @close="pwFor = null">
       <p v-if="pwError" class="alert alert-crit pre-wrap" role="alert">{{ pwError }}</p>

@@ -39,17 +39,60 @@ var challengeTokenRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
 
 // IssueOptions change how a certificate is requested.
 type IssueOptions struct {
-	// DNS, if set, turns DNS validation (through Cloudflare) on or off for
-	// this site and its renewals.
+	// DNS, if set, turns DNS validation (through the DNS provider account
+	// that holds the site's zone) on or off for this site and its renewals.
 	DNS *bool
 }
 
+// errCertBusy is IssueCertificate's answer while the website's certificate
+// is already being requested or renewed.
+var errCertBusy = errors.New("a certificate for this website is already being requested or renewed: wait until that is done")
+
+// errCertSkipped is a renewal that no longer applies: the website was
+// deleted, or HTTPS turned off or a certificate installed, while its
+// certificate was being validated.
+var errCertSkipped = errors.New("the renewal no longer applies")
+
+// certStart marks a website's certificate as being requested; false when it
+// already is. certDone clears the mark.
+func (m *Manager) certStart(id int64) bool {
+	m.certMu.Lock()
+	defer m.certMu.Unlock()
+	if m.certBusy[id] {
+		return false
+	}
+	if m.certBusy == nil {
+		m.certBusy = map[int64]bool{}
+	}
+	m.certBusy[id] = true
+	return true
+}
+
+func (m *Manager) certDone(id int64) {
+	m.certMu.Lock()
+	defer m.certMu.Unlock()
+	delete(m.certBusy, id)
+}
+
+// CertificateBusy reports whether a website's certificate is being
+// requested or renewed.
+func (m *Manager) CertificateBusy(id int64) bool {
+	m.certMu.Lock()
+	defer m.certMu.Unlock()
+	return m.certBusy[id]
+}
+
 // IssueCertificate gets a certificate for all names of a site and turns on
-// HTTPS. lg receives progress messages.
+// HTTPS. lg receives progress messages. One request per website at a time:
+// another one, or a renewal, gets errCertBusy.
 func (m *Manager) IssueCertificate(ctx context.Context, id int64, opts IssueOptions, lg Logger) error {
 	if !m.Supported() {
 		return ErrUnsupported
 	}
+	if !m.certStart(id) {
+		return errCertBusy
+	}
+	defer m.certDone(id)
 	m.ops.Lock()
 	defer m.ops.Unlock()
 
@@ -63,7 +106,7 @@ func (m *Manager) IssueCertificate(ctx context.Context, id int64, opts IssueOpti
 			return err
 		}
 	}
-	if err := m.obtainAndInstall(ctx, site, lg); err != nil {
+	if err := m.obtainAndInstall(ctx, site, lg, false); err != nil {
 		m.recordSSLFailure(context.WithoutCancel(ctx), id, err)
 		return err
 	}
@@ -109,26 +152,37 @@ func (m *Manager) RenewDue(ctx context.Context, report func(domain string, err e
 		if s.SSLError != "" && now.Sub(s.SSLAttemptAt) < RenewRetry {
 			continue
 		}
-		m.ops.Lock()
-		site, err := m.store.SiteByID(ctx, s.ID) // it may have changed meanwhile
-		if err == nil && (!site.SSL || site.SSLSource == SSLCustom) {
-			m.ops.Unlock() // HTTPS turned off, or a certificate installed
-			continue
-		}
-		if err == nil {
-			err = m.obtainAndInstall(ctx, site, slogLogger{m})
-			if err != nil {
-				m.recordSSLFailure(context.WithoutCancel(ctx), s.ID, err)
-			}
-		}
-		m.ops.Unlock()
+		err := m.renew(ctx, s.ID)
 		if ctx.Err() != nil {
 			return
 		}
-		if !errors.Is(err, store.ErrNotFound) {
+		if !errors.Is(err, store.ErrNotFound) && !errors.Is(err, errCertSkipped) {
 			report(s.Domain, err)
 		}
 	}
+}
+
+// renew renews one website's certificate, unless a request for it is
+// running (errCertSkipped: the next round sees what it did).
+func (m *Manager) renew(ctx context.Context, id int64) error {
+	if !m.certStart(id) {
+		return errCertSkipped
+	}
+	defer m.certDone(id)
+	m.ops.Lock()
+	defer m.ops.Unlock()
+	site, err := m.store.SiteByID(ctx, id) // it may have changed meanwhile
+	if err != nil {
+		return err
+	}
+	if !site.SSL || site.SSLSource == SSLCustom {
+		return errCertSkipped // HTTPS turned off, or a certificate installed
+	}
+	err = m.obtainAndInstall(ctx, site, slogLogger{m}, true)
+	if err != nil && !errors.Is(err, errCertSkipped) {
+		m.recordSSLFailure(context.WithoutCancel(ctx), id, err)
+	}
+	return err
 }
 
 func renewalDue(s *store.Site, now time.Time) bool {
@@ -183,27 +237,28 @@ func usesDNS(site *store.Site) bool {
 	return site.SSLDNS || slices.ContainsFunc(site.Aliases, validate.IsWildcard)
 }
 
-func (m *Manager) obtainAndInstall(ctx context.Context, site *store.Site, lg Logger) error {
+// obtainAndInstall gets a certificate for the site's names and installs
+// it. The caller holds ops, and the website's mark (certStart). With DNS
+// validation, see validateDNS: ops is released while the records wait to
+// reach the name servers. renewal says that the certificate renews one.
+func (m *Manager) obtainAndInstall(ctx context.Context, site *store.Site, lg Logger, renewal bool) error {
 	names := site.Names()
-	var solver dnsSolver
+	var chain, key []byte
+	var leaf *x509.Certificate
+	var err error
 	if usesDNS(site) {
-		cf, err := m.cloudflareSolver(ctx)
-		if err != nil {
+		if site, chain, key, leaf, err = m.validateDNS(ctx, site, lg, renewal); err != nil {
 			return err
 		}
-		solver = cf
-		lg.Logf("Validating %s through DNS (Cloudflare)", strings.Join(names, ", "))
 	} else {
 		lg.Logf("Checking that %s reach this server", strings.Join(names, ", "))
 		if err := m.precheck(ctx, names); err != nil {
 			return err
 		}
-	}
-
-	lg.Logf("Requesting a certificate from %s", m.caName())
-	chain, key, leaf, err := m.obtain(ctx, names, solver, lg)
-	if err != nil {
-		return err
+		lg.Logf("Requesting a certificate from %s", m.caName())
+		if chain, key, leaf, err = m.obtain(ctx, names, nil, lg); err != nil {
+			return err
+		}
 	}
 
 	dir := m.paths.certDir(site.Domain)
@@ -237,6 +292,54 @@ func (m *Manager) obtainAndInstall(ctx context.Context, site *store.Site, lg Log
 	}
 	lg.Logf("Done. The certificate is valid until %s.", leaf.NotAfter.UTC().Format("2006-01-02"))
 	return nil
+}
+
+// validateDNS gets a certificate for the site's names, validated through
+// DNS. The caller holds ops: it is released while the zones are listed and
+// the records are published and wait to reach the zones' name servers,
+// which takes minutes at some providers, so that the other websites'
+// operations go on meanwhile; the website's mark keeps a second request for
+// it out. ops is held again when validateDNS returns. As the website may
+// have changed meanwhile, it is read again: the certificate is only for a
+// website that still exists with the same names (and, for a renewal, still
+// has HTTPS with a certificate of the panel), and the website returned is
+// the current one, for installing.
+func (m *Manager) validateDNS(ctx context.Context, site *store.Site, lg Logger, renewal bool) (*store.Site, []byte, []byte, *x509.Certificate, error) {
+	names := site.Names()
+	var chain, key []byte
+	var leaf *x509.Certificate
+	var err error
+	func() {
+		m.ops.Unlock()
+		defer m.ops.Lock()
+		var solver dnsSolver
+		var via string
+		if solver, via, err = m.dnsSolverFor(ctx, names, lg); err != nil {
+			return
+		}
+		lg.Logf("Validating %s through DNS (%s)", strings.Join(names, ", "), via)
+		lg.Logf("Requesting a certificate from %s", m.caName())
+		chain, key, leaf, err = m.obtain(ctx, names, solver, lg)
+	}()
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	cur, err := m.store.SiteByID(ctx, site.ID)
+	switch {
+	case errors.Is(err, store.ErrNotFound) && renewal:
+		return nil, nil, nil, nil, errCertSkipped
+	case errors.Is(err, store.ErrNotFound):
+		return nil, nil, nil, nil, fmt.Errorf("%s was deleted while its certificate was being validated: the certificate was not installed", site.Domain)
+	case err != nil:
+		return nil, nil, nil, nil, err
+	case !slices.Equal(cur.Names(), names):
+		return nil, nil, nil, nil, fmt.Errorf("the names of %s changed while its certificate was being validated: the certificate was not installed, request it again", site.Domain)
+	case renewal && (!cur.SSL || cur.SSLSource == SSLCustom):
+		return nil, nil, nil, nil, errCertSkipped
+	case cur.SSLSource == SSLCustom && site.SSLSource != SSLCustom:
+		return nil, nil, nil, nil, fmt.Errorf("a certificate of your own was installed on %s while this one was being validated: it was kept", site.Domain)
+	}
+	return cur, chain, key, leaf, nil
 }
 
 func (m *Manager) caName() string {

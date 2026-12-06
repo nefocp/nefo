@@ -32,6 +32,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nefocp/nefo/internal/dbtrash"
 	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/meminfo"
 	"github.com/nefocp/nefo/internal/run"
@@ -81,13 +82,15 @@ type Manager struct {
 	portFree  func(port int) bool // nil: try to listen on it
 	backupDir string              // where Upgrade keeps its dump
 	freeBytes func(path string) (uint64, error)
+	trash     *dbtrash.Trash // deleted databases, see trash.go
 }
 
 // New returns a Manager.
 func New(r run.Runner, st *store.Store, log *slog.Logger) *Manager {
 	return &Manager{run: r, store: st, log: log, supported: supported, memTotal: memTotal,
 		etcDir: defaultEtcDir, libDir: defaultLibDir, dataDir: defaultDataDir, socketDir: defaultSocketDir,
-		wait: time.Second, pgdg: defaultPGDGRepo(), backupDir: defaultBackupDir, freeBytes: freeBytes}
+		wait: time.Second, pgdg: defaultPGDGRepo(), backupDir: defaultBackupDir, freeBytes: freeBytes,
+		trash: dbtrash.New()}
 }
 
 func supported() bool {

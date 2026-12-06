@@ -10,19 +10,33 @@ import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
 import RowActions from '../components/RowActions.vue'
 import DnsMailSetup from '../components/DnsMailSetup.vue'
-import { EDITABLE, PROXIABLE, TTLS, ttlText, panelHost } from '../dns.js'
+import { EDITABLE, PROXIABLE, ttlChoices, ttlText, panelHost, providerMark, providerColor, accountError } from '../dns.js'
 
-// The DNS page: the zones the Cloudflare token can see, a zone's records
+// The DNS page: the zones of every DNS provider account, a zone's records
 // (add, edit, delete the common types), and purging Cloudflare's cache.
+// What a zone's provider cannot do (the proxy, the cache, short TTLs) is
+// not offered for its zones.
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
 const zones = ref(null) // null while loading
+const accounts = ref([]) // each account, with an error when its zones could not be listed
 const noToken = ref(false)
 const error = ref('')
 const zoneId = ref('')
 const zone = computed(() => (zones.value || []).find((z) => z.id === zoneId.value) || null)
+const failedAccounts = computed(() => accounts.value.filter((a) => a.code))
+// The zones by account, for the zone list when there are several accounts.
+const zoneGroups = computed(() => {
+  const groups = []
+  for (const z of zones.value || []) {
+    let g = groups.find((x) => x.account === z.account)
+    if (!g) groups.push((g = { account: z.account, name: z.account_name, zones: [] }))
+    g.zones.push(z)
+  }
+  return groups
+})
 
 const list = ref(null)
 const loading = ref(false)
@@ -36,11 +50,12 @@ async function loadZones() {
   try {
     const res = await api('GET', 'api/dns/zones')
     zones.value = res.zones || []
+    accounts.value = res.accounts || []
     const z = zones.value.find((x) => x.name === route.query.zone) || zones.value[0]
     if (z) zoneId.value = z.id
   } catch (e) {
     zones.value = []
-    if (e.code === 'cloudflare_not_configured') noToken.value = true
+    if (e.code === 'dns_not_configured' || e.code === 'cloudflare_not_configured') noToken.value = true
     else error.value = errorMessage(e)
   }
 }
@@ -95,7 +110,20 @@ function relName(name) {
   return z && name.endsWith('.' + z) ? name.slice(0, -z.length - 1) : name
 }
 const contentText = (r) => (r.type === 'MX' && r.priority != null ? `${r.priority} ${r.content}` : r.content)
+// A zone in more than one account: which one certificates and "point DNS
+// here" use (the API says), and the others.
+const sharedText = computed(() => {
+  const z = zone.value
+  if (!z?.shared) return ''
+  const others = z.shared.accounts.filter((a) => a !== z.account_name).join(', ')
+  if (z.shared.used_by === z.account_name) return t('dns.zone_shared_here', { zone: z.name, others })
+  return t('dns.zone_shared_there', { zone: z.name, account: z.shared.used_by })
+})
 const zoneStatus = (s) => (s === 'active' ? t('dns.zone_active') : s === 'pending' ? t('dns.zone_pending') : s)
+const providerName = (z) => z.provider_name || ''
+// The record's name for PUT and DELETE: providers that keep records as
+// sets look them up by name.
+const nameQuery = (name) => `?name=${encodeURIComponent(name)}`
 
 // ---- add and edit ----
 const form = ref(null)
@@ -105,12 +133,12 @@ const busy = ref(false)
 function openForm(r) {
   formError.value = ''
   form.value = r
-    ? { id: r.id, type: r.type, name: relName(r.name), content: r.type === 'CAA' ? '' : r.content, proxied: r.proxied, ttl: r.ttl || 1,
+    ? { id: r.id, orig: r.name, type: r.type, name: relName(r.name), content: r.type === 'CAA' ? '' : r.content, proxied: r.proxied, ttl: r.ttl || 1,
         priority: r.priority ?? 10, flags: r.data?.flags ?? 0, tag: r.data?.tag || 'issue', value: r.data?.value || '' }
     : { id: '', type: 'A', name: '', content: '', proxied: false, ttl: 1, priority: 10, flags: 0, tag: 'issue', value: 'letsencrypt.org' }
 }
-const canProxy = computed(() => form.value && PROXIABLE.includes(form.value.type))
-const ttlOptions = computed(() => (form.value && !TTLS.includes(Number(form.value.ttl)) ? [...TTLS, Number(form.value.ttl)].sort((a, b) => a - b) : TTLS))
+const canProxy = computed(() => form.value && zone.value?.proxy && PROXIABLE.includes(form.value.type))
+const ttlOptions = computed(() => ttlChoices(zone.value, form.value?.ttl))
 const formFullName = computed(() => {
   if (!form.value || !zone.value) return ''
   const n = form.value.name.trim().toLowerCase().replace(/\.$/, '')
@@ -130,7 +158,7 @@ async function save() {
     body.data = { flags: Number(f.flags), tag: f.tag, value: f.value }
   }
   try {
-    await api(f.id ? 'PUT' : 'POST', f.id ? `api/dns/zones/${zoneId.value}/records/${f.id}` : `api/dns/zones/${zoneId.value}/records`, body)
+    await api(f.id ? 'PUT' : 'POST', f.id ? `api/dns/zones/${zoneId.value}/records/${encodeURIComponent(f.id)}${nameQuery(f.orig)}` : `api/dns/zones/${zoneId.value}/records`, body)
     toast(t(f.id ? 'dns.updated' : 'dns.created'))
     form.value = null
     await loadRecords()
@@ -144,7 +172,7 @@ async function save() {
 async function remove(r) {
   if (!window.confirm(t('dns.delete_confirm', { type: r.type, name: r.name }))) return
   try {
-    await api('DELETE', `api/dns/zones/${zoneId.value}/records/${r.id}`)
+    await api('DELETE', `api/dns/zones/${zoneId.value}/records/${encodeURIComponent(r.id)}${nameQuery(r.name)}`)
     toast(t('dns.deleted'))
     await loadRecords()
   } catch (e) {
@@ -192,11 +220,14 @@ onMounted(loadZones)
     <Teleport defer to="#topbar-actions">
       <template v-if="zone">
         <button class="btn" @click="mailSetup = true"><Icon name="mail" :size="15" />{{ t('dnsmail.button') }}</button>
-        <button class="btn" @click="openPurge"><Icon name="refresh" :size="15" />{{ t('dns.purge') }}</button>
+        <button v-if="zone.purge" class="btn" @click="openPurge"><Icon name="refresh" :size="15" />{{ t('dns.purge') }}</button>
         <button class="btn btn-primary" @click="openForm(null)"><Icon name="plus" :size="15" />{{ t('dns.add') }}</button>
       </template>
     </Teleport>
     <p v-if="error" class="alert alert-crit pre-wrap" role="alert">{{ error }}</p>
+    <p v-for="a in failedAccounts" :key="a.id" class="alert alert-crit pre-wrap" role="alert">
+      <strong>{{ t('dns.account_failed', { account: a.name }) }}</strong> {{ accountError(a) }}
+    </p>
 
     <span v-if="zones === null" class="skel" style="display: block; height: 260px; border-radius: 14px"></span>
 
@@ -205,11 +236,11 @@ onMounted(loadZones)
         <div class="empty-icon"><Icon name="cloud" :size="26" /></div>
         <p class="empty-lead">{{ t('dns.no_token') }}</p>
         <p class="muted">{{ t('dns.no_token_hint') }}</p>
-        <RouterLink class="btn btn-primary" :to="{ name: 'settings', query: { tab: 'cloudflare' } }">{{ t('dns.open_settings') }}</RouterLink>
+        <RouterLink class="btn btn-primary" :to="{ name: 'settings', query: { tab: 'dns' } }">{{ t('dns.open_settings') }}</RouterLink>
       </div>
     </section>
 
-    <section v-else-if="!zones.length && !error" class="panel">
+    <section v-else-if="!zones.length && !error && !failedAccounts.length" class="panel">
       <div class="empty">
         <div class="empty-icon"><Icon name="cloud" :size="26" /></div>
         <p class="empty-lead">{{ t('dns.no_zones') }}</p>
@@ -220,14 +251,22 @@ onMounted(loadZones)
     <section v-else-if="zone" class="panel">
       <div class="panel-head">
         <div class="row zone-line">
-          <select v-if="zones.length > 1" v-model="zoneId" class="input input-sm input-auto" :aria-label="t('dns.zone')">
+          <span class="prov-tile" :style="{ '--pc': providerColor(zone.provider) }" :title="zone.account_name" aria-hidden="true">{{ providerMark(zone.provider) }}</span>
+          <select v-if="zones.length > 1 && zoneGroups.length > 1" v-model="zoneId" class="input input-sm input-auto" :aria-label="t('dns.zone')">
+            <optgroup v-for="g in zoneGroups" :key="g.account" :label="g.name">
+              <option v-for="z in g.zones" :key="z.id" :value="z.id">{{ z.name }}</option>
+            </optgroup>
+          </select>
+          <select v-else-if="zones.length > 1" v-model="zoneId" class="input input-sm input-auto" :aria-label="t('dns.zone')">
             <option v-for="z in zones" :key="z.id" :value="z.id">{{ z.name }}</option>
           </select>
           <h2 v-else class="panel-title">{{ zone.name }}</h2>
-          <span class="muted small">{{ zoneStatus(zone.status) }}<template v-if="zone.plan"> · {{ zone.plan }}</template></span>
+          <span class="muted small">{{ zone.account_name }} · {{ zoneStatus(zone.status) }}<template v-if="zone.plan"> · {{ zone.plan }}</template></span>
         </div>
       </div>
-      <p v-if="zone.status !== 'active'" class="alert alert-warn zone-alert">{{ t('dns.zone_not_active', { zone: zone.name, status: zone.status }) }}</p>
+      <p v-if="zone.status === 'API access off'" class="alert alert-warn zone-alert">{{ t('dns.zone_api_off', { zone: zone.name }) }}</p>
+      <p v-else-if="zone.status !== 'active'" class="alert alert-warn zone-alert">{{ t('dns.zone_not_active', { zone: zone.name, status: zone.status, provider: providerName(zone) }) }}</p>
+      <p v-if="sharedText" class="alert alert-warn zone-alert">{{ sharedText }}</p>
 
       <div class="panel-tools">
         <div class="tabs" role="group" :aria-label="t('dns.col_type')">
@@ -253,7 +292,7 @@ onMounted(loadZones)
               <th>{{ t('dns.col_type') }}</th>
               <th>{{ t('dns.col_name') }}</th>
               <th>{{ t('dns.col_content') }}</th>
-              <th>{{ t('dns.col_proxy') }}</th>
+              <th v-if="zone.proxy">{{ t('dns.col_proxy') }}</th>
               <th>{{ t('dns.col_ttl') }}</th>
               <th class="actions"><span class="sr-only">{{ t('databases.actions') }}</span></th>
             </tr>
@@ -263,14 +302,14 @@ onMounted(loadZones)
               <td class="mono nowrap">{{ r.type }}</td>
               <td class="mono dns-name" :title="r.name">{{ relName(r.name) }}</td>
               <td class="mono dns-content" :title="contentText(r)">{{ contentText(r) }}</td>
-              <td class="nowrap small">
+              <td v-if="zone.proxy" class="nowrap small">
                 <template v-if="PROXIABLE.includes(r.type)">
                   <span v-if="r.proxied" class="proxy-on"><Icon name="cloud" :size="14" />{{ t('dns.proxied') }}</span>
                   <span v-else class="muted">{{ t('dns.dns_only') }}</span>
                   <div v-if="r.proxied && panelHost && r.name === panelHost" class="text-warn">{{ t('dns.panel_short') }}</div>
                 </template>
               </td>
-              <td class="nowrap small">{{ ttlText(r.ttl, t) }}</td>
+              <td class="nowrap small">{{ ttlText(r.ttl, t, zone) }}</td>
               <td class="actions">
                 <RowActions
                   v-if="EDITABLE.includes(r.type)"
@@ -279,7 +318,7 @@ onMounted(loadZones)
                     { label: t('dns.delete'), icon: 'trash', danger: true, onClick: () => remove(r) },
                   ]"
                 />
-                <span v-else class="muted small" :title="t('dns.read_only', { type: r.type })">{{ t('dns.read_only_short') }}</span>
+                <span v-else class="muted small" :title="t('dns.read_only', { type: r.type, provider: providerName(zone) })">{{ t('dns.read_only_short', { provider: providerName(zone) }) }}</span>
               </td>
             </tr>
           </tbody>
@@ -289,7 +328,7 @@ onMounted(loadZones)
         <button type="button" class="btn btn-sm" @click="limit += 500">{{ t('dns.show_more', { n: Math.min(500, filtered.length - limit) }) }}</button>
         <span class="muted">{{ t('dns.showing', { n: limit, total: filtered.length }) }}</span>
       </div>
-      <div v-if="list?.more" class="panel-foot muted">{{ t('dns.more', { n: list.limit }) }}</div>
+      <div v-if="list?.more" class="panel-foot muted">{{ t('dns.more', { n: list.limit, provider: providerName(zone) }) }}</div>
     </section>
 
     <Modal v-if="form" :title="form.id ? t('dns.edit_title') : t('dns.new_title')" @close="form = null">
@@ -371,7 +410,7 @@ onMounted(loadZones)
         <label class="field">
           <span>{{ t('dns.ttl') }}</span>
           <select v-model="form.ttl" class="input input-auto" :disabled="canProxy && form.proxied">
-            <option v-for="x in ttlOptions" :key="x" :value="x">{{ ttlText(x, t) }}</option>
+            <option v-for="x in ttlOptions" :key="x" :value="x">{{ ttlText(x, t, zone) }}</option>
           </select>
           <small v-if="canProxy && form.proxied" class="muted">{{ t('dns.ttl_proxied') }}</small>
         </label>
@@ -407,6 +446,7 @@ onMounted(loadZones)
 
 <style scoped>
 .zone-line { gap: 12px; }
+.prov-tile { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; font-size: 10.5px; font-weight: 800; letter-spacing: 0.02em; color: #fff; background: var(--pc); }
 .zone-alert { margin: 12px 18px; }
 .dns-name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dns-content { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }

@@ -1,11 +1,11 @@
 ---
 title: Herramientas de WordPress
-description: Revisa y actualiza tus sitios WordPress con una copia de seguridad previa de la base de datos, y usa el modo de mantenimiento, el modo de depuración, las actualizaciones automáticas, el restablecimiento de contraseñas y las copias de staging.
+description: Revisa y actualiza tus sitios WordPress con una copia de seguridad previa de la base de datos, entra en WP Admin con un clic, gestiona plugins y temas, comprueba los archivos con wordpress.org, y usa el modo de mantenimiento, las copias de staging y más.
 ---
 
 # Herramientas de WordPress
 
-Las herramientas de WordPress de Nefo muestran la versión y las actualizaciones pendientes de cada sitio WordPress, y actualizan WordPress, los plugins y los temas con un clic después de una copia de seguridad de la base de datos. También activan o desactivan el modo de mantenimiento, el modo de depuración y las actualizaciones automáticas, restablecen las contraseñas de los administradores y hacen una copia de staging que puedes pasar de vuelta al sitio en producción.
+Las herramientas de WordPress de Nefo muestran la versión y las actualizaciones pendientes de cada sitio WordPress, y actualizan WordPress, los plugins y los temas con un clic después de una copia de seguridad de la base de datos. También te hacen entrar en WP Admin sin contraseña, instalan y eliminan plugins y temas, comprueban los archivos con wordpress.org y reinstalan el núcleo, activan o desactivan el modo de mantenimiento, el modo de depuración, las actualizaciones automáticas y la indexación en buscadores, restablecen las contraseñas de los administradores y hacen una copia de staging que puedes pasar de vuelta al sitio en producción.
 
 Funcionan con los sitios WordPress que instaló Nefo: desde la [tienda de aplicaciones](./apps), con el botón **Instalar WordPress** de un sitio web PHP vacío, o como copia de staging. Un WordPress que subiste tú mismo no aparece. El elemento **WordPress** del menú de la izquierda aparece cuando el servidor tiene un sitio WordPress.
 
@@ -29,11 +29,34 @@ Abre **WordPress** en el menú de la izquierda. Para cada sitio, la tabla muestr
 | **Sitio web** | El dominio y la versión de PHP. Haz clic para abrir la pestaña **WordPress** del sitio web. |
 | **Versión** | La versión de WordPress, con "WordPress … disponible" cuando existe una más reciente, o "Actualizado". |
 | **Plugins y temas** | Cuántos hay y cuántos tienen una actualización. **Mostrar las … actualizaciones disponibles** los enumera. |
-| **Modos** | **Mantenimiento**, **Depuración** y **Actualizaciones automáticas** cuando están activados. |
+| **Modos** | **Mantenimiento**, **Depuración**, **Actualizaciones automáticas** y **Oculto a los buscadores** cuando están activados. |
 
 Nefo revisa cada sitio cuando se abre la página. **Volver a comprobar**, arriba, vuelve a revisar todos los sitios; el mismo elemento en el menú de un sitio revisa solo ese sitio. Si un sitio no se puede revisar, por ejemplo porque su base de datos no funciona, la fila dice "No se pudo comprobar el sitio:" y el motivo.
 
-El menú al final de cada fila contiene las acciones de abajo. Las mismas acciones e interruptores están en la pestaña **WordPress** de cada sitio web, junto con **WP Admin**.
+**WP Admin**, en cada fila, te hace entrar en el escritorio del sitio: consulta [Entrar en WP Admin](#sign-in-to-wp-admin). El menú al final de la fila contiene las demás acciones de abajo. Las mismas acciones e interruptores están en la pestaña **WordPress** de cada sitio web.
+
+## Entrar en WP Admin {#sign-in-to-wp-admin}
+
+**WP Admin**, en la fila de un sitio o en la pestaña **WordPress** del sitio web, abre el escritorio del sitio en una pestaña nueva, con la sesión ya iniciada. No necesitas la contraseña de WordPress, y no se cambia.
+
+1. Haz clic en **WP Admin**.
+2. Elige la cuenta en **Administrador**. Nefo recuerda tu elección para la próxima vez.
+3. Haz clic en **Abrir WP Admin**.
+
+Si el navegador bloquea la pestaña nueva, permite las ventanas emergentes para el panel. **Página de acceso de WordPress** abre en su lugar la página de acceso propia de WordPress.
+
+Cómo funciona:
+
+- Nefo añade al sitio un pequeño plugin must-use, `wp-content/mu-plugins/nefo-login.php`, propiedad del usuario del sitio. Se añade la primera vez que entras de esta forma, y se mantiene al día cuando Nefo se actualiza.
+- Cada acceso crea un código aleatorio nuevo. La base de datos del sitio guarda solo un hash, ligado al sitio y a la cuenta. El código llega al sitio en un formulario que envía la pestaña nueva (un POST), así que nunca aparece en la barra de direcciones, el historial del navegador, los registros de acceso del servidor web ni una cabecera `Referer`.
+- El código sirve una sola vez, durante un minuto, y solo mientras la cuenta siga siendo de administrador. Un código usado, caducado o incorrecto muestra una página de error y no inicia la sesión de nadie.
+- Solo una persona con la sesión iniciada en el panel puede hacerlo: las [claves de API](./api) no. Cada acceso queda en el [registro de actividad](./security#activity-log), con el sitio y la cuenta.
+
+Funciona con HTTPS forzado y con Nginx, Apache y OpenLiteSpeed. Si el sitio tiene una contraseña en su pestaña **Bloquear acceso**, el navegador la pide primero. El acceso desde el panel se salta los plugins de dos factores de WordPress: la comprobación es tu propio acceso al panel, con su [autenticación de dos factores](./security#two-factor-authentication). Algunos plugins que piden su código después de cada acceso pueden seguir pidiéndolo.
+
+Nefo se niega cuando el sitio web está suspendido o en modo de mantenimiento, y cuando la dirección del sitio en WordPress (**Ajustes** → **Generales**) no es uno de los dominios del sitio web.
+
+El interruptor **Acceso desde el panel** de la pestaña **WordPress** del sitio web muestra si el plugin está. Al desactivarlo se eliminan el plugin y los códigos sin usar. El siguiente clic en **WP Admin** lo vuelve a añadir.
 
 ## Actualizar WordPress, plugins y temas {#update-wordpress-plugins-and-themes}
 
@@ -71,6 +94,14 @@ Desactívalo con **Desactivar el modo de depuración** cuando termines.
 
 El ajuste se aplica a los plugins y temas instalados en el momento en que lo activas. Para los plugins y temas que agregues después, desactívalo y vuelve a activarlo.
 
+## Buscadores {#search-engines}
+
+**Pedir a los buscadores que no indexen el sitio** activa la opción propia de WordPress para esto (**Ajustes** → **Lectura** en WP Admin): cada página lleva entonces una etiqueta `noindex`, y en los días siguientes el sitio desaparece de Google y de otros resultados de búsqueda. **Permitir que los buscadores indexen el sitio** la vuelve a desactivar. En la pestaña **WordPress** del sitio web es el interruptor **Buscadores**. Si el sitio usa la caché de páginas, Nefo la vacía para que las páginas muestren el cambio enseguida.
+
+Mientras un sitio pide no ser indexado, la columna **Modos** dice **Oculto a los buscadores**. En un sitio en producción se marca como aviso, porque suele quedar de cuando se construyó el sitio. Las copias de staging se ocultan a propósito.
+
+Un buscador puede seguir mostrando una página a la que enlazan otros sitios. Para mantener un sitio privado, protégelo mejor con una contraseña en su pestaña **Bloquear acceso**.
+
 ## Restablecer la contraseña de un administrador {#reset-an-administrator-password}
 
 1. Elige **Restablecer la contraseña de un administrador**.
@@ -79,6 +110,35 @@ El ajuste se aplica a los plugins y temas instalados en el momento en que lo act
 4. Haz clic en **Definir contraseña**.
 
 Nefo muestra la contraseña nueva una sola vez, con un botón **Iniciar sesión**. La sesión de la cuenta se cierra en todos los dispositivos.
+
+## Plugins y temas {#plugins-and-themes}
+
+Elige **Plugins y temas** en el menú de un sitio, o en la pestaña **WordPress** del sitio web. La ventana lista los plugins y los temas, con su versión, la actualización disponible y su estado.
+
+- **Instalar** un plugin o tema desde wordpress.org: escribe su slug, la última parte de su dirección (para `wordpress.org/plugins/classic-editor` es `classic-editor`). Deja marcado **Activar después de instalar** para activarlo enseguida.
+- **Subir un archivo zip** instala un plugin o tema desde un archivo zip de hasta 256 MB, como uno que hayas comprado. Reemplaza al plugin o tema del mismo nombre.
+- **Activar** o **Desactivar** un plugin. **Activar** un tema lo convierte en el tema del sitio.
+- **Eliminar** un plugin o tema: escribe su nombre para confirmar. Para un plugin, **Eliminar también los datos del plugin** está marcado: antes se ejecuta la rutina de desinstalación del propio plugin, que borra lo que guardó en la base de datos, igual que hace WP Admin al eliminar un plugin. Desmárcalo para conservar esos datos, por ejemplo si vas a instalar el plugin otra vez con sus ajustes. **Hacer antes una copia de seguridad de los archivos y la base de datos del sitio (en la página Copias de seguridad)** está marcado salvo que lo desmarques. Un plugin activo se desactiva primero. No se pueden eliminar el tema activo ni su tema padre.
+
+Las instalaciones y eliminaciones se ejecutan como tareas con registro, con el usuario propio del sitio. Los temas no tienen rutina de desinstalación: eliminar uno borra sus archivos. Los plugins must-use y los drop-ins no aparecen en la lista. En un sitio web con los archivos bloqueados, Nefo los desbloquea para el cambio y los vuelve a bloquear después.
+
+## Comprobar los archivos {#check-the-files}
+
+Elige **Comprobar archivos** en el menú de un sitio, o en la pestaña **WordPress** del sitio web, y haz clic en **Comprobar archivos**. Nefo compara los archivos del sitio con las sumas de verificación que publica wordpress.org:
+
+- **Núcleo de WordPress**: los archivos de la versión y el idioma instalados. Cada archivo distinto aparece como **Modificado**, **Añadido** (un archivo en `wp-admin` o `wp-includes`, o un archivo `wp-*.php` en la carpeta principal, que no forma parte de WordPress) o **Falta**.
+- **Plugins**: cada plugin de wordpress.org, frente a los archivos de su versión instalada. Los plugins que no están en wordpress.org, como los de pago, se nombran pero no se comprueban.
+
+Los archivos cambiados pueden indicar un sitio hackeado, o que alguien editó un archivo a mano. El resultado se guarda hasta la siguiente comprobación. Para reparar un plugin, actualízalo, o elimínalo y vuelve a instalarlo en **Plugins y temas**.
+
+### Reinstalar el núcleo de WordPress {#reinstall-wordpress-core}
+
+**Reinstalar el núcleo…** descarga de nuevo desde wordpress.org la misma versión e idioma de WordPress, y la escribe sobre los archivos del núcleo del sitio. Escribe el dominio para confirmar.
+
+1. Nefo hace una copia de seguridad de los archivos y la base de datos del sitio. La copia está en la página [Copias de seguridad](./backups). Si la copia falla, no se cambia nada.
+2. Los archivos de `wp-admin`, `wp-includes` y la carpeta principal se reemplazan por los de wordpress.org, propiedad del usuario del sitio. `wp-config.php` y `wp-content` (temas, plugins, subidas) no se tocan.
+3. Con **Eliminar también los archivos añadidos en wp-admin y wp-includes**, se eliminan los archivos de ahí que no forman parte de WordPress. Los archivos de más en la carpeta principal solo se listan: elimínalos en **Archivos** si no los necesitas.
+4. Nefo vuelve a comprobar los archivos y muestra el resultado.
 
 ## Hacer una copia de staging {#make-a-staging-copy}
 

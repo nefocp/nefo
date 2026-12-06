@@ -48,12 +48,16 @@ const areas = computed(() =>
   segments.value.map((s) => `M${s[0][0].toFixed(1)},${H} L` + s.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' L') + ` L${s.at(-1)[0].toFixed(1)},${H} Z`),
 )
 const yTicks = computed(() => [props.max, props.max / 2, 0])
+// The time labels: the hour for a day or less, the date and hour up to 3
+// days, the date alone beyond (7, 30 or 90 days).
 const long = computed(() => t1.value - t0.value > 20 * 3600 * 1000)
+const days = computed(() => t1.value - t0.value > 3 * 24 * 3600 * 1000)
 const fmtTime = (t) =>
   new Date(t).toLocaleString(props.locale, long.value ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' })
+const fmtTick = (t) => (days.value ? new Date(t).toLocaleDateString(props.locale, { day: 'numeric', month: 'short' }) : fmtTime(t))
 const xTicks = computed(() => {
   if (!props.points.length) return []
-  return [0, 0.25, 0.5, 0.75, 1].map((f) => fmtTime(t0.value + (t1.value - t0.value) * f))
+  return [0, 0.25, 0.5, 0.75, 1].map((f) => fmtTick(t0.value + (t1.value - t0.value) * f))
 })
 
 const svg = ref(null)
@@ -123,7 +127,7 @@ const tip = computed(() => {
         <strong v-else>{{ tip.text }}</strong>
         <span>{{ tip.time }}</span>
       </div>
-      <div class="area-x" aria-hidden="true"><span v-for="(l, i) in xTicks" :key="i">{{ l }}</span></div>
+      <div class="area-x" :class="{ 'date-hour': long && !days }" aria-hidden="true"><span v-for="(l, i) in xTicks" :key="i">{{ l }}</span></div>
     </div>
   </div>
 </template>
@@ -155,5 +159,7 @@ svg { display: block; width: 100%; overflow: visible; touch-action: none; }
 .tip-key.second { border-top: 2px dashed var(--s2); }
 @media (max-width: 640px) {
   .area-x span:nth-child(2), .area-x span:nth-child(4) { display: none; }
+  /* "Dec 5, 09:30" is too wide three times over on a phone */
+  .area-x.date-hour span:nth-child(3) { display: none; }
 }
 </style>

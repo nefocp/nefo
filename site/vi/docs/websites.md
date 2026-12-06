@@ -68,7 +68,7 @@ Nefo từ chối tên miền không hợp lệ (tên miền tiếng Việt có d
 
 Với loại **Ứng dụng (Node.js, Python, Java…) qua proxy**, form hỏi thêm hai mục:
 
-- **Cổng ứng dụng lắng nghe (127.0.0.1)**: một cổng từ 1024 đến 65535. Nefo không nhận cổng của chính panel, 3306 (MariaDB), 6379 (Redis), 7809 (nơi Nefo 0.25 trở về trước nhận webhook Git) và cổng mà một website ứng dụng khác đang dùng.
+- **Cổng ứng dụng lắng nghe (127.0.0.1)**: một cổng từ 1024 đến 65535. Nefo không nhận cổng của chính panel, 3306 (MariaDB), 5432 (PostgreSQL), 6379 (Redis), 11211 (Memcached), 33060 (giao thức X của MySQL), 7809 (nơi Nefo 0.25 trở về trước nhận webhook Git), cổng mà một website ứng dụng khác đang dùng và cổng của một [chương trình nền](./system#background-programs). Ứng dụng chỉ được lắng nghe trên cổng này: [bộ lọc cổng](./security-check#bind-filter) của Nefo từ chối mọi cổng khác. Một cổng nằm trong dải mà Linux lấy cổng tự động (mặc định từ 32768 đến 60999) cũng dùng được: Nefo giữ chỗ cổng đó trong `net.ipv4.ip_local_reserved_ports`, để một kết nối đi ra không thể chiếm nó trong lúc ứng dụng khởi động lại.
 - **Lệnh khởi động (không bắt buộc)**: một dòng, tối đa 1000 ký tự, ví dụ `node server.js`. Nefo chạy lệnh trong thư mục `app` của website bằng user Linux của website, với các biến `PORT`, `HOST=127.0.0.1` và `NODE_ENV=production`. Lệnh chạy dưới dạng service systemd `panel-app-<user>.service` và tự chạy lại sau 3 giây nếu bị dừng. Để trống nếu chương trình được chạy bằng cách khác, ví dụ trong Docker.
 
 Đặt mã nguồn vào `/var/www/example.com/app`, qua [SFTP](#sftp-access) hoặc bằng [Triển khai từ Git](./git-deploy), tính năng triển khai website ứng dụng vào đúng thư mục này. Sau đó, trong cài đặt của website:
@@ -77,7 +77,7 @@ Với loại **Ứng dụng (Node.js, Python, Java…) qua proxy**, form hỏi t
 2. Ở tab **Tổng quan**, trong thẻ **Chương trình ứng dụng**, bấm **Cài phụ thuộc**. Với `package.json`, Nefo chạy `npm ci` (hoặc `npm install` nếu không có `package-lock.json`). Với Python, Nefo tạo môi trường ảo `app/.venv` và cài `requirements.txt` bằng pip. Việc này chạy bằng user của website, tối đa 20 phút.
 3. Bấm **Khởi động lại** (hoặc **Bật**) để chạy ứng dụng với các phụ thuộc vừa cài.
 
-Thẻ **Chương trình ứng dụng** hiện khi website có lệnh khởi động. Thẻ này còn có **Dừng** và **Log ứng dụng**. Ở tab **Reverse proxy** bạn đổi được cổng. Web server chuyển request tới `127.0.0.1` ở cổng đó, kèm địa chỉ của khách trong `X-Real-IP` và `X-Forwarded-For`, và kết nối WebSocket vẫn hoạt động. Muốn chuyển tiếp tới một máy chủ khác, hoặc tới một dịch vụ trên máy chủ này mà Nefo không khởi động, hãy tạo [website reverse proxy](#reverse-proxy-websites).
+Thẻ **Chương trình ứng dụng** hiện khi website có lệnh khởi động. Thẻ này còn có **Dừng** và **Log ứng dụng**. Ở tab **Reverse proxy** bạn đổi được cổng. Web server chuyển request tới `127.0.0.1` ở cổng đó, kèm địa chỉ của khách trong `X-Real-IP` và `X-Forwarded-For` (xem [Ứng dụng hoặc đích nhận được gì](#what-the-app-or-upstream-receives)), và kết nối WebSocket vẫn hoạt động. Muốn chuyển tiếp tới một máy chủ khác, hoặc tới một dịch vụ trên máy chủ này mà Nefo không khởi động, hãy tạo [website reverse proxy](#reverse-proxy-websites).
 
 Danh sách website có bộ lọc **Java** khi đã có một website ứng dụng Java, bên cạnh bộ lọc cho các loại khác.
 
@@ -114,7 +114,7 @@ Nefo báo "Đã tạo example.com. Website chuyển tiếp tới … khi tên mi
 | **Chuyển tiếp tới** | Địa chỉ, như trên. |
 | **Header Host gửi đi** | Tên miền của website: gửi tên miền mà khách truy cập yêu cầu, điều mà đa số ứng dụng chạy sau proxy cần. **Tên máy của đích** gửi tên riêng của đích (kèm cổng khi không phải 80 hay 443), cho máy chủ chỉ trả lời đúng tên của nó. Khi đó địa chỉ của chính đích trong các chuyển hướng (`Location`) được đổi thành địa chỉ của website. |
 | **WebSocket** | Chuyển tiếp các kết nối WebSocket (chat, cập nhật trực tiếp, terminal). |
-| **Header X-Forwarded-\*** | Báo cho đích biết địa chỉ của khách truy cập và request có đi qua HTTPS hay không: `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host` và `X-Real-IP`. Khi tắt, các header này bị xóa, kể cả header do khách tự gửi. |
+| **Header X-Forwarded-\*** | Báo cho đích biết địa chỉ của khách truy cập và request có đi qua HTTPS hay không: `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host` và `X-Real-IP` (xem bên dưới). Khi tắt, các header này bị xóa, kể cả header do khách tự gửi. |
 | **Thời gian chờ (giây)** | Thời gian tối đa đích được phép trả lời, từ 5 đến 3600 giây. Riêng việc mở kết nối phải xong trong 30 giây (hoặc trong thời gian chờ, nếu ngắn hơn). Nếu đích chậm hơn, khách nhận trang lỗi: 504 với Nginx, 502 với Apache. |
 | **Bỏ qua chứng chỉ của đích (tự ký)** | Hiện với địa chỉ `https://`. Chấp nhận mọi chứng chỉ của đích. |
 
@@ -123,6 +123,22 @@ Nefo báo "Đã tạo example.com. Website chuyển tiếp tới … khi tên mi
 :::
 
 Không bật tùy chọn đó, Nginx và Apache kiểm tra chứng chỉ của đích `https://` theo các tổ chức cấp chứng chỉ (CA) của máy chủ (`/etc/ssl/certs/ca-certificates.crt`), cho tên trong header Host: tên miền của website, hoặc tên máy của đích nếu bạn chọn nó. Chứng chỉ tự ký hoặc đã hết hạn khiến khách nhận trang lỗi (502 với Nginx, 500 với Apache).
+
+### Ứng dụng hoặc đích nhận được gì {#what-the-app-or-upstream-receives}
+
+Web server cho đích của website reverse proxy, chương trình của [website ứng dụng](#app-websites-node-js-python) và ứng dụng Docker từ [Kho ứng dụng](./apps) biết khách truy cập là ai, theo đúng những gì web server thấy. Các header chuyển tiếp mà khách tự ghi vào request không bao giờ tới được chúng:
+
+| Header | Nội dung |
+|---|---|
+| `X-Forwarded-For` và `X-Real-IP` | Địa chỉ của khách, chỉ một địa chỉ đó. Khi đứng sau Cloudflare và bật **Khách vào qua proxy của Cloudflare**, đó là địa chỉ Cloudflare gửi (xem [Khi đứng sau proxy của Cloudflare](#behind-cloudflare-s-proxy)). |
+| `X-Forwarded-Proto` | `https` hoặc `http`, đúng như request đi tới. |
+| `X-Forwarded-Host` | Tên miền khách yêu cầu. |
+| `CF-Connecting-IP` | Khi bật **Khách vào qua proxy của Cloudflare**: địa chỉ của khách, giống trong `X-Real-IP`. Khi tắt: bị xóa, nên ứng dụng đứng sau Cloudflare mà đọc header này, như Umami, chỉ thấy địa chỉ của khách khi bật cài đặt đó. |
+| `Forwarded`, `X-Forwarded-Port`, `X-Forwarded-Prefix`, `X-Forwarded-Ssl`, `True-Client-IP`, `X-Client-IP`, `Client-IP` và `X-Cluster-Client-IP` | Bị xóa. `X-Forwarded-Server` cũng bị xóa; Apache gửi header riêng của nó, chứa tên miền của website. |
+
+Khi tắt **Header X-Forwarded-\***, website reverse proxy không gửi header nào trong số này.
+
+Nhờ vậy, ứng dụng tin header của proxy, ví dụ Express với `trust proxy`, Django hay Flask chạy sau proxy, hoặc trusted proxies của Laravel, thấy đúng địa chỉ thật của từng khách, dù nó đọc địa chỉ đầu hay địa chỉ cuối trong `X-Forwarded-For`. Khách không giả làm địa chỉ khác được để lách giới hạn đăng nhập hay quy tắc theo địa chỉ của ứng dụng. Nếu chính máy chủ này nằm sau một proxy hay bộ cân bằng tải khác (ngoài Cloudflare với cài đặt ở trên), ứng dụng thấy địa chỉ của proxy đó. OpenLiteSpeed làm khác ở vài điểm: xem [Với OpenLiteSpeed](#with-openlitespeed).
 
 ### Nefo từ chối những gì {#what-nefo-refuses}
 
@@ -146,8 +162,9 @@ OpenLiteSpeed chuyển tiếp khác với Nginx và Apache. Tab **Reverse proxy*
 
 - OpenLiteSpeed không bao giờ kiểm tra chứng chỉ của đích `https://`: chứng chỉ tự ký vẫn chạy mà không cần tùy chọn đó.
 - **Thời gian chờ (giây)** không được áp dụng: OpenLiteSpeed không giới hạn thời gian cho câu trả lời qua proxy.
-- OpenLiteSpeed không gửi địa chỉ của khách trong `X-Forwarded-For`: nó gửi `X-Forwarded-Host`, và `X-Forwarded-Proto` với request HTTPS. Khi tắt **Header X-Forwarded-\***, Nefo xóa `X-Forwarded-For` (còn `X-Real-IP` luôn bị xóa); OpenLiteSpeed vẫn gửi `X-Forwarded-Host`.
-- Kết nối WebSocket tới đích không kèm đường dẫn của địa chỉ (`/live`, không phải `/app/live`), và không chạy với đích `https://`.
+- Địa chỉ của khách chỉ có trong `X-Forwarded-For`: OpenLiteSpeed không gửi được `X-Real-IP`. `CF-Connecting-IP` luôn bị xóa, vì ở đó không có cài đặt Cloudflare: khi đứng sau proxy của Cloudflare, ứng dụng (cả Umami) nhận địa chỉ của máy chủ Cloudflare mà request đi qua. Nó cũng gửi `X-Forwarded-For`, `X-Forwarded-Host` và `X-Forwarded-Proto` cả khi tắt **Header X-Forwarded-\***. Điều này cũng áp dụng cho website ứng dụng và ứng dụng Docker.
+- Qua HTTP thường, OpenLiteSpeed chuyển tiếp nguyên `X-Forwarded-Proto: https` do khách tự gửi, nên đích có thể tưởng request đi qua HTTPS. Hãy bật **Chuyển HTTP sang HTTPS** (xem [Chứng chỉ SSL](./ssl)) để mọi request nó chuyển tiếp đều đi qua HTTPS.
+- Kết nối WebSocket tới đích không kèm đường dẫn của địa chỉ (`/live`, không phải `/app/live`), và không chạy với đích `https://`. Chúng còn mang theo các header chuyển tiếp do khách gửi, bên cạnh `X-Forwarded-For` của chính OpenLiteSpeed: ứng dụng lấy địa chỉ của khách từ kết nối WebSocket có thể nhận một địa chỉ giả. Điều này cũng áp dụng cho website ứng dụng và ứng dụng Docker.
 - Đường dẫn, header Host của đích, mật khẩu và địa chỉ bị chặn hoạt động như với các web server khác.
 
 ## Mở cài đặt của website {#open-a-website-s-settings}
@@ -162,6 +179,8 @@ Bấm vào tên miền trong danh sách, hoặc nút **Cài đặt** ở cuối 
 | **Vận hành** | **WordPress** (website WordPress), **Triển khai Git** (trừ ứng dụng Docker), **SFTP**, **Sao lưu**, **Theo dõi**, **Thống kê**, **Nhật ký**, **Hạn dùng & tạm ngưng** |
 
 Tab **Tổng quan** cho biết **Thư mục** của website (kèm **Mở trong trình quản lý tệp**), **Người dùng Linux**, tên miền, phiên bản PHP hoặc runtime, web server, tình trạng HTTPS và tường lửa. Bấm **Thêm ghi chú** để viết một dòng (tối đa 200 ký tự) hiện dưới tên miền trong danh sách, ví dụ tên khách hàng.
+
+**Đăng ký tên miền** cho biết tên miền của website được đăng ký đến ngày nào và còn bao nhiêu ngày, khi đã bật [cảnh báo tên miền hết hạn](./mail-alerts#domain-expiry); nếu chưa bật, dòng này có liên kết tới phần đó. Việc kiểm tra chạy mỗi ngày một lần. **Không kiểm tra** bỏ các tên miền của website này ra khỏi việc kiểm tra; **Kiểm tra lại** đưa chúng trở lại. Tên miền thử nghiệm, như `.test` hoặc `.local`, và địa chỉ IP không được kiểm tra, và dòng này không hiện với chúng.
 
 ## User Linux và thư mục của website {#the-website-s-linux-user-and-folders}
 
@@ -183,9 +202,9 @@ Các file cấu hình web server và PHP-FPM do Nefo viết đều mở đầu b
 
 Ở tab **Tên miền**, ô **Tên miền phụ** liệt kê các tên khác cùng mở website này, mỗi dòng một tên, ví dụ `www.example.com`. Mỗi website có tối đa 20 tên. Mỗi tên phải trỏ về máy chủ này và chỉ thuộc về một website.
 
-Tên wildcard như `*.example.com` nhận mọi tên miền con. Chứng chỉ cho nó cần xác thực DNS qua Cloudflare: xem [Chứng chỉ SSL](./ssl).
+Tên wildcard như `*.example.com` nhận mọi tên miền con. Chứng chỉ cho nó cần xác thực DNS qua nhà cung cấp DNS của tên miền: xem [Chứng chỉ SSL](./ssl).
 
-Nếu DNS của tên miền đặt ở Cloudflare, nút **Trỏ DNS về đây…** ở cùng tab sẽ tạo hoặc cập nhật bản ghi A (và AAAA) cho mọi tên này, sau khi cho bạn xem trước: xem [DNS (Cloudflare)](./dns#point-a-website-to-this-server).
+Nếu DNS của tên miền đặt ở một nhà cung cấp đã kết nối trong **Cài đặt** → **Nhà cung cấp DNS**, nút **Trỏ DNS về đây…** ở cùng tab sẽ tạo hoặc cập nhật bản ghi A (và AAAA) cho mọi tên này, sau khi cho bạn xem trước: xem [DNS](./dns#point-a-website-to-this-server).
 
 Nếu website đã có HTTPS mà bạn đổi tên miền, Nefo báo "Tên miền đã thay đổi. Hãy xin chứng chỉ mới để HTTPS bao phủ tất cả tên miền." Hãy bấm **Xin lại chứng chỉ**.
 
@@ -207,6 +226,25 @@ Tab **PHP** của website PHP có các cài đặt sau:
 Để an toàn, Nefo tắt `exec`, `passthru`, `shell_exec`, `system`, `proc_open`, `popen` và `pcntl_exec` trên mọi website, vì chúng cho phép website bị hack chạy chương trình trên máy chủ. Trong mục **Cho phép các hàm đang bị tắt vì an toàn**, chỉ chọn hàm nào ứng dụng thật sự cần.
 
 Bấm **Lưu**. Nếu PHP-FPM hoặc web server từ chối cấu hình mới, Nefo đặt lại cài đặt cũ. Muốn cài thêm phiên bản PHP, extension, ionCube Loader hay sửa `php.ini`, xem [Phần mềm](./software).
+
+### Request chậm {#php-slow-log}
+
+PHP-FPM có thể ghi lại vị trí của một request trong mã, tức stack trace của nó, khi request chạy lâu hơn một ngưỡng. Nhờ đó bạn thấy được hàm hay plugin nào làm trang chậm. Cả hai cài đặt mặc định đều tắt.
+
+1. Mở tab **PHP** của website và tới phần **Request chậm**.
+2. Đánh dấu **Ghi log các request chậm hơn một ngưỡng** và đặt **Chậm hơn**, từ 1 đến 3600 giây.
+3. Không bắt buộc: đánh dấu **Dừng các request chạy lâu hơn** và đặt số giây, từ 10 đến 3600.
+4. Bấm **Lưu**. PHP-FPM nạp lại pool của website.
+
+Từ đó mỗi request chậm thêm một mục vào **Slow log của PHP** ở tab **Nhật ký** (**Mở slow log** dẫn tới đó): thời điểm, script và các hàm mà request đang chạy bên trong, mục mới nhất ở cuối. PHP-FPM ghi trace khi request đã chạy tới ngưỡng, và kiểm tra khoảng mỗi một phần ba thời gian đó một lần, nên request bị bắt muộn hơn ngưỡng một chút: với ngưỡng 3 giây, request kéo dài 6 giây chắc chắn bị bắt.
+
+Log là `/var/log/panel-php-slow/example.com.log`, trong một thư mục chỉ root đọc được: mã của website không đọc hay sửa được nó. Log được xoay vòng mỗi tuần, hoặc khi lớn hơn 10 MB, và 4 log cũ mới nhất được giữ lại ở dạng nén. Xóa website sẽ xóa chúng.
+
+**Dừng các request chạy lâu hơn** kết thúc request chạy lâu hơn mức đó, kể cả khi request đang chờ database hoặc một máy chủ khác; khi request bị dừng, khách truy cập nhận một trang lỗi. **Thời gian chạy tối đa (giây)**, trong bảng ở trên, là giới hạn riêng của PHP, không tính thời gian chờ đó. Trên OpenLiteSpeed, web server gửi lại request mà PHP-FPM đã dừng cho PHP, tổng cộng ba lần thử: khách truy cập phải chờ tới gấp ba lần giới hạn mới nhận trang lỗi, và script chạy lại từ đầu ở mỗi lần thử.
+
+::: tip
+Ghi log request chậm không tốn gì khi các request đều nhanh. Hãy tắt nó khi đã xong, để log không phình ra vì những request cố ý chạy lâu, như việc nhập dữ liệu.
+:::
 
 ## Quy tắc rewrite và chỉ thị riêng {#rewrite-rules-and-your-own-directives}
 
@@ -257,9 +295,9 @@ Khi bản ghi DNS của website đi qua proxy của Cloudflare (đám mây màu 
 Để thấy địa chỉ thật của từng khách, mở **Website** → (website) → **Chặn truy cập** và bật **Khách vào qua proxy của Cloudflare**. Cài đặt này tắt sẵn với mọi website cho đến khi bạn bật, và có hiệu lực ngay.
 
 - Web server lấy địa chỉ của khách từ header `CF-Connecting-IP` mà Cloudflare thêm vào, nhưng chỉ với request đến từ địa chỉ của Cloudflare. Ai cũng gửi được header này, nên với mọi request khác, header bị bỏ qua và địa chỉ của chính người gửi được dùng. Bật cài đặt này cho website không đứng sau proxy cũng không gây hại gì.
-- Website ứng dụng, hoặc đích (upstream) của website reverse proxy có gửi **Header X-Forwarded-\***, nhận địa chỉ của khách trong header `X-Real-IP`.
+- Website ứng dụng, ứng dụng Docker, hoặc đích (upstream) của website reverse proxy có gửi **Header X-Forwarded-\***, nhận địa chỉ của khách trong `X-Real-IP` và `X-Forwarded-For`, và trong `CF-Connecting-IP`, header mà khi đó web server đặt bằng chính địa chỉ này: một `CF-Connecting-IP` gửi thẳng tới máy chủ, không qua Cloudflare, không tới được ứng dụng. Khi tắt cài đặt, web server xóa `CF-Connecting-IP`, nên ứng dụng đọc header này, như Umami, thấy địa chỉ của Cloudflare như mọi ứng dụng khác.
 - Nefo dùng chung danh sách địa chỉ của Cloudflare với tính năng chặn quốc gia: danh sách có sẵn trong panel, được cập nhật từ Cloudflare mỗi tháng một lần khi có website dùng một trong hai cài đặt. Không có gì khác chạy thêm, và không tải gì khi không website nào dùng chúng.
-- Cài đặt này có trên Nginx và Apache. OpenLiteSpeed chỉ làm được việc này cho cả server, và còn lấy địa chỉ từ header `X-Real-IP` hoặc `X-Forwarded-For`, là những header khách có thể tự đặt khi đi qua Cloudflare, nên công tắc không có ở đó.
+- Cài đặt này có trên Nginx và Apache. OpenLiteSpeed chỉ làm được việc này cho cả server, và còn lấy địa chỉ từ header `X-Real-IP` hoặc `X-Forwarded-For`, là những header khách có thể tự đặt khi đi qua Cloudflare, nên công tắc không có ở đó. Ở đó ứng dụng nhận địa chỉ của máy chủ Cloudflare, không bao giờ nhận `CF-Connecting-IP`.
 - Trên Apache, [chặn quốc gia](./website-protection#behind-cloudflare) khi đang bật đã làm sẵn việc này.
 - Trên Nginx, nếu chỉ thị riêng của website (xem [Quy tắc rewrite và chỉ thị riêng](#rewrite-rules-and-your-own-directives)) có đặt `real_ip_header`, Nefo sẽ từ chối bật cài đặt này. Hãy xóa những dòng đó trước.
 
@@ -271,7 +309,7 @@ Khi bản ghi DNS của website đi qua proxy của Cloudflare (đám mây màu 
 
 ## Ngày hết hạn {#expiry-date}
 
-Ở tab **Hạn dùng & tạm ngưng**, đặt **Ngày hết hạn** rồi bấm **Lưu**. Website chạy đến hết ngày đó (theo giờ máy chủ); sau đó Nefo tự tạm ngưng website. Nefo kiểm tra mỗi giờ một lần. Bấm **Không bao giờ** để bỏ ngày hết hạn. Trong 7 ngày cuối, danh sách hiện "hết hạn" kèm ngày dưới tên miền. Cách này tiện cho website của khách hàng trả tiền đến một ngày nhất định.
+Ở tab **Hạn dùng & tạm ngưng**, đặt **Ngày hết hạn** rồi bấm **Lưu**. Website chạy đến hết ngày đó (theo giờ máy chủ); sau đó Nefo tự tạm ngưng website. Nefo kiểm tra mỗi giờ một lần. Bấm **Không bao giờ** để bỏ ngày hết hạn. Trong 7 ngày cuối, danh sách hiện "hết hạn" kèm ngày dưới tên miền. Cách này tiện cho website của khách hàng trả tiền đến một ngày nhất định. Đây là ngày riêng của website trong panel, không phải hạn đăng ký tên miền của nó: về hạn tên miền, xem [Cảnh báo tên miền hết hạn](./mail-alerts#domain-expiry).
 
 Tab này còn có **Tạm ngừng website này** để tạm ngưng website ngay.
 
@@ -309,6 +347,7 @@ Tab **Nhật ký** hiện những dòng mới nhất của:
 
 - **Log truy cập (Nginx)** và **Log lỗi (Nginx)** (theo tên web server của bạn)
 - **Lỗi PHP**, với website PHP (`/var/www/example.com/logs/php-error.log`)
+- **Slow log của PHP**, với website PHP, gồm các request chậm hơn ngưỡng đặt ở [Request chậm](#php-slow-log): các mục mới nhất trong 1000 dòng cuối
 - **Log ứng dụng**, với website ứng dụng và website Docker
 
 ## Theo dõi website {#monitoring}
@@ -374,10 +413,10 @@ Khi bản sao đã sẵn sàng, Nefo hiện thông tin kết nối của các c�
 
 Bản sao của website ứng dụng có thêm:
 
-- một cổng riêng do Nefo chọn, ứng dụng nhận cổng này qua `PORT`. Ứng dụng tự đặt cổng của mình thì phải sửa để dùng cổng mới;
+- một cổng riêng do Nefo chọn, ứng dụng nhận cổng này qua `PORT`. Ứng dụng tự đặt cổng của mình thì phải sửa để dùng cổng mới. Nefo chọn cổng nằm dưới dải mà Linux lấy cổng tự động (mặc định từ 32768 đến 60999), nên một kết nối đi ra không bao giờ chiếm các cổng đó;
 - cùng **Runtime** và **Lệnh khởi động (không bắt buộc)**; trong lệnh, thư mục của website cũ được thay bằng thư mục mới. Service `panel-app-<user>.service` của bản sao khởi động khi file và cơ sở dữ liệu đã được chép xong;
 - `node_modules` cùng các liên kết của nó (`node_modules/.bin`), và môi trường ảo Python `app/.venv` chạy được ở thư mục mới: đường dẫn trong các script, `pyvenv.cfg` và các file `.pth` của nó ghi thư mục của bản sao. Các phụ thuộc không được cài lại;
-- các chương trình nền của website, cùng lệnh, thư mục và biến (đường dẫn tới thư mục cũ đã được thay), nhưng ở trạng thái **đã dừng**: chừng nào bản sao chưa dùng cơ sở dữ liệu và hàng đợi riêng, chúng sẽ làm việc trên dữ liệu của bản gốc. Hãy bật chúng ở trang **Chương trình nền**.
+- các chương trình nền của website, cùng lệnh, thư mục và biến (đường dẫn tới thư mục cũ đã được thay), nhưng ở trạng thái **đã dừng**: chừng nào bản sao chưa dùng cơ sở dữ liệu và hàng đợi riêng, chúng sẽ làm việc trên dữ liệu của bản gốc. **Cổng chương trình lắng nghe** của chúng để trống: chương trình có lắng nghe, ví dụ máy chủ websocket, cần một cổng khác cổng của bản gốc, đặt cả trong cấu hình riêng của nó lẫn trong ô đó. Hãy bật chúng ở trang **Chương trình nền**.
 
 Runtime vẫn phải đang được cài: nếu phiên bản Node.js, Python hay Java đã bị gỡ ở trang **Phần mềm**, Nefo từ chối ngay trước khi bắt đầu sao chép.
 
@@ -418,7 +457,7 @@ Nếu một bước bị lỗi, Nefo xóa mọi thứ đã tạo cho bản sao: 
 2. Trong phần **Xóa website này**, bấm **Xóa**.
 3. Hộp thoại liệt kê những gì bị xóa theo website dưới dòng **Bị xóa cùng website:** (ứng dụng Docker và dữ liệu của nó, tài khoản SFTP, cron job, chương trình nền, theo dõi website, cài đặt triển khai Git, lịch sao lưu).
 4. Giữ dấu chọn **Sao lưu website trước** (mặc định), hoặc bỏ chọn.
-5. Chọn **Xóa luôn các database của website** để xóa cả các cơ sở dữ liệu đang gắn. Nếu không chọn (mặc định), chúng vẫn nằm ở trang **Cơ sở dữ liệu**, không gắn với website nào.
+5. Chọn **Xóa luôn các database của website** để xóa cả các cơ sở dữ liệu đang gắn. Nếu không chọn (mặc định), chúng vẫn nằm ở trang **Cơ sở dữ liệu**, không gắn với website nào. Nếu chọn, Nefo giữ bản sao của từng database trong 7 ngày ở [Database đã xóa](./databases#deleted-databases), nơi bạn có thể khôi phục nó.
 6. Gõ tên miền để xác nhận rồi bấm **Sao lưu rồi xóa** (hoặc **Xóa** nếu không sao lưu).
 
 ### Bản sao lưu tạo trước khi xóa {#the-backup-made-first}
@@ -453,7 +492,7 @@ Nefo xóa:
 - chứng chỉ, bộ nhớ đệm trang và log web server của website
 - các chương trình nền của website, cron job chạy bằng user của nó, lịch sao lưu, theo dõi website và cài đặt triển khai Git
 - thùng rác của website trong **Tệp tin** và các file bị trình quét mã độc cách ly
-- các cơ sở dữ liệu gắn với website, nếu bạn đã chọn **Xóa luôn các database của website**
+- các cơ sở dữ liệu gắn với website, nếu bạn đã chọn **Xóa luôn các database của website**: bản sao của từng database được giữ ở **Database đã xóa** trên trang **Cơ sở dữ liệu**
 
 Nefo giữ lại các bản sao lưu đã có: chúng vẫn nằm ở trang **Sao lưu**.
 
@@ -461,4 +500,10 @@ Bản staging WordPress: xóa một website chính đang có bản staging thì 
 
 Khi website đang được triển khai từ Git, Nefo từ chối xóa ("Máy chủ đang chạy một tác vụ khác. Hãy chờ tác vụ đó xong."). Khi có sao lưu, tác vụ chờ lần triển khai đã bắt đầu trong lúc sao lưu chạy xong. Nếu một bước dọn dẹp bị lỗi, website vẫn bị gỡ khỏi panel và Nefo liệt kê các bước lỗi dưới dòng "Một vài bước dọn dẹp bị lỗi:" (trong nhật ký của tác vụ, nếu đã sao lưu trước).
 
-Qua API: `DELETE /api/sites/{id}` với `{"confirm": "example.com", "delete_databases": false, "backup_first": true}`. Với `backup_first`, API trả về 202 kèm tác vụ. Không có nó, website bị xóa ngay (200, kèm các cảnh báo).
+### Khi không tạo được bản sao của database {#when-no-copy-of-a-database-can-be-made}
+
+Bản sao của các database cần dung lượng đĩa trống cỡ dung lượng của chúng, cộng thêm 100 MB, và máy chủ database phải đang chạy. Khi không chọn **Sao lưu website trước**, Nefo kiểm tra điều đó trước khi xóa bất cứ thứ gì. Nếu không tạo được bản sao, không có gì bị xóa và hộp thoại cho biết lý do, ví dụ "Không đủ dung lượng đĩa trống để giữ một bản sao của database trước khi xóa". Hãy giải phóng dung lượng, hoặc đánh dấu **Xóa mà không giữ bản sao**, ô này khi đó sẽ hiện ra, rồi xóa lại: khi đó các database bị xóa ngay, và không lấy lại được.
+
+Với **Sao lưu website trước**, bản sao lưu đã chứa các database: database nào không tạo được bản sao vẫn bị xóa, và nhật ký của tác vụ ghi lại điều đó.
+
+Qua API: `DELETE /api/sites/{id}` với `{"confirm": "example.com", "delete_databases": false, "backup_first": true}`. Với `backup_first`, API trả về 202 kèm tác vụ. Không có nó, website bị xóa ngay (200, kèm các cảnh báo), hoặc trong một tác vụ (202) khi có database bị xóa và được giữ bản sao; thêm `"skip_db_copy": true` để xóa các database mà không giữ bản sao.

@@ -1,13 +1,13 @@
 ---
 title: Email dan peringatan
-description: Biarkan situs web Anda mengirim email lewat penyedia SMTP, dan terima peringatan lewat Telegram, email, Discord, Slack, atau webhook saat server membutuhkan perhatian atau seseorang masuk.
+description: Biarkan situs web Anda mengirim email lewat penyedia SMTP, dan terima peringatan lewat Telegram, email, Discord, Slack, atau webhook saat server membutuhkan perhatian, seseorang masuk, atau sebuah domain hampir berakhir, serta laporan harian.
 ---
 
 # Email dan peringatan
 
-Nefo tidak punya server email. Situs web mengirim email lewat Postfix, yang bekerja sebagai relay khusus pengiriman ke penyedia SMTP Anda (Gmail, SendGrid, Amazon SES, dan lainnya). Peringatan sampai kepada Anda lewat Telegram, email, Discord, Slack, atau webhook bertanda tangan saat CPU, memori, atau disk tinggi, sebuah layanan berhenti, pencadangan gagal, situs web mati, atau seseorang masuk.
+Nefo tidak punya server email. Situs web mengirim email lewat Postfix, yang bekerja sebagai relay khusus pengiriman ke penyedia SMTP Anda (Gmail, SendGrid, Amazon SES, dan lainnya). Peringatan sampai kepada Anda lewat Telegram, email, Discord, Slack, atau webhook bertanda tangan saat CPU, memori, atau disk tinggi, sebuah layanan berhenti, pencadangan gagal, situs web mati, seseorang masuk, atau sebuah domain hampir berakhir. Laporan harian singkat juga bisa dikirim dengan cara yang sama.
 
-Halaman ini membahas keduanya: mengirim email dari situs web, dan peringatan. Untuk menyiapkan record DNS penyedia email (MX, SPF, DMARC), lihat [DNS (Cloudflare)](./dns#set-up-email-records).
+Halaman ini membahas keduanya: mengirim email dari situs web, dan peringatan. Untuk menyiapkan record DNS penyedia email (MX, SPF, DMARC), lihat [DNS](./dns#set-up-email-records).
 
 ## Sengaja tanpa server email {#no-mail-server-by-design}
 
@@ -96,11 +96,28 @@ Panel memeriksa server setiap menit. Setiap masalah dilaporkan sekali, lagi seti
 | **Masuk ke panel** | seseorang masuk ke panel: setiap kali, atau hanya dari alamat baru | **Tanpa peringatan** |
 | **Beri tahu saya saat pemeriksaan harian menemukan masalah baru** (di halaman **Pemeriksaan keamanan**) | [pemeriksaan keamanan](./security-check) harian menemukan masalah kritis atau peringatan baru | nonaktif |
 | **Beri tahu saya saat file PHP berubah** (tab **Penguncian file** sebuah situs web) | pemeriksaan harian situs web yang terkunci menemukan file PHP yang diubah, ditambahkan, atau dihapus (lihat [Penguncian file](./website-protection#alerts-when-php-files-change)) | nonaktif |
+| **Peringatkan 30, 14, 7, dan 1 hari sebelum domain situs web berakhir** (di bawah **Masa berlaku domain**) | domain sebuah situs web berakhir dalam 30, 14, 7, atau 1 hari, atau sudah berakhir (lihat [Peringatan masa berlaku domain](#domain-expiry)) | nonaktif |
 
 - Atur batas ke 0 untuk menonaktifkannya. Batas lainnya harus antara 10 dan 100.
 - Layanan yang dipantau adalah server web (Nginx, Apache, atau OpenLiteSpeed), PHP-FPM, MariaDB atau MySQL, PostgreSQL, Redis, Memcached, dan fail2ban, jika terinstal.
 - Tidak ada yang diperiksa sampai setidaknya satu saluran disiapkan.
 - Pemantauan situs web diaktifkan per situs web, dan pemeriksaannya berjalan bahkan tanpa saluran: tab **Pemantauan** menampilkan hasilnya. Peringatan situs mati diulang setiap 6 jam, seperti peringatan lainnya. Lihat [Situs web](./websites#monitoring).
+
+### Proses teratas dalam peringatan CPU dan memori {#top-processes}
+
+Peringatan CPU atau memori diakhiri dengan 5 proses yang paling banyak memakai CPU atau memori saat peringatan dikirim: nama programnya, penggunanya, ID prosesnya, dan porsinya. Misalnya:
+
+```
+[server1] ⚠️ CPU usage has been 97% on average for 5 minutes.
+Top processes by CPU:
+- php-fpm8.3 (shop, PID 4121): 61% CPU
+- mariadbd (mysql, PID 812): 22% CPU
+- nginx (www-data, PID 950): 4% CPU
+- node (app, PID 3307): 2% CPU
+- fail2ban-server (root, PID 640): 1% CPU
+```
+
+Untuk memori, setiap baris menampilkan memori dalam MB dan porsinya, seperti `412 MB, 21%`. Hanya nama program yang dikirim, tidak pernah baris perintahnya, yang bisa berisi kata sandi. Daftar ini hanya dibaca saat peringatan dikirim (dalam setengah detik); di antara peringatan, panel tidak mencatat proses. Peringatan masalah yang sudah teratasi tidak berisi daftar.
 
 ### Peringatan saat masuk {#sign-in-alerts}
 
@@ -135,6 +152,72 @@ Cara kerjanya:
 - Jika panel berhenti lebih dari satu jam, saat berjalan lagi panel hanya membaca satu jam terakhir dari log SSH.
 - Upaya gagal adalah kata sandi yang salah dan nama akun yang tidak dikenal. Jika masuk dengan kata sandi dinonaktifkan, kunci yang ditolak tidak dihitung. Paling banyak satu peringatan upaya beruntun dikirim per jam.
 - Untuk memblokir alamat yang terus mencoba, instal fail2ban di halaman **Firewall & SSH**. Lihat [Perlindungan brute force](./security#brute-force-protection-fail2ban).
+
+### Peringatan masa berlaku domain {#domain-expiry}
+
+Terima peringatan sebelum domain situs web berakhir di registry-nya, agar bisa diperpanjang tepat waktu.
+
+1. Buka **Pengaturan** → **Peringatan** dan siapkan setidaknya satu saluran.
+2. Di bawah **Masa berlaku domain**, centang **Peringatkan 30, 14, 7, dan 1 hari sebelum domain situs web berakhir**.
+3. Klik **Simpan**.
+
+```
+[server1] 📅 The domain example.com expires in 14 days, on 2027-01-13. Websites: shop.example.com. Renew it at your registrar.
+```
+
+Cara kerjanya:
+
+- Panel memeriksa domain terdaftar dari setiap situs web dan aliasnya: `shop.example.com` dan `www.example.com` dihitung sebagai `example.com`, dan `example.co.uk` sebagai dirinya sendiri. Domain uji (`.test`, `.local`, `.internal`, dan sejenisnya) dan alamat IP tidak pernah diperiksa.
+- Panel bertanya ke registry lewat RDAP, penerus WHOIS, sekali sehari per domain, tersebar sepanjang hari, dengan paling banyak satu permintaan per menit. Daftar registry berasal dari IANA dan diunduh sebulan sekali. WHOIS tidak pernah dipakai.
+- **Privasi:** setiap registry melihat alamat server ini dan domain mana yang ditanyakannya; IANA, untuk daftarnya, hanya melihat alamatnya. Karena itu pemeriksaan ini nonaktif secara bawaan.
+- Beberapa domain negara tidak punya server RDAP, seperti `.io`, `.de`, `.vn`, `.co`, `.me`, `.jp`, `.ru`, dan `.eu`. Masa berlakunya ditampilkan sebagai tidak diketahui, dan tidak ada peringatan yang dikirim untuknya.
+- Setiap peringatan dikirim sekali: 30, 14, 7, dan 1 hari sebelum tanggalnya, dan sekali lagi saat domain sudah berakhir. Domain yang ternyata sudah berakhir saat ditemukan hanya mendapat peringatan terakhir itu. Jika domain diperpanjang, peringatan dimulai lagi dari tanggal yang baru.
+- Di tab **Ringkasan** sebuah situs web, **Registrasi domain** menampilkan tanggalnya dan sisa harinya. **Jangan cek** mengecualikan situs web itu. Lihat [Situs web](./websites#open-a-website-s-settings).
+- Jika panel tidak bisa menjangkau registry, panel mencoba lagi 6 jam kemudian dan menyimpan tanggal terakhir yang diketahui.
+
+### Laporan harian {#daily-report}
+
+Sekali sehari, panel bisa mengirim ringkasan singkat 24 jam terakhir lewat saluran peringatan.
+
+1. Buka **Pengaturan** → **Peringatan** dan siapkan setidaknya satu saluran.
+2. Di bawah **Laporan harian**, centang **Kirim laporan harian**.
+3. Pilih jamnya di **Pukul**, dalam zona waktu server (diatur di halaman [Sistem](./os)). Bawaannya 08:00.
+4. Opsional: centang saluran di **Lewat**. Jika tidak ada yang dicentang, laporan dikirim ke setiap saluran yang sudah disiapkan.
+5. Klik **Simpan**. **Kirim laporan uji** langsung mengirim laporan 24 jam terakhir, dengan pengaturan yang tersimpan.
+
+Laporannya berupa teks biasa yang muat dalam satu pesan Telegram, Discord, atau Slack, atau satu email pendek, dengan subjek "Daily report:" diikuti nama server. Misalnya:
+
+```
+[server1] 📊 Daily report, Dec 5 08:00 to Dec 6 08:00
+Server: CPU 12% on average, 85% at most; memory 41%, 63% at most; disk 47% full, 20.8 GB free; swap 120 MB of 2.0 GB used.
+Websites with failed checks: shop.example.com 98.6% up, down now.
+Certificates ending soon: blog.example.com (5 days).
+Domains ending soon: example.com (12 days).
+Backups: 4 made, 1 failed: shop_db.
+Panel sign-ins: 2 (admin from 203.0.113.10 ×2); 5 failed attempts.
+SSH sign-ins: 1 (root from 198.51.100.7); 57 failed attempts.
+Security check: 1 critical, 2 warnings; new: Root can sign in over SSH with a password.
+Updates: 3 security updates waiting (12 in all). A restart is needed to finish installing updates.
+Malware scan: findings in shop.example.com (3).
+— Nefo
+```
+
+| Baris | Isinya |
+|---|---|
+| **Server** | rata-rata dan puncak CPU dan memori, pemakaian disk dan ruang kosongnya, swap |
+| **Websites** | [situs web yang dipantau](./websites#monitoring) yang gagal dalam pemeriksaan, dengan uptime-nya, dan apakah situs itu sedang mati |
+| **Certificates ending soon** | sertifikat HTTPS yang berakhir dalam 14 hari |
+| **Domains ending soon** | domain yang berakhir dalam 30 hari, jika peringatan masa berlaku domain aktif |
+| **Backups** | cadangan yang dibuat dan yang gagal |
+| **Panel sign-ins**, **SSH sign-ins** | siapa yang masuk dari mana, dan upaya yang gagal |
+| **Security check** | masalah yang masih terbuka setelah [pemeriksaan keamanan](./security-check) terakhir, dan masalah yang baru sejak laporan sebelumnya |
+| **Updates** | pembaruan sistem yang menunggu, pembaruan keamanan lebih dulu, dan apakah server perlu dimulai ulang |
+| **Malware scan** | situs web yang pemindaiannya dalam 24 jam terakhir menemukan sesuatu |
+
+- Sebuah baris dihilangkan jika panel tidak punya apa-apa untuk dilaporkan tentangnya, misalnya baris situs web jika tidak ada situs web yang dipantau, atau baris pemeriksaan keamanan sebelum pemeriksaan pertama.
+- Daftar yang panjang dipotong menjadi beberapa nama diikuti "and … more", jadi laporan tetap di bawah 2000 karakter, batas Discord.
+- Laporan dikirim sekali sehari, pada menit-menit pertama jam yang dipilih. Jika panel berhenti selama seluruh jam itu, laporan hari itu dilewati. Zona waktu yang diubah di halaman [Sistem](./os) langsung berlaku untuk laporan berikutnya. Perubahan di luar panel juga berlaku jika mengganti `/etc/localtime`, seperti yang dilakukan `timedatectl`; jika tidak, baru setelah panel dimulai ulang.
+- Laporan tidak menjalankan pemeriksaan apa pun: laporan hanya membaca apa yang sudah diketahui panel.
 
 ### Menerima peringatan lewat Telegram {#get-alerts-by-telegram}
 
@@ -192,7 +275,7 @@ Setiap peringatan berupa `POST` dengan `Content-Type: application/json` dan body
 | `server` | Nama host server |
 | `text` | Isi peringatan, tanpa nama server. Masalah yang sudah teratasi diawali "✅ Resolved:" |
 | `time` | Kapan peringatan dikirim, dalam UTC, RFC 3339 |
-| `kind` | `alert`, atau `test` untuk **Kirim uji coba** |
+| `kind` | `alert`, `test` untuk **Kirim uji coba**, atau `report` untuk [laporan harian](#daily-report) dan **Kirim laporan uji** |
 
 Setiap jawaban 2xx dihitung sebagai terkirim. Panel menunggu paling lama 10 detik, tidak mengikuti pengalihan, dan tidak menampilkan jawaban penerima, hanya kode statusnya.
 
@@ -223,7 +306,7 @@ URL Discord, Slack, dan webhook mengandung token-nya, jadi setelah Anda menyimpa
 
 ### Mengirim peringatan uji {#send-a-test-alert}
 
-**Kirim uji coba** mengirim pesan uji melalui setiap saluran yang tersimpan. Pengujian memakai pengaturan yang tersimpan, jadi pilih **Simpan** terlebih dahulu. Hasilnya menampilkan satu baris per saluran, **Telegram**, **Email**, **Discord**, **Slack**, atau **Webhook**, dengan **terkirim** atau pesan kesalahannya. Jika belum ada saluran yang disiapkan, panel menampilkan "Siapkan saluran terlebih dahulu, lalu simpan."
+**Kirim uji coba** mengirim pesan uji melalui setiap saluran yang tersimpan. **Kirim laporan uji** mengirim [laporan harian](#daily-report) dengan cara yang sama, melalui saluran laporan. Pengujian memakai pengaturan yang tersimpan, jadi pilih **Simpan** terlebih dahulu. Hasilnya menampilkan satu baris per saluran, **Telegram**, **Email**, **Discord**, **Slack**, atau **Webhook**, dengan **terkirim** atau pesan kesalahannya. Jika belum ada saluran yang disiapkan, panel menampilkan "Siapkan saluran terlebih dahulu, lalu simpan."
 
 Untuk Discord, Slack, dan webhook, kesalahannya salah satu dari ini:
 

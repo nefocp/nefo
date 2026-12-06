@@ -7,11 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"github.com/nefocp/nefo/internal/secure"
@@ -215,21 +213,6 @@ func (m *Manager) removeAdminer(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-// freePort picks a random unused port on 127.0.0.1 for an app website, or
-// returns 0 when 50 tries found none free (the callers then refuse it:
-// checkApp takes no port below 1024). The database tools no longer use it
-// (dbtools.go).
-func freePort() int {
-	for i := 0; i < 50; i++ {
-		p := 40000 + secure.Intn(20000)
-		if l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(p)); err == nil {
-			l.Close()
-			return p
-		}
-	}
-	return 0
 }
 
 func fetch(ctx context.Context, url string, max int64) ([]byte, error) {

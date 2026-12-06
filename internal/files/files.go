@@ -54,13 +54,15 @@ type Manager struct {
 	resolve  Resolver
 	trashDir string
 	trashMu  sync.Mutex // one trash change at a time
+	sizeMu   sync.Mutex // one folder size calculation at a time
+	mounts   string     // /proc/self/mountinfo: folder sizes leave out mount points
 	// checkAddr decides which addresses downloads may connect to.
 	checkAddr func(netip.AddrPort) error
 }
 
 // New returns a Manager.
 func New(resolve Resolver) *Manager {
-	return &Manager{resolve: resolve, trashDir: DefaultTrashDir, checkAddr: publicAddr}
+	return &Manager{resolve: resolve, trashDir: DefaultTrashDir, checkAddr: publicAddr, mounts: Mountinfo}
 }
 
 // ErrUnsupported is returned on systems other than Linux.

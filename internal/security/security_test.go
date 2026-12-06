@@ -28,14 +28,18 @@ const ufwOut = `Status: active
 type fake struct {
 	calls []string
 	files map[string]string
-	sshdT string // what sshd -T prints; empty for the default below
-	ufw   string // what ufw status prints; empty for ufwOut
-	added string // what ufw show added prints
+	sshdT string            // what sshd -T prints; empty for the default below
+	ufw   string            // what ufw status prints; empty for ufwOut
+	added string            // what ufw show added prints
+	out   map[string]string // what other commands print, by command line
 }
 
 func (f *fake) Output(ctx context.Context, name string, args ...string) (string, error) {
 	call := name + " " + strings.Join(args, " ")
 	f.calls = append(f.calls, call)
+	if out, ok := f.out[call]; ok {
+		return out, nil
+	}
 	switch {
 	case (call == "ufw status numbered" || call == "ufw status") && f.ufw != "":
 		return f.ufw, nil
@@ -66,6 +70,7 @@ func newTest(t *testing.T) (*Manager, *fake) {
 	m.rootKeys = filepath.Join(dir, "authorized_keys")
 	m.f2bJail = filepath.Join(dir, "jail.d", "panel.conf")
 	m.f2bFilter = filepath.Join(dir, "filter.d", "panel.conf")
+	m.hasIptables = func() bool { return true }
 	// root has a password and no key.
 	m.passwd = filepath.Join(dir, "passwd")
 	m.shadow = filepath.Join(dir, "shadow")
@@ -448,6 +453,46 @@ func TestEnableFirewallOpensWebPorts(t *testing.T) {
 	}
 	if fw := m.Firewall(context.Background()); len(fw.WebPorts) != 3 {
 		t.Fatalf("web ports = %v", fw.WebPorts)
+	}
+}
+
+func TestFail2banBanactionWithoutIptables(t *testing.T) {
+	m, f := newTest(t)
+	ctx := context.Background()
+	os.MkdirAll(filepath.Dir(m.f2bJail), 0o755)
+	os.WriteFile(m.f2bJail, []byte(m.jailConf(22, nil)), 0o644) // as 0.26 wrote it
+	has := false
+	m.hasIptables = func() bool { return has }
+	const lines = "banaction = nftables-multiport" + nl + "banaction_allports = nftables-allports" + nl + nl + "[sshd]"
+	// No iptables (Debian 12 without ufw): the next write sets nftables
+	// for every jail, sshd and panel included, and reloads fail2ban.
+	if changed, err := m.RefreshFail2ban(ctx); err != nil || !changed {
+		t.Fatalf("no iptables: changed %v, %v", changed, err)
+	}
+	jail, _ := os.ReadFile(m.f2bJail)
+	if !strings.Contains(string(jail), "[DEFAULT]") || !strings.Contains(string(jail), "backend = systemd"+nl+"# No iptables") || !strings.Contains(string(jail), lines) {
+		t.Fatalf("jail:%s%s", nl, jail)
+	}
+	if last := f.calls[len(f.calls)-1]; last != "systemctl try-reload-or-restart fail2ban" {
+		t.Fatalf("ran %q", last)
+	}
+	// Again: nothing to do.
+	n := len(f.calls)
+	if changed, err := m.RefreshFail2ban(ctx); err != nil || changed || slices.Contains(f.calls[n:], "systemctl try-reload-or-restart fail2ban") {
+		t.Fatalf("again: changed %v, %v, %v", changed, err, f.calls[n:])
+	}
+	// The never-ban list and the ban action together.
+	if c := m.jailConf(22, []string{"203.0.113.5"}); !strings.Contains(c, "ignoreip = 127.0.0.1/8 ::1 203.0.113.5"+nl+"# No iptables") {
+		t.Fatalf("with ignoreip:%s%s", nl, c)
+	}
+	// iptables installed since (ufw): the system's ban action again.
+	has = true
+	if changed, err := m.RefreshFail2ban(ctx); err != nil || !changed {
+		t.Fatalf("iptables back: changed %v, %v", changed, err)
+	}
+	jail, _ = os.ReadFile(m.f2bJail)
+	if strings.Contains(string(jail), "banaction") {
+		t.Fatalf("jail:%s%s", nl, jail)
 	}
 }
 

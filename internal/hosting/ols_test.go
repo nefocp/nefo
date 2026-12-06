@@ -128,7 +128,10 @@ func TestOLSVhostPHP(t *testing.T) {
 		"autoLoadHtaccess      0",
 		"accesslog /var/log/openlitespeed/example.com.access.log {",
 		`logFormat             %h %l %u %t "%r" %>s %b "%{Referer}i" "%{User-Agent}i"`,
-		"RewriteRule ^/\\.panel/deploy/42$ http://panel_githook/git/42 [P,L]",
+		"RewriteRule ^/\\.panel/deploy/42$ - [L]",
+		"context exp:^/\\.panel/deploy/42$ {",
+		"RequestHeader unset X-Forwarded-For\nEND_extraHeaders",
+		"RewriteCond %{REQUEST_URI} ^/\\.panel/deploy/42$\nRewriteRule ^ http://panel_githook/git/42 [P,L]",
 		"RewriteCond %{HTTP:Content-Length} -gt67108864",
 		"RewriteRule /\\.(?!well-known/) - [F]",
 		// The front controller follows the site's own rules.

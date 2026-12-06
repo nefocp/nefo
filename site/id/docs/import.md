@@ -86,7 +86,7 @@ Rencana impor menyebutkan alasan sebuah domain tidak bisa diimpor, misalnya jika
 ## Apa yang tidak diimpor {#what-is-not-imported}
 
 - **Email**: kotak surat, forwarder, autoresponder, dan filter. Nefo tidak punya server email. Pindahkan email ke layanan email sebelum Anda mematikan server lama. Untuk email yang dikirim situs web, lihat [Email dan peringatan](./mail-alerts).
-- **Zona DNS**: Nefo tidak menjalankan server DNS. Arahkan domain ke server ini di tempat DNS-nya dikelola, atau dengan [DNS (Cloudflare)](./dns).
+- **Zona DNS**: Nefo tidak menjalankan server DNS. Arahkan domain ke server ini di tempat DNS-nya dikelola, atau dengan [DNS](./dns).
 - **Akun FTP**: situs web di sini memakai SFTP, satu akun per situs web (tab **SFTP** situs web).
 - Milis, basis data PostgreSQL, file di folder home di luar document root, dan pengaturan cPanel itu sendiri.
 

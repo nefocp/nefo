@@ -374,6 +374,8 @@ const deleting = ref(null)
 const confirmText = ref('')
 const deleteDBs = ref(false)
 const deleteBackup = ref(true)
+const deleteSkipCopy = ref(false) // offered when no copy of the databases can be kept
+const deleteCopyFailed = ref(false)
 const deleteBusy = ref(false)
 const deleteError = ref('')
 const deleteInfo = ref(null)
@@ -385,6 +387,8 @@ async function askDelete(site) {
   confirmText.value = ''
   deleteDBs.value = false
   deleteBackup.value = true
+  deleteSkipCopy.value = false
+  deleteCopyFailed.value = false
   deleteInfo.value = null
   try {
     deleteInfo.value = await api('GET', `api/sites/${site.id}/delete-info`)
@@ -413,7 +417,7 @@ async function deleteSite() {
   deleteBusy.value = true
   deleteError.value = ''
   try {
-    const res = await api('DELETE', `api/sites/${site.id}`, { confirm: confirmText.value.trim(), delete_databases: deleteDBs.value, backup_first: deleteBackup.value })
+    const res = await api('DELETE', `api/sites/${site.id}`, { confirm: confirmText.value.trim(), delete_databases: deleteDBs.value, backup_first: deleteBackup.value, skip_db_copy: deleteSkipCopy.value })
     deleting.value = null
     if (drawerSite.value?.id === site.id) closeDrawer()
     if (res?.job) {
@@ -425,6 +429,8 @@ async function deleteSite() {
     await load()
   } catch (e) {
     deleteError.value = errorMessage(e)
+    // No copy of the databases can be kept (disk space): offer to go without.
+    if (['db_trash_space', 'db_trash_not_running'].includes(e?.code)) deleteCopyFailed.value = true
   } finally {
     deleteBusy.value = false
   }
@@ -848,7 +854,11 @@ onBeforeUnmount(() => {
         </label>
         <label v-if="!deleteInfo || deleteInfo.databases.length" class="check">
           <input v-model="deleteDBs" type="checkbox" />
-          <span>{{ deleteDBNames ? t('websites.delete_dbs_named', { names: deleteDBNames }) : t('websites.delete_dbs') }}<small class="muted delete-sub">{{ deleteDBs ? (deleteBackup ? t('websites.delete_dbs_backed') : t('websites.delete_dbs_gone')) : t('websites.delete_dbs_kept') }}</small></span>
+          <span>{{ deleteDBNames ? t('websites.delete_dbs_named', { names: deleteDBNames }) : t('websites.delete_dbs') }}<small class="muted delete-sub">{{ deleteDBs ? (deleteBackup ? t('websites.delete_dbs_backed') : deleteSkipCopy ? t('websites.delete_dbs_gone') : t('databases.trash.keep_site', { n: deleteInfo?.db_trash_days ?? 7 }, deleteInfo?.db_trash_days ?? 7)) : t('websites.delete_dbs_kept') }}</small></span>
+        </label>
+        <label v-if="deleteDBs && deleteCopyFailed" class="check">
+          <input v-model="deleteSkipCopy" type="checkbox" />
+          <span>{{ t('databases.trash.skip') }}</span>
         </label>
         <p v-if="!deleteBackup" class="alert alert-warn small">{{ t('websites.delete_no_backup_warn') }}</p>
         <label class="field">

@@ -87,15 +87,18 @@ type HookHandler struct {
 	mu      sync.Mutex
 	pending map[int64]bool // sites with a deploy waiting for its turn
 
-	// realIP says whether the web server in front sets X-Real-IP itself;
-	// nil: it doesn't (see remoteIP).
+	// realIP says which header of the web server in front holds the
+	// sender's address; nil: none (see remoteIP).
 	realIP func() bool
 }
 
-// TrustRealIP tells h when the web server in front of the socket sets
-// X-Real-IP to the sender's address itself, replacing what the sender
-// sent: the panel's Nginx and Apache configurations do, OpenLiteSpeed
-// can't. Until it is called, the sender is "local".
+// TrustRealIP tells h which header holds the sender's address: when f
+// says true, X-Real-IP, which the panel's Nginx and Apache configurations
+// set to the sender's address, replacing what the sender sent; when it
+// says false (OpenLiteSpeed, which cannot set X-Real-IP), X-Forwarded-For,
+// which the panel's OpenLiteSpeed configuration clears so OpenLiteSpeed
+// sends the sender's address alone. Until it is called, the sender is
+// "local".
 func (h *HookHandler) TrustRealIP(f func() bool) *HookHandler {
 	h.realIP = f
 	return h
@@ -258,15 +261,26 @@ func (h *HookHandler) later(t Trigger) {
 
 // remoteIP is the webhook sender's address. Through the socket (which
 // only root and the web servers can open) it is the X-Real-IP that Nginx
-// and Apache set; OpenLiteSpeed passes the sender's own X-Real-IP and
-// X-Forwarded-For as they came (and adds no address of its own when there
-// are none), so behind it the sender is "local", as for root or a web
-// server worker on the socket itself.
+// and Apache set, or behind OpenLiteSpeed its X-Forwarded-For when that is
+// one address: the webhook's context removes the sender's own, and
+// OpenLiteSpeed adds the sender's address. Otherwise the sender is
+// "local", as for root or a web server worker on the socket itself.
 func (h *HookHandler) remoteIP(r *http.Request) string {
 	if _, viaSocket := r.Context().Value(http.LocalAddrContextKey).(*net.UnixAddr); viaSocket {
-		if h.realIP != nil && h.realIP() {
+		if h.realIP == nil {
+			return "local"
+		}
+		if h.realIP() {
 			if real := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP"))); real != nil {
 				return real.String()
+			}
+			return "local"
+		}
+		// A list means a configuration from before 0.27.0, which kept the
+		// sender's own: nothing in it counts.
+		if xff := r.Header.Values("X-Forwarded-For"); len(xff) == 1 && !strings.Contains(xff[0], ",") {
+			if ip := net.ParseIP(strings.TrimSpace(xff[0])); ip != nil {
+				return ip.String()
 			}
 		}
 		return "local"

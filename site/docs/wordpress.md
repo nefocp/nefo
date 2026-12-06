@@ -1,11 +1,11 @@
 ---
 title: WordPress toolkit
-description: Check and update your WordPress sites with a database backup first, and use maintenance mode, debug mode, automatic updates, password resets and staging copies.
+description: Check and update your WordPress sites with a database backup first, sign in to WP Admin in one click, manage plugins and themes, check the files against wordpress.org, and use maintenance mode, staging copies and more.
 ---
 
 # WordPress toolkit
 
-Nefo's WordPress toolkit shows the version and pending updates of each WordPress site, and updates WordPress, plugins and themes in one click after a database backup. It also switches maintenance mode, debug mode and automatic updates, resets administrator passwords, and makes a staging copy that you can push back to the live site.
+Nefo's WordPress toolkit shows the version and pending updates of each WordPress site, and updates WordPress, plugins and themes in one click after a database backup. It also signs you in to WP Admin without a password, installs and deletes plugins and themes, checks the files against wordpress.org and reinstalls the core, switches maintenance mode, debug mode, automatic updates and search engine indexing, resets administrator passwords, and makes a staging copy that you can push back to the live site.
 
 It works for the WordPress sites that Nefo installed: from the [App store](./apps), with the **Install WordPress** button of an empty PHP website, or as a staging copy. A WordPress that you uploaded yourself doesn't appear. The **WordPress** item of the left menu shows up once the server has a WordPress site.
 
@@ -29,11 +29,34 @@ Open **WordPress** in the left menu. For each site the table shows:
 | **Website** | The domain and PHP version. Click it to open the website's **WordPress** tab. |
 | **Version** | The WordPress version, with "WordPress … available" when a newer one exists, or "Up to date". |
 | **Plugins and themes** | How many there are and how many have an update. **Show the … available updates** lists them. |
-| **Modes** | **Maintenance**, **Debug** and **Auto-updates** when they are on. |
+| **Modes** | **Maintenance**, **Debug**, **Auto-updates** and **Hidden from search** when they are on. |
 
 Nefo checks each site when the page opens. **Check again** at the top checks all sites again; the same item in a site's menu checks only that site. If a site can't be checked, for example because its database is down, the row says "Could not check the site:" and why.
 
-The menu at the end of each row holds the actions below. The same actions and switches are on each website's **WordPress** tab, together with **WP Admin**.
+**WP Admin** in each row signs you in to the site's dashboard: see [Sign in to WP Admin](#sign-in-to-wp-admin). The menu at the end of the row holds the other actions below. The same actions and switches are on each website's **WordPress** tab.
+
+## Sign in to WP Admin
+
+**WP Admin** in a site's row, or on the website's **WordPress** tab, opens the site's dashboard in a new tab, already signed in. You don't need the WordPress password, and it isn't changed.
+
+1. Click **WP Admin**.
+2. Pick the account under **Administrator**. Nefo remembers your choice for the next time.
+3. Click **Open WP Admin**.
+
+If the browser blocks the new tab, allow pop-ups for the panel. **WordPress sign-in page** opens WordPress's own sign-in page instead.
+
+How it works:
+
+- Nefo adds a small must-use plugin to the site, `wp-content/mu-plugins/nefo-login.php`, owned by the site's user. It is added the first time you sign in this way, and kept up to date when Nefo is updated.
+- Each sign-in makes a new random code. The site's database keeps only a hash of it, tied to the site and the account. The code goes to the site in a form that the new tab sends (a POST), so it never appears in the address bar, the browser history, the web server's access logs or a `Referer` header.
+- The code works once, within one minute, and only while the account is still an administrator. A used, expired or wrong code shows an error page and signs no one in.
+- Only a person signed in to the panel can do this: [API keys](./api) can't. Each sign-in is in the [activity log](./security#activity-log), with the site and the account.
+
+It works with forced HTTPS and with Nginx, Apache and OpenLiteSpeed. If the site has a password on its **Block access** tab, the browser asks for that password first. Sign-in from the panel skips WordPress two-factor plugins: the check is your own sign-in to the panel, with its [two-factor authentication](./security#two-factor-authentication). A few plugins that ask for their code after every sign-in may still ask for it.
+
+Nefo refuses when the website is suspended or in maintenance mode, and when the site's address in WordPress (**Settings** → **General**) is not one of the website's domains.
+
+The **Sign-in from the panel** switch on the website's **WordPress** tab shows whether the plugin is there. Turning it off deletes the plugin and any unused codes. The next click on **WP Admin** adds it again.
 
 ## Update WordPress, plugins and themes
 
@@ -71,6 +94,14 @@ Turn it off with **Turn off debug mode** when you are done.
 
 The setting applies to the plugins and themes installed when you turn it on. For plugins and themes you add later, turn it off and on again.
 
+## Search engines
+
+**Ask search engines not to index the site** turns on WordPress's own setting for this (**Settings** → **Reading** in WP Admin): every page then carries a `noindex` tag, and over the next days the site drops out of Google and other search results. **Let search engines index the site** turns it off again. On the website's **WordPress** tab, it is the **Search engines** switch. If the site uses the page cache, Nefo empties it so that pages show the change at once.
+
+While a site asks not to be indexed, the **Modes** column says **Hidden from search**. On a live site this is marked as a warning, because it is usually left over from building the site. Staging copies are hidden on purpose.
+
+A search engine can still list a page that other sites link to. To keep a site private, protect it with a password on its **Block access** tab instead.
+
 ## Reset an administrator password
 
 1. Choose **Reset an administrator password**.
@@ -79,6 +110,35 @@ The setting applies to the plugins and themes installed when you turn it on. For
 4. Click **Set password**.
 
 Nefo shows the new password once, with a **Sign in** button. The account is signed out on all devices.
+
+## Plugins and themes
+
+Choose **Plugins and themes** in a site's menu, or on the website's **WordPress** tab. The window lists the plugins and the themes, with their version, available update and status.
+
+- **Install** a plugin or theme from wordpress.org: type its slug, the last part of its address (for `wordpress.org/plugins/classic-editor` it is `classic-editor`). Keep **Activate after installing** ticked to turn it on at once.
+- **Upload a zip file** installs a plugin or theme from a zip file of up to 256 MB, such as one you bought. It replaces a plugin or theme of the same name.
+- **Activate** or **Deactivate** a plugin. **Activate** a theme to make it the site's theme.
+- **Delete** a plugin or theme: type its name to confirm. For a plugin, **Also remove the plugin's data** is ticked: the plugin's own uninstall routine runs first and removes what it saved in the database, as WP Admin does when it deletes a plugin. Clear it to keep that data, for example to install the plugin again later with its settings. **Back up the site's files and database first (on the Backups page)** is ticked unless you clear it. An active plugin is deactivated first. The active theme and its parent theme can't be deleted.
+
+Installs and deletes run as tasks with a log, as the site's own user. Themes have no uninstall routine: deleting one deletes its files. Must-use plugins and drop-ins are not listed. On a website whose files are locked, Nefo unlocks them for the change and locks them again afterwards.
+
+## Check the files
+
+Choose **Check files** in a site's menu, or on the website's **WordPress** tab, then click **Check files**. Nefo compares the site's files with the checksums that wordpress.org publishes:
+
+- **WordPress core**: the files of the installed version and language. Each file that differs is listed as **Modified**, **Added** (a file in `wp-admin` or `wp-includes`, or a `wp-*.php` file in the main folder, that is not part of WordPress) or **Missing**.
+- **Plugins**: each plugin from wordpress.org, against the files of its installed version. Plugins that are not on wordpress.org, such as paid ones, are named but not checked.
+
+Changed files can be a sign of a hacked site, or of someone editing a file by hand. The result stays until the next check. To repair a plugin, update it, or delete it and install it again under **Plugins and themes**.
+
+### Reinstall WordPress core
+
+**Reinstall core…** downloads the same WordPress version and language from wordpress.org again, and writes it over the site's core files. Type the domain to confirm.
+
+1. Nefo backs up the site's files and database. The backup is on the [Backups](./backups) page. If the backup fails, nothing is changed.
+2. The files of `wp-admin`, `wp-includes` and the main folder are replaced with the ones from wordpress.org, owned by the site's user. `wp-config.php` and `wp-content` (themes, plugins, uploads) are not touched.
+3. With **Also delete files added to wp-admin and wp-includes**, files there that are not part of WordPress are deleted. Extra files in the main folder are only listed: delete them in **Files** if you don't need them.
+4. Nefo checks the files again and shows the result.
 
 ## Make a staging copy
 

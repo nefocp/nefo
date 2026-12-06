@@ -5,14 +5,14 @@ description: Pemeriksaan keamanan Nefo menemukan pengaturan yang membuat server 
 
 # Pemeriksaan keamanan
 
-Pemeriksaan keamanan, baru di v0.24.0, menjalankan 24 pemeriksaan cepat pada server: SSH yang menerima kata sandi, firewall yang nonaktif, pembaruan keamanan yang menunggu, basis data atau Redis yang terbuka ke internet, port Docker yang melewati ufw, file situs web yang bisa diunduh siapa saja, sertifikat yang akan kedaluwarsa, dan pengaturan PHP. Setiap temuan punya tingkat keparahan dan tombol ke halaman yang memperbaikinya.
+Pemeriksaan keamanan, baru di v0.24.0, menjalankan 28 pemeriksaan cepat pada server: SSH yang menerima kata sandi, firewall yang nonaktif, pembaruan keamanan yang menunggu, basis data atau Redis yang terbuka ke internet, port Docker yang melewati ufw, file situs web yang bisa diunduh siapa saja, sertifikat yang akan kedaluwarsa, dan pengaturan PHP. Setiap temuan punya tingkat keparahan dan tombol ke halaman yang memperbaikinya.
 
 Pemeriksaan berjalan saat Anda memulainya, dan secara bawaan sekali sehari. Pemeriksaan ini tidak mengirim apa pun ke luar server Anda. Buka **Pemeriksaan keamanan** di kelompok **Keamanan** pada menu kiri.
 
 ## Menjalankan pemeriksaan {#run-the-check}
 
 1. Klik **Jalankan pemeriksaan**. Pemeriksaan butuh beberapa detik.
-2. Baca temuan di tab **Perlu diperbaiki**. Setiap temuan punya tingkat keparahan:
+2. Baca temuan di tab **Belum ditangani**. Setiap temuan punya tingkat keparahan:
    - **Kritis**: perbaiki sekarang. Misalnya, root bisa masuk lewat SSH dengan kata sandi, atau sebuah situs web menyajikan dump basis data.
    - **Peringatan**: segera perbaiki. Misalnya, firewall nonaktif atau ada pembaruan keamanan yang menunggu.
    - **Catatan**: patut diketahui, sering kali tidak masalah dibiarkan. Misalnya, SSH mendengarkan di port 22.
@@ -29,6 +29,8 @@ Penghitung di bagian atas menampilkan masalah **Kritis**, **Peringatan**, dan **
 | SSH mendengarkan di port 22 | Catatan | **Firewall & SSH** → SSH |
 | Firewall (ufw) tidak terinstal, atau nonaktif | Peringatan | **Firewall & SSH** |
 | fail2ban tidak terinstal, tidak berjalan, atau tidak mengawasi SSH (tidak ada jail `sshd`) | Peringatan | **Firewall & SSH** → fail2ban, atau **Layanan** |
+| Pemblokiran negara aktif, tetapi aturannya tidak dimuat ke kernel | Peringatan | **Firewall & SSH** → Pemblokiran negara: simpan lagi pengaturannya |
+| Penerusan port mengarah ke basis data, cache, atau layanan serupa, seperti MySQL/MariaDB, PostgreSQL, Redis, Memcached, MongoDB, Elasticsearch, atau PHP-FPM | Peringatan | **Firewall & SSH** → Penerusan port |
 | Panel diakses tanpa HTTPS | Kritis | `/etc/nefo/config.json` (lihat di bawah) |
 | Panel memakai sertifikatnya yang ditandatangani sendiri | Catatan | **Pengaturan** |
 | Sebuah akun panel tidak memakai masuk dua faktor | Kritis | **Akun** |
@@ -42,6 +44,10 @@ Penghitung di bagian atas menampilkan masalah **Kritis**, **Peringatan**, dan **
 | Redis tidak punya kata sandi | Kritis di alamat publik yang dilewatkan firewall, Peringatan di alamat publik lain atau jika dua situs web atau lebih menjalankan kode di server ini, selain itu Catatan | **Basis data** → Redis |
 | Memcached berjalan sementara dua situs web atau lebih menjalankan kode | Peringatan | **Basis data** → Memcached |
 | Sebuah kontainer Docker memublikasikan port di semua alamat | Peringatan | **Docker** |
+| Kode situs web bisa mendengarkan di port program lain: [filter port](#bind-filter) tidak berfungsi di server ini | Peringatan | Lihat [di bawah](#bind-filter) |
+| Sebuah layanan yang menjalankan kode situs web (PHP-FPM, cron, at, aplikasi) berjalan tanpa filter port | Peringatan | **Layanan**: mulai ulang layanan itu |
+| Sebuah program latar belakang yang dibuat sebelum ada filter port masih boleh mendengarkan di port apa pun | Catatan | **Program latar belakang** |
+| Program yang tidak berjalan sebagai root boleh mendengarkan di port di bawah 1024 (`net.ipv4.ip_unprivileged_port_start`) | Peringatan, atau Catatan jika filter port menjauhkan situs web dari port itu | **Terminal** (lihat [di bawah](#unprivileged-ports)) |
 | Program tersimpan atau view sebuah basis data berjalan sebagai akun lain, misalnya `root@localhost` ([selengkapnya](#db-definers)) | Peringatan | **Basis data** |
 | Sebuah situs web tidak punya HTTPS | Peringatan | **Situs web** → (situs) → **SSL / HTTPS** |
 | Sebuah situs web punya sertifikat tetapi tidak mengalihkan ke HTTPS | Catatan | **Situs web** → (situs) → **SSL / HTTPS** |
@@ -64,6 +70,50 @@ Beberapa detail:
 - **PHP**: pemeriksaan membaca file `php.ini` dan `conf.d` setiap versi PHP, serta pool PHP-FPM yang mengaktifkan `display_errors` untuk satu situs web.
 - **WordPress**: pembaruan diambil dari pemeriksaan terakhir di halaman **WordPress** (atau tab **WordPress** sebuah situs web). Pemeriksaan keamanan tidak pernah menjalankan wp-cli sendiri. Setelah Anda memperbarui sebuah situs, pemeriksaan berikutnya di sana menunjukkan apa yang tersisa.
 - **Panel tanpa HTTPS**: Nefo mengaktifkan HTTPS saat diinstal. Jika HTTPS nonaktif, atur `"enabled": true` di bagian `"tls"` pada `/etc/nefo/config.json` lalu jalankan `systemctl restart nefo`. Panel yang hanya mendengarkan di 127.0.0.1 tidak dilaporkan.
+
+## Kode situs web dan port program lain {#bind-filter}
+
+Program apa pun di server Linux boleh mendengarkan di port kosong mulai 1024 ke atas. Redis, MariaDB, PostgreSQL, Memcached, dan situs web aplikasi mendengarkan di port seperti itu di 127.0.0.1. Saat salah satunya dimulai ulang, kode sebuah situs web (misalnya plugin yang diretas) bisa mengambil port-nya dan menerima apa yang ditujukan untuknya: kata sandi, sesi, kueri basis data.
+
+Sejak 0.27.0, filter port Nefo menjauhkan kode situs web dari port-port itu. Filter ini adalah program kecil yang dijalankan kernel saat sebuah proses meminta port:
+
+- PHP-FPM (setiap versi PHP, juga yang diinstal kemudian), cron, dan at (tugas cron situs web, dan apa yang diserahkan pengguna situs web ke `at`) tidak boleh mendengarkan di port mana pun.
+- Situs web aplikasi hanya boleh mendengarkan di port-nya sendiri, dan program latar belakang di port yang tercantum di **Port yang didengarkan**.
+- Perintah yang dijalankan Nefo sebagai pengguna situs web, seperti **Jalankan sekarang** pada tugas cron, wp-cli, Composer, npm, dan skrip deploy Git, juga mendapat filter ini.
+- Root tidak pernah difilter: proses utama PHP-FPM membuka socket pool sebagai root, tugas cron milik root boleh menjalankan server, dan panel, terminalnya, serta shell root sendiri bekerja seperti sebelumnya.
+- Klien tidak terpengaruh: koneksi keluar (ke basis data, Redis, API, email), DNS, dan ping bekerja seperti sebelumnya.
+
+Unit-unit itu mendapat drop-in, `/etc/systemd/system/<unit>.d/nefo-bind.conf` (situs web aplikasi dan program latar belakang punya baris yang sama langsung di unitnya sendiri), yang memasang filter saat unit dijalankan. Saat panel dijalankan, panel memasang filter ke unit yang sudah berjalan, tanpa memulai ulang unit itu. Panel memeriksa lagi setiap jam, misalnya untuk `at` yang diinstal dengan apt. Filter ini tidak memakan sumber daya selama tidak ada proses yang meminta port, dan tidak ada program yang berjalan untuknya.
+
+**Jika filter tidak berfungsi di server ini**, pemeriksaan menampilkan peringatan beserta alasannya:
+
+| Alasan | Yang harus dilakukan |
+|---|---|
+| Filter port membutuhkan systemd 249 atau yang lebih baru | Nefo mendukung systemd 249 dan yang lebih baru (Ubuntu 22.04, Debian 12, dan yang lebih baru). Tingkatkan versi distribusinya |
+| Filter port membutuhkan hierarki control group terpadu (cgroup v2) | Hapus `systemd.unified_cgroup_hierarchy=0` dari baris perintah kernel (`GRUB_CMDLINE_LINUX` di `/etc/default/grub`), jalankan `update-grub`, lalu reboot |
+| Kernel menolak program filter port | Kernel lama, atau kontainer (LXC, OpenVZ, Docker) yang tidak mengizinkan program BPF. Gunakan mesin virtual, atau tanyakan ke penyedia hosting |
+| Filter port memerlukan sistem file BPF di `/sys/fs/bpf`, yang tidak di-mount | systemd me-mount-nya saat server mulai, jadi biasanya ini kontainer (LXC, OpenVZ, Docker) yang tidak memilikinya. Gunakan mesin virtual, atau minta penyedia hosting untuk me-mount-nya |
+| Kernel menerima filter port, tetapi program uji masih bisa mendengarkan di sebuah port | Laporkan masalah ini beserta detail yang ditampilkan temuan |
+| Uji filter port oleh panel gagal | Mulai ulang panel dengan `systemctl restart nefo`. Jika temuan tetap ada, laporkan beserta detailnya |
+
+Tanpa filter, semuanya bekerja seperti sebelumnya, dan Nefo tetap menolak memberikan kepada situs web aplikasi atau program latar belakang port milik situs web aplikasi atau program lain, milik panel, atau milik MariaDB, PostgreSQL, Redis, atau Memcached.
+
+**Layanan tanpa filter** dijalankan sebelum mendapat filter (diinstal di luar panel, yang mencari layanan seperti itu setiap jam), atau filternya tidak bisa dipasang. Mulai ulang layanan itu di halaman **Layanan**.
+
+**Program latar belakang yang dibuat sebelum 0.27.0** masih boleh mendengarkan di port apa pun: Nefo tidak tahu port mana yang dibutuhkannya. Selama program itu berjalan, panel memeriksanya setiap jam dan memasang filter dengan port yang didengarkannya saat itu (queue worker tidak mendapat port sama sekali). Atau buka program itu di halaman **Program latar belakang**, isi **Port yang didengarkan**, lalu klik **Simpan**.
+
+## Port di bawah 1024 {#unprivileged-ports}
+
+Port di bawah 1024, seperti 80, 443, dan 25, biasanya hanya milik root. Jika pengaturan kernel `net.ipv4.ip_unprivileged_port_start` lebih kecil dari 1024, program apa pun boleh mendengarkan di port itu: saat server web atau server email dimulai ulang, program seperti itu bisa mengambil port 80 atau 443 dan menerima permintaan pengunjung, atau mendapatkan sertifikat untuk domain Anda. Filter port menjauhkan kode situs web dari port-port itu, jadi pemeriksaan lalu menampilkan catatan, bukan peringatan.
+
+Beberapa program membutuhkan nilai yang lebih kecil, misalnya Docker rootless. Jika tidak, kembalikan nilainya di terminal sebagai root:
+
+```sh
+grep -r ip_unprivileged_port_start /etc/sysctl.conf /etc/sysctl.d/
+sysctl -w net.ipv4.ip_unprivileged_port_start=1024
+```
+
+Lalu hapus atau ubah baris yang ditemukan perintah pertama, agar pengaturan itu tetap berlaku setelah reboot.
 
 ## Program tersimpan yang berjalan sebagai akun lain {#db-definers}
 

@@ -41,16 +41,20 @@ type backupResponse struct {
 }
 
 type scheduleResponse struct {
-	ID        int64      `json:"id"`
-	Kind      string     `json:"kind"`
-	Target    string     `json:"target"`
-	Frequency string     `json:"frequency"`
-	Hour      int        `json:"hour"`
-	Weekday   int        `json:"weekday"`
-	Keep      int        `json:"keep"`
-	Remote    bool       `json:"remote"`
-	LastRunAt *time.Time `json:"last_run_at,omitempty"`
-	LastError string     `json:"last_error,omitempty"`
+	ID         int64      `json:"id"`
+	Kind       string     `json:"kind"`
+	Target     string     `json:"target"` // "*" for all websites, databases or apps, and for the panel
+	Frequency  string     `json:"frequency"`
+	Hour       int        `json:"hour"`
+	Minute     int        `json:"minute"` // past the hour: "all" schedules start a few minutes later
+	Weekday    int        `json:"weekday"`
+	EveryHours int        `json:"every_hours,omitempty"`
+	Keep       int        `json:"keep"`
+	Remote     bool       `json:"remote"`
+	Exclude    []string   `json:"exclude"`
+	Skip       []string   `json:"skip"`
+	LastRunAt  *time.Time `json:"last_run_at,omitempty"`
+	LastError  string     `json:"last_error,omitempty"`
 }
 
 func (s *Server) handleListBackups(w http.ResponseWriter, r *http.Request, a *authed) {
@@ -82,7 +86,7 @@ func (s *Server) handleListBackups(w http.ResponseWriter, r *http.Request, a *au
 		_, statErr := os.Stat(b.File)
 		backups = append(backups, backupResponse{b.ID, b.Kind, b.Target, filepath.Base(b.File), b.Size,
 			statErr == nil, b.RemoteKey != "", backup.Remotes(b), backup.EncryptedRemotes(b), b.ScheduleID != 0, b.CreatedAt, b.AppID,
-			b.Kind == backup.KindFolder || exists[b.Kind+" "+b.Target], b.SHA256 == ""})
+			b.Kind == backup.KindFolder || b.Kind == backup.KindPanel || exists[b.Kind+" "+b.Target], b.SHA256 == ""})
 		if b.Kind == backup.KindFolder {
 			folders[b.Target] = true
 		}
@@ -94,7 +98,9 @@ func (s *Server) handleListBackups(w http.ResponseWriter, r *http.Request, a *au
 	}
 	schedules := make([]scheduleResponse, 0, len(scheds))
 	for _, sc := range scheds {
-		sr := scheduleResponse{sc.ID, sc.Kind, sc.Target, sc.Frequency, sc.Hour, sc.Weekday, sc.Keep, sc.Remote, nil, sc.LastError}
+		sr := scheduleResponse{ID: sc.ID, Kind: sc.Kind, Target: sc.Target, Frequency: sc.Frequency, Hour: sc.Hour,
+			Minute: backup.ScheduleMinute(sc), Weekday: sc.Weekday, EveryHours: sc.EveryHours, Keep: sc.Keep, Remote: sc.Remote,
+			Exclude: sc.Exclude, Skip: sc.Skip, LastError: sc.LastError}
 		if !sc.LastRunAt.IsZero() {
 			t := sc.LastRunAt
 			sr.LastRunAt = &t
@@ -125,7 +131,7 @@ func (s *Server) handleListBackups(w http.ResponseWriter, r *http.Request, a *au
 		return
 	}
 	// Folders have no list of their own: those backed up before are suggested.
-	targets := map[string][]string{"site": {}, "database": {}, "folder": {}, "app": {}}
+	targets := map[string][]string{"site": {}, "database": {}, "folder": {}, "app": {}, "panel": {backup.ServerName()}}
 	for f := range folders {
 		targets["folder"] = append(targets["folder"], f)
 	}
@@ -149,29 +155,67 @@ func (s *Server) handleListBackups(w http.ResponseWriter, r *http.Request, a *au
 		"gdrive_builtin_client": backup.BuiltinDriveClient(),
 		"targets":               targets,
 		"server_time":           time.Now(), "server_utc_offset": offset,
+		"every_hours": backup.EveryHoursChoices,
 	})
 }
 
-// runBackup makes one backup; for a schedule it also prunes old backups and
-// records the result.
-func (s *Server) runBackup(ctx context.Context, kind, target string, sc *store.Schedule, remote bool, lg backup.Logger) error {
-	var scheduleID int64
-	if sc != nil {
-		scheduleID = sc.ID
+// runBackup makes one backup by hand.
+func (s *Server) runBackup(ctx context.Context, kind, target string, remote bool, lg backup.Logger) error {
+	if kind == backup.KindPanel {
+		_, err := s.backupPanel(ctx, 0, remote, lg)
+		return err
 	}
-	b, err := s.backup.Backup(ctx, kind, target, scheduleID, remote, lg)
-	if sc != nil {
+	_, err := s.backup.Backup(ctx, kind, target, 0, remote, lg)
+	return err
+}
+
+// runSchedule makes a schedule's backups, one target after the other (every
+// website of an "all" schedule, the ones added since included), prunes old
+// ones and records the result. A failed target does not stop the others.
+func (s *Server) runSchedule(ctx context.Context, sc *store.Schedule, lg backup.Logger) error {
+	targets, err := s.backup.ScheduleTargets(ctx, sc)
+	var errs []error
+	if err != nil {
+		errs = append(errs, err)
+	}
+	made := 0
+	for i, target := range targets {
+		if ctx.Err() != nil {
+			errs = append(errs, ctx.Err())
+			break
+		}
+		if len(targets) > 1 {
+			lg.Logf("[%d/%d] %s", i+1, len(targets), target)
+		}
+		var b *store.Backup
+		var err error
+		if sc.Kind == backup.KindPanel {
+			b, err = s.backupPanel(ctx, sc.ID, sc.Remote, lg)
+		} else {
+			b, err = s.backup.BackupWith(ctx, sc.Kind, target, backup.Options{ScheduleID: sc.ID, Remote: sc.Remote, Exclude: sc.Exclude}, lg)
+		}
 		if b != nil {
-			if perr := s.backup.Prune(ctx, sc, lg); perr != nil && err == nil {
-				err = perr
-			}
+			made++
 		}
-		msg := ""
 		if err != nil {
-			msg = truncate(err.Error(), 1000)
+			lg.Logf("The backup of %s failed: %v", target, err)
+			errs = append(errs, fmt.Errorf("%s: %w", target, err))
 		}
-		s.store.ScheduleRan(context.WithoutCancel(ctx), sc.ID, time.Now(), msg)
 	}
+	if len(targets) == 0 {
+		lg.Logf("Nothing to back up")
+	}
+	if made > 0 {
+		if err := s.backup.Prune(ctx, sc, lg); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	err = errors.Join(errs...)
+	msg := ""
+	if err != nil {
+		msg = truncate(err.Error(), 1000)
+	}
+	s.store.ScheduleRan(context.WithoutCancel(ctx), sc.ID, time.Now(), msg)
 	return err
 }
 
@@ -184,17 +228,21 @@ func (s *Server) handleCreateBackup(w http.ResponseWriter, r *http.Request, a *a
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.Kind != backup.KindSite && req.Kind != backup.KindDatabase && req.Kind != backup.KindFolder && req.Kind != backup.KindApp {
+	switch req.Kind {
+	case backup.KindSite, backup.KindDatabase, backup.KindFolder, backup.KindApp:
+		if err := s.backup.CheckTarget(r.Context(), req.Kind, req.Target); err != nil {
+			s.opError(w, r, err)
+			return
+		}
+	case backup.KindPanel:
+		req.Target = backup.ServerName()
+	default:
 		writeError(w, http.StatusBadRequest, "bad_request")
-		return
-	}
-	if err := s.backup.CheckTarget(r.Context(), req.Kind, req.Target); err != nil {
-		s.opError(w, r, err)
 		return
 	}
 	user, ip := a.user.Username, clientIP(r)
 	job, err := s.jobs.Start("backup", req.Target, 6*time.Hour, func(ctx context.Context, j *jobs.Job) error {
-		err := s.runBackup(ctx, req.Kind, req.Target, nil, req.Remote, j)
+		err := s.runBackup(ctx, req.Kind, req.Target, req.Remote, j)
 		action := "backup_created"
 		if err != nil {
 			action = "backup_failed"
@@ -233,6 +281,11 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request, a *
 	b, err := s.store.BackupByID(r.Context(), id)
 	if err != nil {
 		s.opError(w, r, err)
+		return
+	}
+	if b.Kind == backup.KindPanel {
+		// Restored item by item, after a preview (panel-restore).
+		s.opError(w, r, usererr.New("backup_is_panel"))
 		return
 	}
 	if req.Confirm != b.Target {
@@ -372,19 +425,22 @@ func (s *Server) handleDeleteBackup(w http.ResponseWriter, r *http.Request, a *a
 
 func (s *Server) handleCreateSchedule(w http.ResponseWriter, r *http.Request, a *authed) {
 	var req struct {
-		Kind      string `json:"kind"`
-		Target    string `json:"target"`
-		Frequency string `json:"frequency"`
-		Hour      int    `json:"hour"`
-		Weekday   int    `json:"weekday"`
-		Keep      int    `json:"keep"`
-		Remote    bool   `json:"remote"`
+		Kind       string   `json:"kind"`
+		Target     string   `json:"target"` // "*": all websites, databases or apps
+		Frequency  string   `json:"frequency"`
+		Hour       int      `json:"hour"`
+		Weekday    int      `json:"weekday"`
+		EveryHours int      `json:"every_hours"` // for frequency "hourly"
+		Keep       int      `json:"keep"`
+		Remote     bool     `json:"remote"`
+		Exclude    []string `json:"exclude"` // website files to leave out
+		Skip       []string `json:"skip"`    // websites or databases an "all" schedule leaves out
 	}
-	if !decodeJSON(w, r, &req) {
+	if !decodeJSONLimit(w, r, &req, 256<<10) {
 		return
 	}
 	sc := &store.Schedule{Kind: req.Kind, Target: req.Target, Frequency: req.Frequency, Hour: req.Hour,
-		Weekday: req.Weekday, Keep: req.Keep, Remote: req.Remote}
+		Weekday: req.Weekday, EveryHours: req.EveryHours, Keep: req.Keep, Remote: req.Remote, Exclude: req.Exclude, Skip: req.Skip}
 	if err := s.backup.CheckSchedule(r.Context(), sc); err != nil {
 		s.opError(w, r, err)
 		return
@@ -618,7 +674,8 @@ func (s *Server) handleRemoveDrive(w http.ResponseWriter, r *http.Request, a *au
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// RunScheduler starts due scheduled backups every minute until ctx is done.
+// RunScheduler starts due scheduled backups, and the scheduled malware
+// scan (guardTick), every minute until ctx is done.
 // When another job is running, a due backup waits for the next minute.
 func (s *Server) RunScheduler(ctx context.Context) {
 	t := time.NewTicker(time.Minute)
@@ -639,19 +696,39 @@ func (s *Server) RunScheduler(ctx context.Context) {
 				continue
 			}
 			sc := sc
-			_, err := s.jobs.Start("backup", sc.Target, 6*time.Hour, func(ctx context.Context, j *jobs.Job) error {
-				j.Logf("Scheduled backup (%s at %02d:00)", sc.Frequency, sc.Hour)
-				err := s.runBackup(ctx, sc.Kind, sc.Target, sc, sc.Remote, j)
+			target, timeout := sc.Target, 6*time.Hour
+			if sc.Target == backup.AllTargets {
+				target, timeout = sc.Kind+" *", 24*time.Hour
+			}
+			_, err := s.jobs.Start("backup", target, timeout, func(ctx context.Context, j *jobs.Job) error {
+				// Scheduled backups yield to the websites (nice, ionice).
+				backup.LowerPriority()
+				j.Logf("Scheduled backup (%s)", describeSchedule(sc))
+				err := s.runSchedule(ctx, sc, j)
 				action := "backup_created"
 				if err != nil {
 					action = "backup_failed"
 				}
-				s.audit(ctx, "system", action, "", sc.Target)
+				s.audit(ctx, "system", action, "", target)
 				return err
 			})
 			if err != nil {
 				break // busy: try again next minute
 			}
 		}
+		// The malware scan schedule and the website jails (guard.go).
+		s.guardTick(ctx)
 	}
+}
+
+// describeSchedule says when a schedule runs, for its job log.
+func describeSchedule(sc *store.Schedule) string {
+	at := fmt.Sprintf("%02d:%02d", sc.Hour, backup.ScheduleMinute(sc))
+	switch sc.Frequency {
+	case backup.Hourly:
+		return fmt.Sprintf("every %d hours from %s", sc.EveryHours, at)
+	case backup.Weekly:
+		return fmt.Sprintf("weekly on day %d at %s", sc.Weekday, at)
+	}
+	return "daily at " + at
 }

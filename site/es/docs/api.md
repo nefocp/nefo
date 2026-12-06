@@ -47,9 +47,9 @@ Una clave de solo lectura puede leer estas rutas, y solo estas. Cualquier otra r
 | Bases de datos | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Copias de seguridad | `/api/backups`, `/api/backups/remote-scan` |
 
-Estas respuestas ocultan los secretos, como las páginas del propio panel: los tokens y contraseñas de las alertas, la contraseña del relé de correo, el token de Cloudflare y las credenciales del almacenamiento remoto.
+Estas respuestas ocultan los secretos, como las páginas del propio panel: los tokens y contraseñas de las alertas, la contraseña del relé de correo, las credenciales de los proveedores de DNS y las credenciales del almacenamiento remoto.
 
-Se le niegan a una clave de solo lectura, entre otros: los registros de las tareas (`/api/jobs`), el registro de actividad (`/api/audit`), los registros de servicios, sitios web, aplicaciones, contenedores, daemons y tareas cron, el registro de consultas lentas, los inicios de sesión SSH, los procesos en ejecución, las tareas cron y los daemons (sus comandos), los archivos de Compose, el administrador de archivos, la configuración de Nginx, los resultados del análisis de malware, las claves y valores de Redis, las contraseñas de Redis, los administradores de WordPress, la configuración del despliegue desde Git, las importaciones, las contraseñas de bases de datos y aplicaciones, las exportaciones de bases de datos y las descargas de copias de seguridad.
+Se le niegan a una clave de solo lectura, entre otros: los registros de las tareas (`/api/jobs`), el registro de actividad (`/api/audit`), los registros de servicios, sitios web, aplicaciones, contenedores, daemons y tareas cron, el registro de consultas lentas, los inicios de sesión SSH, los procesos en ejecución, las tareas cron y los daemons (sus comandos), los archivos de Compose, el administrador de archivos, la vista **Uso del disco**, la configuración de Nginx, los resultados del análisis de malware, las claves y valores de Redis, las contraseñas de Redis, los administradores de WordPress, la configuración del despliegue desde Git, las importaciones, las contraseñas de bases de datos y aplicaciones, las exportaciones de bases de datos y las descargas de copias de seguridad.
 
 ## Crear una clave {#create-a-key}
 
@@ -87,7 +87,7 @@ Las tareas largas, como las copias de seguridad, los despliegues y los certifica
 { "id": "a1b2c3", "kind": "backup", "target": "example.com", "status": "running", "log": [], "started": "…" }
 ```
 
-Consulta `GET /api/jobs/{id}` hasta que su `status` sea `succeeded` o `failed`; `log` contiene sus líneas y `error`, el motivo del fallo. El panel ejecuta una tarea a la vez: mientras se ejecuta otra, una nueva responde `409` con `busy`.
+Consulta `GET /api/jobs/{id}` hasta que su `status` sea `succeeded` o `failed`; `log` contiene sus líneas y `error`, el motivo del fallo. El panel ejecuta una tarea a la vez: mientras se ejecuta otra, una nueva responde `409` con `busy`. Un análisis del uso del disco se ejecuta junto a las demás tareas, un análisis a la vez.
 
 ## Ejemplos {#examples}
 
@@ -145,7 +145,7 @@ Para obtener un certificado gratuito de Let's Encrypt (consulta [Certificados SS
 curl -s -X POST -H "Authorization: Bearer $NEFO_KEY" "$NEFO/api/sites/3/ssl"
 ```
 
-Responde `202` con la tarea. Para validar en cambio mediante el DNS de Cloudflare, que necesitan los nombres comodín, envía `-H "Content-Type: application/json" -d '{"dns": true}'`.
+Responde `202` con la tarea. Para validar en cambio mediante DNS, en el proveedor de DNS que aloja el dominio, como necesitan los nombres comodín, envía `-H "Content-Type: application/json" -d '{"dns": true}'`.
 
 Para instalar tu propio certificado, como uno renovado en otro servidor, envía el certificado con su cadena y la clave privada, en PEM, hasta 256 KB en total. `jq` construye el JSON a partir de los archivos:
 
@@ -175,7 +175,7 @@ Los errores son JSON, como `{"error": "invalid_api_key"}`, algunos con un `detai
 
 Un intento fallido con una clave cuenta como un inicio de sesión fallido, en el mismo contador (consulta [Límites de inicio de sesión](./security#sign-in-limits)): 5 fallos en 15 minutos bloquean la dirección durante 15 minutos, para las claves y para la página de inicio de sesión. Una clave válida no pone el contador a cero.
 
-Cada fallo aparece en **Cuenta** → **Actividad reciente** como "Inicio de sesión fallido", con el motivo: `unknown API key`, `API key expired` o `API key not allowed from this address`. El jail del panel de fail2ban los lee, así que bloquea una dirección que sigue intentando adivinar (consulta [Protección contra fuerza bruta](./security#brute-force-protection-fail2ban)).
+Cada fallo aparece en **Cuenta** → **Actividad reciente** como "Inicio de sesión fallido", con el motivo: `unknown API key`, `API key expired` o `API key not allowed from this address`. La jail del panel de fail2ban los lee, así que bloquea una dirección que sigue intentando adivinar (consulta [Protección contra fuerza bruta](./security#brute-force-protection-fail2ban)).
 
 ## El registro de actividad {#the-activity-log}
 

@@ -1,13 +1,13 @@
 ---
 title: Thư và cảnh báo
-description: Cho website gửi email qua nhà cung cấp SMTP, và nhận cảnh báo qua Telegram, email, Discord, Slack hoặc webhook khi máy chủ cần bạn chú ý hoặc khi có người đăng nhập.
+description: Cho website gửi email qua nhà cung cấp SMTP, và nhận cảnh báo qua Telegram, email, Discord, Slack hoặc webhook khi máy chủ cần bạn chú ý, khi có người đăng nhập hoặc khi một tên miền sắp hết hạn, cùng một báo cáo hằng ngày.
 ---
 
 # Thư và cảnh báo
 
-Nefo không có mail server. Website gửi email qua Postfix, đóng vai trò relay chỉ gửi, tới nhà cung cấp SMTP của bạn (Gmail, SendGrid, Amazon SES và các nhà cung cấp khác). Cảnh báo đến với bạn qua Telegram, email, Discord, Slack hoặc webhook có chữ ký khi CPU, bộ nhớ hoặc ổ đĩa lên cao, một dịch vụ bị dừng, một lần sao lưu thất bại, một website không phản hồi, hoặc có người đăng nhập.
+Nefo không có mail server. Website gửi email qua Postfix, đóng vai trò relay chỉ gửi, tới nhà cung cấp SMTP của bạn (Gmail, SendGrid, Amazon SES và các nhà cung cấp khác). Cảnh báo đến với bạn qua Telegram, email, Discord, Slack hoặc webhook có chữ ký khi CPU, bộ nhớ hoặc ổ đĩa lên cao, một dịch vụ bị dừng, một lần sao lưu thất bại, một website không phản hồi, có người đăng nhập, hoặc một tên miền sắp hết hạn. Một báo cáo ngắn hằng ngày cũng có thể gửi đến bạn theo cách đó.
 
-Trang này nói về cả hai việc: gửi email từ website, và cảnh báo. Để thiết lập bản ghi DNS của nhà cung cấp email (MX, SPF, DMARC), xem [DNS (Cloudflare)](./dns#set-up-email-records).
+Trang này nói về cả hai việc: gửi email từ website, và cảnh báo. Để thiết lập bản ghi DNS của nhà cung cấp email (MX, SPF, DMARC), xem [DNS](./dns#set-up-email-records).
 
 ## Không có mail server, và đó là chủ ý {#no-mail-server-by-design}
 
@@ -96,11 +96,28 @@ Panel kiểm tra máy chủ mỗi phút. Mỗi sự cố được báo một l�
 | **Đăng nhập panel** | có người đăng nhập panel: mọi lần, hoặc chỉ khi từ địa chỉ mới | **Không báo** |
 | **Báo cho tôi khi lần kiểm tra hằng ngày thấy vấn đề mới** (ở trang **Kiểm tra bảo mật**) | lần [kiểm tra bảo mật](./security-check) hằng ngày thấy một vấn đề nghiêm trọng hoặc cảnh báo mới | tắt |
 | **Báo cho tôi khi file PHP thay đổi** (tab **Khóa file** của website) | lần kiểm tra hằng ngày của một website đang khóa thấy file PHP bị sửa, thêm hoặc xóa (xem [Khóa file](./website-protection#alerts-when-php-files-change)) | tắt |
+| **Báo trước 30, 14, 7 và 1 ngày khi tên miền của website sắp hết hạn** (ở mục **Tên miền hết hạn**) | tên miền của một website sẽ hết hạn sau 30, 14, 7 hoặc 1 ngày, hoặc đã hết hạn (xem [Cảnh báo tên miền hết hạn](#domain-expiry)) | tắt |
 
 - Đặt ngưỡng là 0 để tắt. Các ngưỡng khác phải từ 10 đến 100.
 - Các dịch vụ được theo dõi là web server (Nginx, Apache hoặc OpenLiteSpeed), PHP-FPM, MariaDB hoặc MySQL, PostgreSQL, Redis, Memcached và fail2ban, nếu đã cài.
 - Panel chỉ bắt đầu kiểm tra khi có ít nhất một kênh nhận tin.
 - Theo dõi website được bật riêng cho từng website, và vẫn chạy khi chưa có kênh nào: tab **Theo dõi** hiện kết quả. Cảnh báo website không phản hồi cũng được báo lại mỗi 6 giờ như các cảnh báo khác. Xem [Website](./websites#monitoring).
+
+### Tiến trình dùng nhiều nhất trong cảnh báo CPU và bộ nhớ {#top-processes}
+
+Cảnh báo CPU hoặc bộ nhớ kết thúc bằng 5 tiến trình dùng nhiều CPU hoặc bộ nhớ nhất vào lúc gửi cảnh báo: tên chương trình, user chạy nó, mã tiến trình (PID) và phần nó chiếm. Ví dụ:
+
+```
+[server1] ⚠️ CPU usage has been 97% on average for 5 minutes.
+Top processes by CPU:
+- php-fpm8.3 (shop, PID 4121): 61% CPU
+- mariadbd (mysql, PID 812): 22% CPU
+- nginx (www-data, PID 950): 4% CPU
+- node (app, PID 3307): 2% CPU
+- fail2ban-server (root, PID 640): 1% CPU
+```
+
+Với bộ nhớ, mỗi dòng hiện lượng bộ nhớ theo MB và phần trăm, ví dụ `412 MB, 21%`. Chỉ tên chương trình được gửi đi, không bao giờ gửi dòng lệnh của nó, vì dòng lệnh có thể chứa mật khẩu. Danh sách chỉ được đọc khi có cảnh báo gửi đi (mất nửa giây); giữa các lần đó panel không ghi lại tiến trình nào. Tin báo sự cố đã được khắc phục không kèm danh sách.
 
 ### Cảnh báo đăng nhập {#sign-in-alerts}
 
@@ -135,6 +152,72 @@ Cách hoạt động:
 - Nếu panel đã dừng hơn một giờ, khi chạy lại nó chỉ đọc một giờ gần nhất của log SSH.
 - Lần thử thất bại là sai mật khẩu và tên tài khoản không tồn tại. Khi đã tắt đăng nhập bằng mật khẩu, key bị từ chối không được tính. Mỗi giờ chỉ gửi tối đa một cảnh báo về loạt lần thử thất bại.
 - Muốn chặn các địa chỉ cứ thử mãi, hãy cài fail2ban ở trang **Tường lửa & SSH**. Xem [Chống dò mật khẩu](./security#brute-force-protection-fail2ban).
+
+### Cảnh báo tên miền hết hạn {#domain-expiry}
+
+Nhận cảnh báo trước khi tên miền của website hết hạn ở registry (đơn vị quản lý đuôi tên miền đó), để kịp gia hạn.
+
+1. Vào **Cài đặt** → **Cảnh báo** và thiết lập ít nhất một kênh.
+2. Ở mục **Tên miền hết hạn**, đánh dấu **Báo trước 30, 14, 7 và 1 ngày khi tên miền của website sắp hết hạn**.
+3. Bấm **Lưu**.
+
+```
+[server1] 📅 The domain example.com expires in 14 days, on 2027-01-13. Websites: shop.example.com. Renew it at your registrar.
+```
+
+Cách hoạt động:
+
+- Panel kiểm tra tên miền đã đăng ký của mỗi website và các tên miền phụ của nó: `shop.example.com` và `www.example.com` được tính là `example.com`, còn `example.co.uk` là chính nó. Tên miền thử nghiệm (`.test`, `.local`, `.internal` và tương tự) và địa chỉ IP không bao giờ được kiểm tra.
+- Panel hỏi registry qua RDAP, giao thức kế nhiệm WHOIS, mỗi tên miền một lần mỗi ngày, rải đều trong ngày, nhiều nhất một yêu cầu mỗi phút. Danh sách các registry lấy từ IANA và được tải về mỗi tháng một lần. Panel không bao giờ dùng WHOIS.
+- **Quyền riêng tư:** mỗi registry thấy địa chỉ của máy chủ này và những tên miền được hỏi; IANA, khi tải danh sách, chỉ thấy địa chỉ. Vì vậy việc kiểm tra mặc định là tắt.
+- Một số tên miền quốc gia không có máy chủ RDAP, như `.io`, `.de`, `.vn`, `.co`, `.me`, `.jp`, `.ru` và `.eu`. Ngày hết hạn của chúng hiện là không rõ, và panel không gửi cảnh báo cho chúng.
+- Mỗi cảnh báo chỉ gửi một lần: trước ngày hết hạn 30, 14, 7 và 1 ngày, và thêm một lần khi tên miền đã hết hạn. Tên miền được phát hiện khi đã hết hạn chỉ nhận cảnh báo cuối cùng đó. Nếu tên miền được gia hạn, các cảnh báo bắt đầu lại theo ngày mới.
+- Ở tab **Tổng quan** của website, **Đăng ký tên miền** hiện ngày hết hạn và số ngày còn lại. **Không kiểm tra** bỏ website đó ra khỏi việc kiểm tra. Xem [Website](./websites#open-a-website-s-settings).
+- Khi panel không kết nối được tới một registry, nó thử lại sau 6 giờ và giữ ngày đã biết gần nhất.
+
+### Báo cáo hằng ngày {#daily-report}
+
+Mỗi ngày một lần, panel có thể gửi một bản tóm tắt ngắn về 24 giờ qua, qua các kênh cảnh báo.
+
+1. Vào **Cài đặt** → **Cảnh báo** và thiết lập ít nhất một kênh.
+2. Ở mục **Báo cáo hằng ngày**, đánh dấu **Gửi báo cáo hằng ngày**.
+3. Chọn giờ ở ô **Lúc**, theo múi giờ của máy chủ (đặt ở trang [Hệ thống](./os)). Mặc định là 08:00.
+4. Tùy chọn: đánh dấu các kênh ở mục **Gửi qua**. Nếu không đánh dấu kênh nào, báo cáo được gửi tới mọi kênh đã thiết lập.
+5. Bấm **Lưu**. **Gửi thử báo cáo** gửi ngay một báo cáo về 24 giờ qua, theo cài đặt đã lưu.
+
+Báo cáo là văn bản thuần, vừa trong một tin Telegram, Discord hoặc Slack, hoặc một email ngắn có tiêu đề "Daily report:" kèm tên máy chủ. Ví dụ:
+
+```
+[server1] 📊 Daily report, Dec 5 08:00 to Dec 6 08:00
+Server: CPU 12% on average, 85% at most; memory 41%, 63% at most; disk 47% full, 20.8 GB free; swap 120 MB of 2.0 GB used.
+Websites with failed checks: shop.example.com 98.6% up, down now.
+Certificates ending soon: blog.example.com (5 days).
+Domains ending soon: example.com (12 days).
+Backups: 4 made, 1 failed: shop_db.
+Panel sign-ins: 2 (admin from 203.0.113.10 ×2); 5 failed attempts.
+SSH sign-ins: 1 (root from 198.51.100.7); 57 failed attempts.
+Security check: 1 critical, 2 warnings; new: Root can sign in over SSH with a password.
+Updates: 3 security updates waiting (12 in all). A restart is needed to finish installing updates.
+Malware scan: findings in shop.example.com (3).
+— Nefo
+```
+
+| Dòng | Nội dung |
+|---|---|
+| **Server** | CPU và bộ nhớ trung bình và cao nhất, mức dùng và dung lượng còn trống của ổ đĩa, swap |
+| **Websites** | các [website được theo dõi](./websites#monitoring) có lần kiểm tra bị lỗi, kèm tỷ lệ thời gian hoạt động, và hiện có đang không phản hồi hay không |
+| **Certificates ending soon** | chứng chỉ HTTPS hết hạn trong vòng 14 ngày |
+| **Domains ending soon** | tên miền hết hạn trong vòng 30 ngày, khi đã bật cảnh báo tên miền hết hạn |
+| **Backups** | số bản sao lưu đã tạo và bị lỗi |
+| **Panel sign-ins**, **SSH sign-ins** | ai đăng nhập từ đâu, và các lần thử thất bại |
+| **Security check** | các vấn đề còn tồn tại sau lần [kiểm tra bảo mật](./security-check) gần nhất, và các vấn đề mới xuất hiện kể từ báo cáo trước |
+| **Updates** | bản cập nhật hệ thống đang chờ, bản cập nhật bảo mật trước, và máy chủ có cần khởi động lại không |
+| **Malware scan** | các website mà lần quét trong 24 giờ qua phát hiện điều gì đó |
+
+- Một dòng được bỏ đi khi panel không có gì để báo về nó, ví dụ dòng website khi không có website nào được theo dõi, hoặc dòng kiểm tra bảo mật trước lần kiểm tra đầu tiên.
+- Danh sách dài được cắt còn vài tên, theo sau là "and … more", để báo cáo không vượt quá 2000 ký tự, giới hạn của Discord.
+- Báo cáo được gửi mỗi ngày một lần, trong những phút đầu của giờ đã chọn. Nếu panel bị dừng suốt cả giờ đó, báo cáo của ngày hôm đó bị bỏ qua. Múi giờ đổi ở trang [Hệ thống](./os) áp dụng ngay cho báo cáo tiếp theo. Thay đổi làm bên ngoài panel cũng được áp dụng nếu nó thay `/etc/localtime`, như `timedatectl`; nếu không thì chỉ sau khi panel khởi động lại.
+- Báo cáo không tự chạy việc kiểm tra nào: nó chỉ đọc những gì panel đã biết.
 
 ### Nhận cảnh báo qua Telegram {#get-alerts-by-telegram}
 
@@ -192,7 +275,7 @@ Mỗi cảnh báo là một request `POST` với `Content-Type: application/json
 | `server` | Tên máy chủ (host name) |
 | `text` | Nội dung cảnh báo, không kèm tên máy chủ. Sự cố đã được khắc phục bắt đầu bằng "✅ Resolved:" |
 | `time` | Thời điểm gửi, theo giờ UTC, định dạng RFC 3339 |
-| `kind` | `alert`, hoặc `test` khi bấm **Gửi thử** |
+| `kind` | `alert`, `test` khi bấm **Gửi thử**, hoặc `report` cho [báo cáo hằng ngày](#daily-report) và khi bấm **Gửi thử báo cáo** |
 
 Mọi câu trả lời 2xx đều được tính là đã gửi. Panel chờ tối đa 10 giây, không đi theo chuyển hướng, và không hiện nội dung bên nhận trả về, chỉ hiện mã trạng thái.
 
@@ -223,7 +306,7 @@ URL của Discord, Slack và webhook chứa token của chúng, nên sau khi lư
 
 ### Gửi cảnh báo thử {#send-a-test-alert}
 
-**Gửi thử** gửi một tin thử qua mọi kênh đã lưu. Nút này dùng cài đặt đã lưu, nên hãy chọn **Lưu** trước. Kết quả hiện mỗi kênh một dòng, **Telegram**, **Email**, **Discord**, **Slack** hoặc **Webhook**, kèm **đã gửi** hoặc nội dung lỗi. Nếu chưa có kênh nào, panel báo "Hãy cấu hình một kênh nhận tin rồi lưu trước."
+**Gửi thử** gửi một tin thử qua mọi kênh đã lưu. **Gửi thử báo cáo** gửi một [báo cáo hằng ngày](#daily-report) theo cách tương tự, qua các kênh của báo cáo. Cả hai nút đều dùng cài đặt đã lưu, nên hãy chọn **Lưu** trước. Kết quả hiện mỗi kênh một dòng, **Telegram**, **Email**, **Discord**, **Slack** hoặc **Webhook**, kèm **đã gửi** hoặc nội dung lỗi. Nếu chưa có kênh nào, panel báo "Hãy cấu hình một kênh nhận tin rồi lưu trước."
 
 Với Discord, Slack và webhook, lỗi sẽ là một trong các trường hợp sau:
 

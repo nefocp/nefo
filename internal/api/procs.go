@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"runtime"
@@ -8,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/nefocp/nefo/internal/daemons"
+	"github.com/nefocp/nefo/internal/hosting"
 	"github.com/nefocp/nefo/internal/procs"
 	"github.com/nefocp/nefo/internal/run"
 )
@@ -38,6 +40,10 @@ func (s *Server) daemonsManager() *daemons.Manager {
 	m, ok := daemonsManagers[s]
 	if !ok {
 		m = daemons.New(s.store, run.System{})
+		// Its ports: none that a website, app, service or other program has.
+		m.SetPortCheck(func(ctx context.Context, port int, id int64) error {
+			return s.hosting.CheckListenPort(ctx, port, hosting.PortOwner{Daemon: true, DaemonID: id})
+		})
 		daemonsManagers[s] = m
 	}
 	return m

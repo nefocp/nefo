@@ -113,7 +113,8 @@ Before it saves a project, and before every start and update, the panel asks Com
 | Refused | Why |
 |---|---|
 | `privileged: true` | A privileged container has full control of the server |
-| `network_mode`, `pid`, `ipc`, `userns_mode` or `cgroup` set to `host` | The container would share the server's own namespace |
+| `network_mode`, `pid`, `ipc`, `userns_mode` or `cgroup` set to `host`, or a network named `host` or with the `host` driver | The container would share the server's own namespace |
+| `network_mode`, `pid` or `ipc` set to `container:<name>` for a container outside the project | The container would share another container's network or processes. For a service of the same project, use `service:<name>` |
 | Any `cap_add` | Extra container privileges |
 | Any `devices` or `device_cgroup_rules` | Host devices given to a container |
 | `security_opt` other than `no-new-privileges` | Options such as `seccomp=unconfined` or `apparmor=unconfined` weaken the container's confinement |
@@ -158,7 +159,7 @@ A website can forward its visitors to a container's port on `127.0.0.1`. The web
 6. Leave **Start command (optional)** empty: Docker runs the app.
 7. Select **Create website**.
 
-The port must be between 1024 and 65535, and not the panel's port, 3306 (MariaDB), 6379 (Redis) or 7809 (where Nefo 0.25 and older received Git webhooks). Two app websites can't use the same port.
+The port must be between 1024 and 65535, and not the panel's port, 3306 (MariaDB), 5432 (PostgreSQL), 6379 (Redis), 11211 (Memcached), 33060 (MySQL's X protocol) or 7809 (where Nefo 0.25 and older received Git webhooks). Two app websites can't use the same port, and an app website can't use the port of a [background program](./system#background-programs).
 
 Then get a certificate for the site, see [SSL certificates](./ssl). See [Websites](./websites) for the site's other settings.
 

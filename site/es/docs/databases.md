@@ -1,6 +1,6 @@
 ---
 title: Bases de datos
-description: Instala MariaDB o MySQL, elige una versión de MariaDB, actualiza MariaDB, cambia entre MariaDB y MySQL, crea bases de datos, importa y exporta SQL, permite el acceso remoto, lee el registro de consultas lentas y usa Adminer, phpMyAdmin y el explorador de claves de Redis.
+description: Instala MariaDB o MySQL, elige una versión de MariaDB, actualiza MariaDB, cambia entre MariaDB y MySQL, crea bases de datos, importa y exporta SQL, comprueba y repara tablas, restaura una base de datos eliminada, permite el acceso remoto, lee el registro de consultas lentas y usa Adminer, phpMyAdmin y el explorador de claves de Redis.
 ---
 
 # Bases de datos
@@ -12,8 +12,10 @@ Esta página trata de:
 - elegir MariaDB o MySQL y una versión de MariaDB, instalarlo, cómo lo ajusta Nefo para un servidor pequeño, actualizar MariaDB y cambiar de uno a otro;
 - crear bases de datos, mostrar sus datos de acceso y cambiar contraseñas;
 - la importación y exportación de SQL;
+- comprobar, reparar y optimizar tablas;
 - el acceso remoto para una base de datos a la vez;
 - el registro de consultas lentas;
+- eliminar una base de datos y restaurarla en los días siguientes;
 - Adminer y phpMyAdmin, interfaces de bases de datos en tu navegador;
 - el explorador de claves de Redis, en la pestaña **Redis** de la misma página, y el estado de Memcached.
 
@@ -317,6 +319,30 @@ El archivo solo puede contener SQL. Los comandos propios del cliente, como `\!` 
 Si el archivo usa otra base de datos, por ejemplo con `USE other_db`, `CREATE DATABASE other_db` o `INSERT INTO other_db.posts`, MariaDB rechaza esa sentencia y la importación se detiene con un mensaje que empieza por "El archivo SQL usa otra base de datos, other_db." Lo que el archivo hizo antes de esa línea se queda en la base de datos. Quita del archivo las líneas `CREATE DATABASE` y `USE`, o vuelve a exportar la base de datos sin `--databases`, y luego impórtala de nuevo con **Vaciar primero la base de datos (eliminar todas sus tablas)** marcada. Las líneas `CREATE DATABASE` y `USE` que nombran esta misma base de datos no son un problema.
 :::
 
+## Comprobar y reparar tablas {#tables-and-repair}
+
+Abre el menú de la base de datos y selecciona **Tablas y reparación**. La ventana enumera las tablas de la base de datos con su **Motor**, **Filas**, **Datos**, **Índices** y espacio **Sin usar** (el espacio que las filas eliminadas dejaron en la tabla). El número de filas de las tablas InnoDB es una estimación.
+
+Marca tablas para trabajar con ellas, o no marques ninguna para trabajar con todas, y luego selecciona:
+
+| Botón | Qué hace |
+|---|---|
+| **Comprobar** | Busca tablas dañadas (`CHECK TABLE`) |
+| **Reparar** | Repara las tablas MyISAM y Aria (`REPAIR TABLE`) |
+| **Optimizar** | Reconstruye las tablas para devolver el espacio de las filas eliminadas (`OPTIMIZE TABLE`) |
+| **Analizar** | Actualiza las estadísticas que usa el servidor para planificar las consultas (`ANALYZE TABLE`) |
+| **Convertir a InnoDB** | Copia las tablas MyISAM y Aria en tablas InnoDB (`ALTER TABLE … ENGINE=InnoDB`) |
+
+Cada uno se ejecuta como una tarea. Su registro muestra lo que dijo el servidor sobre cada tabla y termina con un recuento, como "Done in 3s: 12 OK, 0 with notes, 0 with warnings, 1 with errors".
+
+El panel ejecuta `mariadb-check` (`mysqlcheck` en MySQL) como el usuario propio de la base de datos, que solo puede acceder a esta base de datos. Su contraseña va a un archivo temporal que solo root puede leer, nunca a la línea de comandos. Si el panel no conoce la contraseña de ese usuario, dale primero una nueva con **Contraseña nueva**.
+
+Las tablas InnoDB se reparan solas cuando MariaDB arranca, así que **Reparar** informa que no lo admiten. Una tabla InnoDB dañada necesita una restauración desde una copia de seguridad.
+
+::: warning
+**Optimizar** y **Convertir a InnoDB** reconstruyen cada tabla, y la tabla queda bloqueada mientras tanto: puede que el sitio web tenga que esperar. Ejecútalos cuando el sitio web tenga poco tráfico. **Optimizar** necesita un espacio libre en disco de aproximadamente el tamaño de la tabla más grande, más 100 MB; una conversión necesita aproximadamente el doble del tamaño de las tablas. El panel se niega cuando el disco tiene menos. Haz una copia de seguridad antes de una conversión: InnoDB resiste mejor las caídas y bloquea filas en lugar de tablas enteras, pero ocupa más espacio en disco.
+:::
+
 ## Permitir el acceso remoto {#allow-remote-access}
 
 De forma predeterminada, MariaDB solo acepta conexiones desde el propio servidor. Puedes permitir que direcciones elegidas se conecten a una base de datos, por ejemplo una herramienta de informes en la computadora de tu oficina.
@@ -550,11 +576,33 @@ El explorador inicia sesión con la cuenta propia del panel, por el socket Unix.
 1. Abre el menú de la base de datos y selecciona **Eliminar**.
 2. Escribe el nombre de la base de datos para confirmar y selecciona **Eliminar**.
 
+Esto elimina la base de datos, todas sus tablas y su usuario. Con ella se van sus usuarios remotos, sus reglas de firewall y sus programaciones de copias de seguridad automáticas. Las copias de seguridad ya hechas se conservan en la página **Copias de seguridad**.
+
+Antes de eliminar nada, Nefo exporta la base de datos a `/var/backups/panel/db-deleted/`, una carpeta que solo root puede leer, y conserva esa copia durante 7 días. La eliminación se ejecuta como una tarea; su registro dice hasta cuándo se conserva la copia. Si la exportación falla, la base de datos no se elimina.
+
+Cuando eliminas un sitio web, sus bases de datos se conservan salvo que marques **Eliminar también sus bases de datos**: se quedan aquí, sin vínculo con ningún sitio web. Restaurar la copia de seguridad del sitio web las vuelve a vincular. Con **Eliminar también sus bases de datos** marcada, las bases de datos del sitio web también van a **Bases de datos eliminadas** (consulta [Eliminar un sitio web](./websites#delete-a-website)).
+
+### Bases de datos eliminadas {#deleted-databases}
+
+La lista **Bases de datos eliminadas**, debajo de las bases de datos, muestra cada copia con su tamaño, cuándo se eliminó la base de datos y en cuántos días se quita la copia.
+
+- **Restaurar** vuelve a crear la base de datos y su usuario con los datos que tenían cuando se eliminó, como una tarea. El usuario recupera su contraseña anterior, y la base de datos su sitio web, si el sitio web todavía existe. El acceso remoto no se vuelve a activar: vuelve a permitir las direcciones en **Acceso remoto**. Si el panel no conocía la contraseña anterior, el usuario recibe una nueva: consúltala con **Mostrar acceso** y ponla en los ajustes del sitio web.
+- **Eliminar ya** elimina la copia. Después ya no se puede restaurar.
+- **Guardar durante** define cuántos días se conservan las copias, de 1 a 90. Selecciona **Guardar**. Las copias más antiguas se eliminan en menos de una hora.
+
+La restauración se rechaza mientras exista una base de datos o un usuario con el mismo nombre ("Ya existe una base de datos o un usuario llamado shop. Elimínalo o cámbiale el nombre y luego restaura."), o cuando el disco tiene menos espacio libre del que necesita la base de datos.
+
+La restauración da al usuario todos los privilegios sobre su propia base de datos, como cuando se creó. Los demás privilegios que tenía el usuario, como los que tenía sobre otras bases de datos, no se le devuelven: el registro de la tarea los enumera.
+
+### Cuando no se puede hacer una copia {#when-no-copy-can-be-made}
+
+El panel necesita espacio para la copia: un espacio libre en disco de aproximadamente el tamaño de la base de datos, más 100 MB. Lo comprueba antes de eliminar nada. Si el disco está demasiado lleno, o MariaDB no está en ejecución, el panel se niega con un mensaje como "No hay suficiente espacio libre en el disco para guardar antes una copia de la base de datos (necesario, libre: 1250 MB, 800 MB)". Libera espacio, o marca **Eliminar sin guardar una copia** y vuelve a seleccionar **Eliminar**.
+
 ::: danger
-Esto elimina la base de datos, todas sus tablas y su usuario. No se puede deshacer. Con ella se van sus usuarios remotos, sus reglas de firewall y sus programaciones de copias de seguridad automáticas. Las copias de seguridad ya hechas se conservan en la página **Copias de seguridad**.
+**Eliminar sin guardar una copia** elimina la base de datos de inmediato, y no se puede deshacer.
 :::
 
-Cuando eliminas un sitio web, sus bases de datos se conservan salvo que marques **Eliminar también sus bases de datos**: se quedan aquí, sin vínculo con ningún sitio web. Restaurar la copia de seguridad del sitio web las vuelve a vincular.
+Desde la API: `DELETE /api/databases/{id}` con `{"confirm": "shop"}` responde 202 con la tarea; agrega `"skip_copy": true` para eliminarla de inmediato sin copia (200). `GET /api/db/deleted` enumera las copias, `POST /api/db/deleted/{id}/restore` restaura una y `DELETE /api/db/deleted/{id}` la elimina.
 
 ## Desinstalar MariaDB {#uninstall-mariadb}
 

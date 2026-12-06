@@ -36,6 +36,9 @@ type Stats struct {
 	Load1      float64 `json:"load1"`
 	Load5      float64 `json:"load5"`
 	Load15     float64 `json:"load15"`
+	// SwapTotal and SwapUsed are in bytes; SwapTotal is 0 without swap.
+	SwapTotal uint64 `json:"swap_total"`
+	SwapUsed  uint64 `json:"swap_used"`
 	// Supported is false on platforms where live stats are not implemented
 	// (anything but Linux, for example when developing on Windows or macOS).
 	Supported bool `json:"supported"`

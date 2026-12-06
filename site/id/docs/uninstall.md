@@ -78,6 +78,16 @@ systemctl daemon-reload
 rm /usr/local/bin/nefo
 ```
 
+Lalu hapus drop-in [filter port](./security-check#bind-filter) untuk PHP-FPM, cron, dan at, serta program-programnya:
+
+```sh
+rm -f /etc/systemd/system/*.service.d/nefo-bind.conf
+systemctl daemon-reload
+rm -rf /sys/fs/bpf/nefo
+```
+
+Layanan yang sedang berjalan tetap memakai filter sampai dimulai ulang. Unit situs web aplikasi dan program latar belakang masih punya baris `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: tanpa programnya, systemd melewati baris itu, dan unit-unit itu dijalankan tanpa filter.
+
 ## 6. Tutup port panel {#_6-close-the-panel-s-port}
 
 Jika ufw aktif, hapus aturan untuk port panel dan port alat basis data. Aturan itu berkomentar `Nefo` dan `Nefo DB tools`.

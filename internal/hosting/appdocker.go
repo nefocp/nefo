@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"os"
 	"path"
 	"path/filepath"
@@ -458,16 +457,17 @@ func (m *Manager) usedAppPorts(ctx context.Context) (map[int]bool, error) {
 	for _, p := range m.reserved {
 		used[p] = true
 	}
-	return used, nil
-}
-
-func portFree(p int) bool {
-	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(p))
+	// The ports background programs may listen on (their bind filter).
+	daemons, err := m.store.ListDaemons(ctx)
 	if err != nil {
-		return false
+		return nil, err
 	}
-	l.Close()
-	return true
+	for _, d := range daemons {
+		for _, p := range d.Ports {
+			used[p] = true
+		}
+	}
+	return used, nil
 }
 
 // appEnv collects an instance's placeholder values.

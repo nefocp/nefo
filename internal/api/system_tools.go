@@ -347,6 +347,7 @@ func (s *Server) handleSoftwareInstall(w http.ResponseWriter, r *http.Request, a
 		}
 		if err == nil {
 			s.audit(ctx, user, "software_installed", ip, id)
+			s.refreshBindFilter(ctx, false) // a new PHP version gets the bind filter (bindfilter.go)
 		}
 		return err
 	})

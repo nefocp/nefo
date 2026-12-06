@@ -196,6 +196,9 @@ func (s *Server) handleWebInstall(w http.ResponseWriter, r *http.Request, a *aut
 		err := s.hosting.InstallServer(ctx, kind, j)
 		if err == nil {
 			s.audit(ctx, user, "web_installed", ip, kind)
+			// PHP-FPM is new: it gets the bind filter now, not at the
+			// next hourly look (bindfilter.go).
+			s.refreshBindFilter(ctx, false)
 		}
 		return err
 	})
@@ -268,8 +271,12 @@ func (s *Server) handleIssueSSL(w http.ResponseWriter, r *http.Request, a *authe
 		s.opError(w, r, hosting.ErrUnsupported)
 		return
 	}
-	// {"dns": true} validates through Cloudflare from now on; no body or
-	// {} keeps the site's choice.
+	if s.hosting.CertificateBusy(id) { // a renewal of it is running
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "ssl_busy", "detail": site.Domain})
+		return
+	}
+	// {"dns": true} validates through the DNS provider account that holds
+	// the site's zone from now on; no body or {} keeps the site's choice.
 	var req struct {
 		DNS *bool `json:"dns"`
 	}
@@ -277,7 +284,8 @@ func (s *Server) handleIssueSSL(w http.ResponseWriter, r *http.Request, a *authe
 		return
 	}
 	user, ip, domain := a.user.Username, clientIP(r), site.Domain
-	job, err := s.jobs.Start("issue_ssl", domain, 10*time.Minute, func(ctx context.Context, j *jobs.Job) error {
+	timeout := hosting.CertificateTimeout(site, hosting.IssueOptions{DNS: req.DNS})
+	job, err := s.jobs.Start("issue_ssl", domain, timeout, func(ctx context.Context, j *jobs.Job) error {
 		err := s.hosting.IssueCertificate(ctx, id, hosting.IssueOptions{DNS: req.DNS}, j)
 		action := "ssl_issued"
 		if err != nil {

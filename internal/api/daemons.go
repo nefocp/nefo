@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/nefocp/nefo/internal/bindfilter"
 	"github.com/nefocp/nefo/internal/daemons"
 	"github.com/nefocp/nefo/internal/store"
 )
@@ -16,7 +17,9 @@ func (s *Server) handleListDaemons(w http.ResponseWriter, r *http.Request, a *au
 		s.opError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"daemons": list, "supported": m.Supported()})
+	// bind_filter: the ports a program may listen on are enforced
+	// (bindfilter.go).
+	writeJSON(w, http.StatusOK, map[string]any{"daemons": list, "supported": m.Supported(), "bind_filter": bindfilter.Enabled()})
 }
 
 // handleSaveDaemon creates a program (POST) or changes one (PUT).
@@ -44,6 +47,13 @@ func (s *Server) handleSaveDaemon(w http.ResponseWriter, r *http.Request, a *aut
 		return
 	}
 	s.audit(r.Context(), a.user.Username, action, clientIP(r), truncate(d.Name+": "+d.Command, 500))
+	// Its ports, when inside the kernel's range for automatic ports, are
+	// kept out of it (hosting.ReserveListenPorts).
+	if len(d.Ports) > 0 && s.hosting.Supported() {
+		if _, err := s.hosting.ReserveListenPorts(context.WithoutCancel(r.Context())); err != nil {
+			s.log.Warn("reserve the listening ports", "err", err)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]int64{"id": d.ID})
 }
 

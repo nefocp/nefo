@@ -68,7 +68,7 @@ Nefo refuses a domain that is not valid (write international names in punycode, 
 
 For the **App (Node.js, Python, Java…) behind a proxy** type, the form asks two more things:
 
-- **Port the app listens on (127.0.0.1)**: a port from 1024 to 65535. Nefo refuses the panel's own port, 3306 (MariaDB), 6379 (Redis), 7809 (where Nefo 0.25 and older received Git webhooks) and a port another app website uses.
+- **Port the app listens on (127.0.0.1)**: a port from 1024 to 65535. Nefo refuses the panel's own port, 3306 (MariaDB), 5432 (PostgreSQL), 6379 (Redis), 11211 (Memcached), 33060 (MySQL's X protocol), 7809 (where Nefo 0.25 and older received Git webhooks), a port another app website uses and a port of a [background program](./system#background-programs). The app may listen on this port only: Nefo's [bind filter](./security-check#bind-filter) refuses it any other. A port in the range Linux takes automatic ports from (32768 to 60999 by default) works too: Nefo reserves it in `net.ipv4.ip_local_reserved_ports`, so that an outgoing connection can't hold it while the app restarts.
 - **Start command (optional)**: one line of at most 1000 characters, such as `node server.js`. Nefo runs it in the website's `app` folder as the website's Linux user, with `PORT`, `HOST=127.0.0.1` and `NODE_ENV=production` set. It runs as the systemd service `panel-app-<user>.service` and restarts 3 seconds after it stops. Leave the command empty if the program is started another way, for example in Docker.
 
 Put your code in `/var/www/example.com/app`, over [SFTP](#sftp-access) or with [Git deploy](./git-deploy), which deploys an app website into this folder. Then, in the website's settings:
@@ -77,7 +77,7 @@ Put your code in `/var/www/example.com/app`, over [SFTP](#sftp-access) or with [
 2. On the **Overview** tab, under **Application program**, click **Install dependencies**. Nefo runs `npm ci` (or `npm install` without a `package-lock.json`) for a `package.json`. For Python it creates the virtual environment `app/.venv` and installs `requirements.txt` with pip. It runs as the website's user, for up to 20 minutes.
 3. Click **Restart** (or **Start**) to run the app with its dependencies.
 
-The **Application program** card appears when the website has a start command. It also has **Stop** and **App logs**. On the **Reverse proxy** tab you can change the port. The web server forwards requests to `127.0.0.1` on that port, with the visitor's address in `X-Real-IP` and `X-Forwarded-For`, and WebSocket connections work. To forward to another server, or to a service on this server that Nefo doesn't start, create a [reverse proxy website](#reverse-proxy-websites) instead.
+The **Application program** card appears when the website has a start command. It also has **Stop** and **App logs**. On the **Reverse proxy** tab you can change the port. The web server forwards requests to `127.0.0.1` on that port, with the visitor's address in `X-Real-IP` and `X-Forwarded-For` (see [What the app or upstream receives](#what-the-app-or-upstream-receives)), and WebSocket connections work. To forward to another server, or to a service on this server that Nefo doesn't start, create a [reverse proxy website](#reverse-proxy-websites) instead.
 
 The websites list has a **Java** filter once a Java app website exists, next to the filters for the other types.
 
@@ -114,7 +114,7 @@ Change them on the website's **Reverse proxy** tab and click **Save**. A new rev
 | **Forward to** | The address, as above. |
 | **Host header sent** | The website's domain sends the domain the visitor asked for: most apps behind a proxy expect it. **The upstream's host** sends the upstream's own name (with its port when it isn't 80 or 443), for a server that answers only to its own name. The upstream's own address in redirects (`Location`) is then changed to the website's. |
 | **WebSocket** | Passes WebSocket connections on (chat, live updates, terminals). |
-| **X-Forwarded-\* headers** | Tells the upstream the visitor's address and whether the request came over HTTPS: `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Real-IP`. When it is off, these headers are removed, also the ones a visitor sends. |
+| **X-Forwarded-\* headers** | Tells the upstream the visitor's address and whether the request came over HTTPS: `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Real-IP` (see below). When it is off, these headers are removed, also the ones a visitor sends. |
 | **Time limit (seconds)** | How long the upstream may take to answer, from 5 to 3600 seconds. The connection itself must open within 30 seconds (or the time limit, if shorter). A slower upstream gets the visitor an error page: 504 with Nginx, 502 with Apache. |
 | **Ignore the upstream's certificate (self-signed)** | Shown for an `https://` address. Accepts any certificate from the upstream. |
 
@@ -123,6 +123,22 @@ Change them on the website's **Reverse proxy** tab and click **Save**. A new rev
 :::
 
 Without that option, Nginx and Apache check an `https://` upstream's certificate against the certificate authorities of the server (`/etc/ssl/certs/ca-certificates.crt`), for the name in the Host header: the website's domain, or the upstream's host if you chose it. A self-signed or expired certificate gets the visitor an error page (502 with Nginx, 500 with Apache).
+
+### What the app or upstream receives
+
+The web server tells the upstream of a reverse proxy website, the program of an [app website](#app-websites-node-js-python) and a Docker app from the [App store](./apps) who the visitor is, as the web server saw it. Forwarding headers that a visitor writes into a request never reach them:
+
+| Header | What it holds |
+|---|---|
+| `X-Forwarded-For` and `X-Real-IP` | The visitor's address, only that one. Behind Cloudflare, with **Visitors come through Cloudflare's proxy** on, the address Cloudflare sends (see [Behind Cloudflare's proxy](#behind-cloudflare-s-proxy)). |
+| `X-Forwarded-Proto` | `https` or `http`, as the request came. |
+| `X-Forwarded-Host` | The domain the visitor asked for. |
+| `CF-Connecting-IP` | With **Visitors come through Cloudflare's proxy** on, the visitor's address, as in `X-Real-IP`. With it off, removed: an app behind Cloudflare that reads this header, such as Umami, sees visitors' addresses only with the setting on. |
+| `Forwarded`, `X-Forwarded-Port`, `X-Forwarded-Prefix`, `X-Forwarded-Ssl`, `True-Client-IP`, `X-Client-IP`, `Client-IP` and `X-Cluster-Client-IP` | Removed. `X-Forwarded-Server` is removed too; Apache sends its own, with the website's domain. |
+
+With **X-Forwarded-\* headers** off, a reverse proxy website sends none of them.
+
+An app that trusts its proxy's headers, for example Express with `trust proxy`, Django or Flask behind a proxy, or Laravel's trusted proxies, then sees each visitor's real address, whether it reads the first or the last address in `X-Forwarded-For`. A visitor can't pose as another address to get around a sign-in limit or an app's address rules. If this server itself sits behind another proxy or a load balancer (other than Cloudflare with the setting above), the app sees that proxy's address. OpenLiteSpeed works differently in a few points: see [With OpenLiteSpeed](#with-openlitespeed).
 
 ### What Nefo refuses
 
@@ -146,8 +162,9 @@ OpenLiteSpeed forwards differently from Nginx and Apache. The **Reverse proxy** 
 
 - It never checks an `https://` upstream's certificate: a self-signed certificate works without the option.
 - The **Time limit (seconds)** isn't applied: OpenLiteSpeed has no limit for a proxied answer.
-- It doesn't send the visitor's address in `X-Forwarded-For`: it sends `X-Forwarded-Host`, and `X-Forwarded-Proto` for HTTPS requests. With **X-Forwarded-\* headers** off, Nefo removes `X-Forwarded-For` (and `X-Real-IP` is always removed); OpenLiteSpeed still sends `X-Forwarded-Host`.
-- WebSocket connections reach the upstream without the address's path (`/live`, not `/app/live`), and don't work with an `https://` upstream.
+- The visitor's address is only in `X-Forwarded-For`: OpenLiteSpeed can't send `X-Real-IP`. `CF-Connecting-IP` is always removed, as the Cloudflare setting isn't available there: behind Cloudflare's proxy, apps (Umami too) get the address of the Cloudflare server the request came through. It also sends `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` with **X-Forwarded-\* headers** off. This applies to app websites and Docker apps too.
+- Over plain HTTP, OpenLiteSpeed passes a visitor's own `X-Forwarded-Proto: https` on, so the upstream may take the request for an HTTPS one. Turn on **Redirect HTTP to HTTPS** (see [SSL certificates](./ssl)) and every request it forwards comes over HTTPS.
+- WebSocket connections reach the upstream without the address's path (`/live`, not `/app/live`), and don't work with an `https://` upstream. They also carry the forwarding headers the visitor sent, besides OpenLiteSpeed's own `X-Forwarded-For`: an app that takes the visitor's address from a WebSocket connection can be given a false one. This applies to app websites and Docker apps too.
 - Paths, the upstream's Host header, the password and blocked addresses work as with the other web servers.
 
 ## Open a website's settings
@@ -162,6 +179,8 @@ Click the domain in the list, or **Settings** at the end of its row. The setting
 | **Operations** | **WordPress** (WordPress sites), **Git deploy** (not for Docker apps), **SFTP**, **Backups**, **Monitoring**, **Traffic**, **Logs**, **Expiry and suspension** |
 
 The **Overview** tab shows the website's **Folder** (with **Open in Files**), its **Linux user**, domains, PHP version or runtime, web server, HTTPS and firewall state. Click **Add a note** to write one line (up to 200 characters) that shows under the domain in the list, such as a client name.
+
+**Domain registration** shows until when the website's domain is registered, and how many days are left, when the [domain expiry alerts](./mail-alerts#domain-expiry) are on; otherwise it links to them. It is checked once a day. **Don't check** leaves this website's domains out of the checks; **Check again** brings them back. Test domains, such as `.test` or `.local`, and IP addresses aren't checked, and the line doesn't show for them.
 
 ## The website's Linux user and folders
 
@@ -183,9 +202,9 @@ The web server and PHP-FPM files that Nefo writes start with "Managed by Nefo. D
 
 On the **Domains** tab, **Extra domain names** lists the other names that open the same website, one per line, such as `www.example.com`. A website can have up to 20. Each name must point to this server and can belong to only one website.
 
-A wildcard such as `*.example.com` answers for every subdomain. Its certificate needs DNS validation through Cloudflare: see [SSL certificates](./ssl).
+A wildcard such as `*.example.com` answers for every subdomain. Its certificate needs DNS validation through the domain's DNS provider: see [SSL certificates](./ssl).
 
-If the domain's DNS is at Cloudflare, **Point DNS here…** on the same tab creates or updates the A (and AAAA) records of all these names, after a preview: see [DNS (Cloudflare)](./dns#point-a-website-to-this-server).
+If the domain's DNS is at a provider connected in **Settings** → **DNS providers**, **Point DNS here…** on the same tab creates or updates the A (and AAAA) records of all these names, after a preview: see [DNS](./dns#point-a-website-to-this-server).
 
 If the website has HTTPS and you change its names, Nefo says "The domain names changed. Get a new certificate so HTTPS covers all of them." Click **Renew certificate**.
 
@@ -207,6 +226,25 @@ The **PHP** tab of a PHP website has these settings:
 For safety, Nefo disables `exec`, `passthru`, `shell_exec`, `system`, `proc_open`, `popen` and `pcntl_exec` on every website, because they let a hacked site run programs on the server. Under **Allow functions that are disabled for safety**, tick one only if an application really needs it.
 
 Click **Save**. If PHP-FPM or the web server rejects the result, Nefo puts the previous settings back. To install other PHP versions or extensions, the ionCube Loader, or to change `php.ini`, see [Software](./software).
+
+### Slow requests {#php-slow-log}
+
+PHP-FPM can write down where a request was in the code, its stack trace, when the request takes longer than a threshold. That shows which function or plugin makes a page slow. Both settings are off by default.
+
+1. Open the website's **PHP** tab and go to **Slow requests**.
+2. Tick **Log requests slower than a threshold** and set **Slower than**, from 1 to 3600 seconds.
+3. Optional: tick **Stop requests that run longer than** and set a number of seconds, from 10 to 3600.
+4. Click **Save**. PHP-FPM reloads the website's pool.
+
+Each slow request then adds an entry to the **PHP slow log** on the **Logs** tab (**Open the slow log** goes there): the time, the script and the functions it was in, newest last. PHP-FPM writes the trace once the request has run for the threshold, and looks about every third of that time, so a request is caught a little after the threshold: with 3 seconds, a request that takes 6 seconds always is.
+
+The log is `/var/log/panel-php-slow/example.com.log`, in a folder that only root can read: the website's code can't read or change it. It is rotated every week, or when it grows past 10 MB, and the 4 newest old logs are kept, compressed. Deleting the website deletes them.
+
+**Stop requests that run longer than** ends a request that runs longer, also while it waits for a database or another server; the visitor then gets an error page. **Longest script run (seconds)**, in the table above, is PHP's own limit, which doesn't count that waiting time. On OpenLiteSpeed, the web server sends a request that PHP-FPM stopped to PHP again, three tries in all: the visitor waits up to three times the limit for the error page, and the script starts again on each try.
+
+::: tip
+Logging slow requests costs nothing while requests are fast. Turn it off when you are done, so the log doesn't grow from requests that are slow on purpose, such as imports.
+:::
 
 ## Rewrite rules and your own directives
 
@@ -257,9 +295,9 @@ When a website's DNS record is proxied by Cloudflare (the orange cloud), every r
 To see each visitor's own address, open **Websites** → (site) → **Block access** and turn on **Visitors come through Cloudflare's proxy**. It is off for every website until you turn it on, and it takes effect at once.
 
 - The web server takes the visitor's address from the `CF-Connecting-IP` header that Cloudflare adds, but only on requests that come from Cloudflare's addresses. Anyone can send that header, so on every other request it is ignored and the sender's own address counts. The setting does no harm on a website that is not behind the proxy.
-- An app website, or the upstream of a reverse proxy website that sends the **X-Forwarded-\* headers**, receives the visitor's address in the `X-Real-IP` header.
+- An app website, a Docker app, or the upstream of a reverse proxy website that sends the **X-Forwarded-\* headers**, receives the visitor's address in `X-Real-IP` and `X-Forwarded-For`, and in `CF-Connecting-IP`, which the web server then sets to the same address: a `CF-Connecting-IP` sent straight to the server, not through Cloudflare, doesn't reach the app. With the setting off, the web server removes `CF-Connecting-IP`, so an app that reads it, such as Umami, sees Cloudflare's address like every other app.
 - Nefo uses the list of Cloudflare's addresses that country blocking uses: a list built into the panel, refreshed from Cloudflare once a month while a website uses either setting. Nothing else runs, and nothing is downloaded while no website uses them.
-- It works on Nginx and Apache. OpenLiteSpeed can only do this for the whole server, and it would also take the address from the `X-Real-IP` or `X-Forwarded-For` headers, which visitors can set themselves through Cloudflare, so the switch is not available there.
+- It works on Nginx and Apache. OpenLiteSpeed can only do this for the whole server, and it would also take the address from the `X-Real-IP` or `X-Forwarded-For` headers, which visitors can set themselves through Cloudflare, so the switch is not available there. Apps there get the address of the Cloudflare server, never `CF-Connecting-IP`.
 - On Apache, [country blocking](./website-protection#behind-cloudflare) already does this while it is on.
 - On Nginx, if the website's own directives (see [Rewrite rules and your own directives](#rewrite-rules-and-your-own-directives)) set `real_ip_header`, Nefo refuses to turn the setting on. Remove those lines first.
 
@@ -271,7 +309,7 @@ To see each visitor's own address, open **Websites** → (site) → **Block acce
 
 ## Expiry date
 
-On the **Expiry and suspension** tab, set an **Expiry date** and click **Save**. The website works until the end of that day (server time); after it, Nefo suspends the site automatically. It checks every hour. Click **Never** to remove the date. In the last 7 days, the list shows "expires" and the date under the domain. This is handy for client sites paid until a date.
+On the **Expiry and suspension** tab, set an **Expiry date** and click **Save**. The website works until the end of that day (server time); after it, Nefo suspends the site automatically. It checks every hour. Click **Never** to remove the date. In the last 7 days, the list shows "expires" and the date under the domain. This is handy for client sites paid until a date. It is the website's own date in the panel, not the registration of its domain: for that, see [Domain expiry alerts](./mail-alerts#domain-expiry).
 
 The same tab has **Suspend this website** to suspend the site now.
 
@@ -309,6 +347,7 @@ The **Logs** tab shows the newest lines of:
 
 - **Access log (Nginx)** and **Error log (Nginx)** (named after your web server)
 - **PHP errors**, for PHP websites (`/var/www/example.com/logs/php-error.log`)
+- **PHP slow log**, for PHP websites, with the requests that were slower than the threshold under [Slow requests](#php-slow-log): the newest entries from the last 1000 lines
 - **App logs**, for app and Docker websites
 
 ## Monitoring
@@ -374,10 +413,10 @@ When the copy is ready, Nefo shows the connection details of the new MariaDB and
 
 The copy of an app website gets, in addition:
 
-- a port of its own, chosen by Nefo, which the app gets in `PORT`. An app that sets its own port must be changed to use the new one;
+- a port of its own, chosen by Nefo, which the app gets in `PORT`. An app that sets its own port must be changed to use the new one. Nefo picks ports below the range Linux takes automatic ports from (32768 to 60999 by default), so an outgoing connection never holds them;
 - the same **Runtime** and **Start command (optional)**; in the command, the old website's folder is replaced with the new one. The copy's service `panel-app-<user>.service` starts once the files and databases are copied;
 - `node_modules` with its links (`node_modules/.bin`), and a Python virtual environment `app/.venv` that works in its new folder: the paths in its scripts, `pyvenv.cfg` and `.pth` files name the copy's folder. The dependencies aren't installed again;
-- the website's background programs, with the same command, folder and variables (paths to the old folder replaced), but **stopped**: until the copy uses databases and queues of its own, they would work on the original's. Start them on the **Background programs** page.
+- the website's background programs, with the same command, folder and variables (paths to the old folder replaced), but **stopped**: until the copy uses databases and queues of its own, they would work on the original's. They get no **Ports it listens on**: a program that listens, such as a websocket server, needs a port other than the original's, set in its own configuration and in that field. Start them on the **Background programs** page.
 
 The runtime must still be installed: a Node.js version, Python or Java removed from the **Software** page is refused before the copy starts.
 
@@ -418,7 +457,7 @@ If a step fails, Nefo removes everything it created for the copy: the website, i
 2. Under **Delete this website**, click **Delete**.
 3. The dialog lists what goes with the website under **Removed with it:** (its Docker app and data, SFTP account, cron jobs, background programs, monitoring, Git deploy settings, backup schedules).
 4. Leave **Back up the website first** ticked (the default), or untick it.
-5. Tick **Also delete its databases** to delete the linked databases too. Unticked (the default), they stay on the **Databases** page, linked to no website.
+5. Tick **Also delete its databases** to delete the linked databases too. Unticked (the default), they stay on the **Databases** page, linked to no website. Ticked, Nefo keeps a copy of each for 7 days under [Deleted databases](./databases#deleted-databases), where you can restore it.
 6. Type the domain to confirm and click **Back up and delete** (or **Delete** without the backup).
 
 ### The backup made first
@@ -453,7 +492,7 @@ Nefo removes:
 - the certificate, the page cache and the web server logs of the site
 - the website's background programs, the cron jobs that run as its user, its backup schedules, its monitoring and its Git deploy settings
 - the website's trash in **Files** and its files quarantined by the malware scanner
-- the linked databases, if you ticked **Also delete its databases**
+- the linked databases, if you ticked **Also delete its databases**: a copy of each is kept under **Deleted databases** on the **Databases** page
 
 Nefo keeps the backups you already made: they stay on the **Backups** page.
 
@@ -461,4 +500,10 @@ WordPress staging copies: deleting a live site that has a staging copy keeps the
 
 While a Git deploy of the website is running, Nefo refuses to delete it ("Another task is running on the server. Wait until it has finished."). With the backup, the task waits for a deploy that started during the backup. If a cleanup step fails, the website is removed from the panel anyway and Nefo lists the steps that failed under "Some cleanup steps failed:" (in the task's log when the backup was made first).
 
-From the API: `DELETE /api/sites/{id}` with `{"confirm": "example.com", "delete_databases": false, "backup_first": true}`. With `backup_first` it answers 202 with the task. Without it, the website is deleted at once (200, with the warnings).
+### When no copy of a database can be made {#when-no-copy-of-a-database-can-be-made}
+
+Copies of the databases need free disk space of about their size, plus 100 MB, and a running database server. Without **Back up the website first**, Nefo checks that before it deletes anything. If a copy can't be made, nothing is deleted and the dialog says why, such as "There is not enough free disk space to keep a copy of the database first". Free some space, or tick **Delete without keeping a copy**, which then appears, and delete again: the databases are then deleted at once, and can't be brought back.
+
+With **Back up the website first**, the backup holds the databases: a database whose copy can't be made is deleted all the same, and the task's log says so.
+
+From the API: `DELETE /api/sites/{id}` with `{"confirm": "example.com", "delete_databases": false, "backup_first": true}`. With `backup_first` it answers 202 with the task. Without it, the website is deleted at once (200, with the warnings), or in a task (202) when databases are deleted and copies kept; add `"skip_db_copy": true` to delete the databases without copies.

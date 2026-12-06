@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -25,14 +27,22 @@ type Backup struct {
 
 // Schedule runs backups automatically.
 type Schedule struct {
-	ID        int64
-	Kind      string
-	Target    string
-	Frequency string // "daily" or "weekly"
-	Hour      int    // 0-23, server time
-	Weekday   int    // 0 = Sunday, for weekly schedules
-	Keep      int    // number of backups to keep
-	Remote    bool   // also upload to remote storage
+	ID     int64
+	Kind   string
+	Target string // a site, database, folder or app; "*" for all of the kind (and for the panel's own backup)
+	// Frequency is "daily", "weekly" or "hourly" (every EveryHours hours,
+	// at the hours Hour, Hour+EveryHours… of each day).
+	Frequency  string
+	Hour       int  // 0-23, server time
+	Weekday    int  // 0 = Sunday, for weekly schedules
+	EveryHours int  // 1, 2, 3, 4, 6, 8 or 12 for hourly schedules; 0 otherwise
+	Keep       int  // number of backups to keep (of each target)
+	Remote     bool // also upload to remote storage
+	// Exclude lists patterns of website files left out of the backups
+	// (see backup/exclude.go); Skip the websites or databases an "all"
+	// schedule leaves out.
+	Exclude   []string
+	Skip      []string
 	LastRunAt time.Time
 	LastError string
 	CreatedAt time.Time
@@ -93,6 +103,13 @@ func (s *Store) BackupsFor(ctx context.Context, kind, target string, scheduleID 
 		ORDER BY created_at DESC, id DESC`, kind, target, scheduleID)
 }
 
+// BackupsBySchedule returns every backup a schedule made, of any target,
+// newest first.
+func (s *Store) BackupsBySchedule(ctx context.Context, scheduleID int64) ([]*Backup, error) {
+	return s.queryBackups(ctx, `SELECT `+backupCols+` FROM backups WHERE schedule_id = ?
+		ORDER BY created_at DESC, id DESC`, scheduleID)
+}
+
 func (s *Store) queryBackups(ctx context.Context, q string, args ...any) ([]*Backup, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -121,13 +138,15 @@ func (s *Store) DeleteBackup(ctx context.Context, id int64) error {
 	return err
 }
 
-const scheduleCols = `id, kind, target, frequency, hour, weekday, keep, remote, last_run_at, last_error, created_at`
+const scheduleCols = `id, kind, target, frequency, hour, weekday, keep, remote, last_run_at, last_error, created_at,
+	every_hours, excludes, skip`
 
 func scanSchedule(row scanner) (*Schedule, error) {
 	var sc Schedule
 	var last, created int64
+	var excludes, skip string
 	err := row.Scan(&sc.ID, &sc.Kind, &sc.Target, &sc.Frequency, &sc.Hour, &sc.Weekday, &sc.Keep, &sc.Remote,
-		&last, &sc.LastError, &created)
+		&last, &sc.LastError, &created, &sc.EveryHours, &excludes, &skip)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -135,6 +154,7 @@ func scanSchedule(row scanner) (*Schedule, error) {
 		return nil, err
 	}
 	sc.LastRunAt, sc.CreatedAt = unixOrZero(last), time.Unix(created, 0)
+	sc.Exclude, sc.Skip = splitLines(excludes), splitLines(skip)
 	return &sc, nil
 }
 
@@ -144,13 +164,20 @@ func (s *Store) CreateSchedule(ctx context.Context, sc *Schedule) error {
 		sc.CreatedAt = time.Now()
 	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO backup_schedules (kind, target, frequency, hour, weekday, keep, remote, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		sc.Kind, sc.Target, sc.Frequency, sc.Hour, sc.Weekday, sc.Keep, boolInt(sc.Remote), sc.CreatedAt.Unix())
+		`INSERT INTO backup_schedules (kind, target, frequency, hour, weekday, keep, remote, created_at, every_hours, excludes, skip)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		sc.Kind, sc.Target, sc.Frequency, sc.Hour, sc.Weekday, sc.Keep, boolInt(sc.Remote), sc.CreatedAt.Unix(),
+		sc.EveryHours, strings.Join(sc.Exclude, "\n"), strings.Join(sc.Skip, "\n"))
 	if err != nil {
 		return err
 	}
 	sc.ID, err = res.LastInsertId()
 	return err
+}
+
+// ScheduleByID returns one schedule.
+func (s *Store) ScheduleByID(ctx context.Context, id int64) (*Schedule, error) {
+	return scanSchedule(s.db.QueryRowContext(ctx, `SELECT `+scheduleCols+` FROM backup_schedules WHERE id = ?`, id))
 }
 
 // ListSchedules returns all schedules.
@@ -184,10 +211,51 @@ func (s *Store) DeleteSchedule(ctx context.Context, id int64) error {
 	return err
 }
 
-// DeleteSchedulesFor removes the schedules of a deleted site, database or app.
+// DeleteSchedulesFor removes the schedules of a deleted site, database or
+// app, and its name from the skip lists of the schedules for all of its
+// kind, so that a later one with the same name is backed up.
 func (s *Store) DeleteSchedulesFor(ctx context.Context, kind, target string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM backup_schedules WHERE kind = ? AND target = ?`, kind, target)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM backup_schedules WHERE kind = ? AND target = ?`, kind, target); err != nil {
+		return err
+	}
+	type skips struct {
+		id   int64
+		list []string
+	}
+	var all []skips
+	rows, err := tx.QueryContext(ctx, `SELECT id, skip FROM backup_schedules WHERE kind = ? AND target = '*' AND skip <> ''`, kind)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var sk skips
+		var skip string
+		if err := rows.Scan(&sk.id, &skip); err != nil {
+			rows.Close()
+			return err
+		}
+		sk.list = splitLines(skip)
+		all = append(all, sk)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, sk := range all {
+		if !slices.Contains(sk.list, target) {
+			continue
+		}
+		left := slices.DeleteFunc(sk.list, func(n string) bool { return n == target })
+		if _, err := tx.ExecContext(ctx, `UPDATE backup_schedules SET skip = ? WHERE id = ?`, strings.Join(left, "\n"), sk.id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // Setting returns a stored setting, or "" when it is not set.

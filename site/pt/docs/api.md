@@ -47,9 +47,9 @@ Uma chave somente leitura pode ler estas rotas, e só elas. Qualquer outra rota 
 | Bancos de dados | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Backups | `/api/backups`, `/api/backups/remote-scan` |
 
-Essas respostas escondem os segredos, como as próprias páginas do painel: os tokens e senhas dos alertas, a senha do relay de e-mail, o token da Cloudflare e as credenciais do armazenamento remoto.
+Essas respostas escondem os segredos, como as próprias páginas do painel: os tokens e senhas dos alertas, a senha do relay de e-mail, as credenciais dos provedores de DNS e as credenciais do armazenamento remoto.
 
-São recusados a uma chave somente leitura, entre outros: os logs de tarefas (`/api/jobs`), o log de atividades (`/api/audit`), os logs de serviços, sites, apps, contêineres, daemons e tarefas cron, o log de consultas lentas, os logins SSH, os processos em execução, as tarefas cron e os daemons (os comandos deles), os arquivos do Compose, o gerenciador de arquivos, a configuração do Nginx, os resultados da verificação de malware, as chaves e valores do Redis, as senhas do Redis, os administradores do WordPress, as configurações de deploy pelo Git, as importações, as senhas de bancos de dados e de apps, as exportações de bancos de dados e os downloads de backups.
+São recusados a uma chave somente leitura, entre outros: os logs de tarefas (`/api/jobs`), o log de atividades (`/api/audit`), os logs de serviços, sites, apps, contêineres, daemons e tarefas cron, o log de consultas lentas, os logins SSH, os processos em execução, as tarefas cron e os daemons (os comandos deles), os arquivos do Compose, o gerenciador de arquivos, a visão **Uso do disco**, a configuração do Nginx, os resultados da verificação de malware, as chaves e valores do Redis, as senhas do Redis, os administradores do WordPress, as configurações de deploy pelo Git, as importações, as senhas de bancos de dados e de apps, as exportações de bancos de dados e os downloads de backups.
 
 ## Criar uma chave {#create-a-key}
 
@@ -87,7 +87,7 @@ As tarefas longas, como backups, deploys e certificados, rodam em segundo plano.
 { "id": "a1b2c3", "kind": "backup", "target": "example.com", "status": "running", "log": [], "started": "…" }
 ```
 
-Consulte `GET /api/jobs/{id}` até o `status` ser `succeeded` ou `failed`; `log` contém as linhas dela e `error`, o motivo da falha. O painel roda uma tarefa por vez: enquanto outra roda, uma nova responde `409` com `busy`.
+Consulte `GET /api/jobs/{id}` até o `status` ser `succeeded` ou `failed`; `log` contém as linhas dela e `error`, o motivo da falha. O painel roda uma tarefa por vez: enquanto outra roda, uma nova responde `409` com `busy`. Uma análise do uso do disco roda ao lado das outras tarefas, uma análise por vez.
 
 ## Exemplos {#examples}
 
@@ -145,7 +145,7 @@ Para obter um certificado gratuito do Let's Encrypt (veja [Certificados SSL](./s
 curl -s -X POST -H "Authorization: Bearer $NEFO_KEY" "$NEFO/api/sites/3/ssl"
 ```
 
-Ela responde `202` com a tarefa. Para validar pelo DNS do Cloudflare, que os nomes wildcard exigem, envie `-H "Content-Type: application/json" -d '{"dns": true}'`.
+Ela responde `202` com a tarefa. Para validar pelo DNS, no provedor de DNS que hospeda o domínio, o que os nomes wildcard exigem, envie `-H "Content-Type: application/json" -d '{"dns": true}'`.
 
 Para instalar o seu próprio certificado, como um renovado em outro servidor, envie o certificado com a cadeia e a chave privada, em PEM, com até 256 KB no total. O `jq` monta o JSON a partir dos arquivos:
 

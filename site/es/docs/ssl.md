@@ -1,13 +1,13 @@
 ---
 title: Certificados SSL
-description: Obtén certificados gratuitos de Let's Encrypt, certificados comodín mediante el DNS de Cloudflare, o instala los tuyos, y soluciona los fallos habituales.
+description: Obtén certificados gratuitos de Let's Encrypt, certificados comodín mediante tu proveedor de DNS, o instala los tuyos, y soluciona los fallos habituales.
 ---
 
 # Certificados SSL
 
-Nefo obtiene con un clic un certificado gratuito de Let's Encrypt para cada sitio web y lo renueva por su cuenta. También puede obtener certificados comodín mediante el DNS de Cloudflare, instalar un certificado que ya tienes, redirigir HTTP a HTTPS y enviar HSTS. Antes de cada solicitud comprueba que cada nombre llega al servidor, así que los intentos fallidos no cuentan para los límites de Let's Encrypt.
+Nefo obtiene con un clic un certificado gratuito de Let's Encrypt para cada sitio web y lo renueva por su cuenta. También puede obtener certificados comodín mediante la API de tu proveedor de DNS, instalar un certificado que ya tienes, redirigir HTTP a HTTPS y enviar HSTS. Antes de cada solicitud comprueba que cada nombre llega al servidor, así que los intentos fallidos no cuentan para los límites de Let's Encrypt.
 
-Esta página trata de los requisitos, la redirección a HTTPS y HSTS, los certificados comodín mediante el DNS de Cloudflare, la instalación de un certificado que ya tienes, cómo volver a desactivar HTTPS y qué hacer cuando un certificado falla.
+Esta página trata de los requisitos, la redirección a HTTPS y HSTS, los certificados comodín mediante DNS, la instalación de un certificado que ya tienes, cómo volver a desactivar HTTPS y qué hacer cuando un certificado falla.
 
 ## Antes de empezar {#before-you-start}
 
@@ -22,7 +22,7 @@ Al activar HTTPS aceptas el [Acuerdo de suscriptor](https://letsencrypt.org/repo
 ## Obtener un certificado gratuito {#get-a-free-certificate}
 
 1. Abre **Sitios web** y luego la pestaña **SSL / HTTPS** del sitio web. En la lista de sitios web, **Activar HTTPS**, en la columna **SSL**, abre la misma pestaña.
-2. En **Certificado gratuito de Let's Encrypt**, deja desmarcada **Validar mediante DNS (Cloudflare)**.
+2. En **Certificado gratuito de Let's Encrypt**, deja desmarcada **Validar mediante DNS**.
 3. Haz clic en **Obtener certificado**.
 
 Un registro muestra los pasos: Nefo comprueba que cada nombre llega a este servidor, le pide el certificado a Let's Encrypt, valida cada nombre y activa HTTPS en el servidor web. Termina con "Done. The certificate is valid until" y la fecha.
@@ -77,35 +77,27 @@ Nefo registra su cuenta de Let's Encrypt sin dirección de correo, así que Let'
 
 Para renovar a mano, por ejemplo después de corregir un problema, haz clic en **Renovar certificado** en la pestaña **SSL / HTTPS**.
 
-## Certificados comodín mediante el DNS de Cloudflare {#wildcard-certificates-through-cloudflare-dns}
+## Certificados comodín mediante DNS {#wildcard-certificates-through-cloudflare-dns}
 
-Un nombre comodín como `*.example.com` solo se puede validar mediante DNS. Nefo lo hace a través de la API de Cloudflare, así que el DNS del dominio debe estar alojado en Cloudflare. La validación por DNS también funciona para un sitio que todavía no es accesible por HTTP, por ejemplo detrás del proxy de Cloudflare. Para un certificado, Nefo solo agrega y quita registros TXT `_acme-challenge`.
+Un nombre comodín como `*.example.com` solo se puede validar mediante DNS. Nefo lo hace a través de la API del proveedor de DNS que aloja el dominio: Cloudflare, DigitalOcean, Hetzner, Vultr, Akamai (Linode), Amazon Route 53, Porkbun, Namecheap o Gandi. La validación por DNS también funciona para un sitio que todavía no es accesible por HTTP, por ejemplo detrás del proxy de Cloudflare. Para un certificado, Nefo solo agrega y quita registros TXT `_acme-challenge`.
 
-### Crear un token de API de Cloudflare {#create-a-cloudflare-api-token}
+### Conectar el proveedor de DNS {#connect-the-dns-provider}
 
-El mismo token sirve también para la [página DNS](./dns). Sus permisos están enumerados en un solo lugar, en [El token de API](./dns#the-api-token): los certificados solo necesitan Zone → DNS → Edit; la página DNS también puede usar Zone → Zone → Read y Zone → Cache Purge → Purge.
+Agrega la cuenta del proveedor que aloja el dominio en **Configuración** → **Proveedores de DNS**: consulta [Proveedores de DNS](./dns#dns-providers) para ver las credenciales y los permisos de cada proveedor. En Cloudflare, los certificados solo necesitan el permiso Zone → DNS → Edit; consulta [Cloudflare](./dns#the-api-token).
 
-1. En el panel de Cloudflare, abre **My Profile → API Tokens → Create Token**.
-2. Usa la plantilla **Edit zone DNS**. Da el permiso Zone → DNS → Edit.
-3. En los recursos de zona, incluye las zonas (dominios) que usas en este servidor.
-4. Crea el token y cópialo.
-
-Consulta la guía de Cloudflare para [crear un token de API](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/).
-
-### Guardar el token en Nefo {#save-the-token-in-nefo}
-
-1. Abre **Configuración** y luego la pestaña **Cloudflare**.
-2. Pega el token en **Token de API** y haz clic en **Comprobar y guardar**.
-
-Nefo comprueba que Cloudflare acepta el token y que está activo, y luego muestra "Token guardado" con los últimos caracteres del token y las **Zonas** que puede usar. Usa **Reemplazar el token de API** para cambiarlo, o **Quitar** para eliminarlo.
+Los nombres de un mismo certificado pueden estar en zonas de cuentas distintas, incluso de proveedores distintos: cada nombre se valida en la cuenta cuya zona lo contiene (el nombre de zona coincidente más largo, así que `shop.example.com` gana a `example.com`).
 
 ### Obtener el certificado {#get-the-certificate}
 
 1. Para un comodín, abre la pestaña **Dominios** del sitio web, agrega `*.example.com` a **Nombres de dominio adicionales** y haz clic en **Guardar**.
-2. En la pestaña **SSL / HTTPS**, marca **Validar mediante DNS (Cloudflare)**. En un sitio con un nombre comodín está marcada y no se puede cambiar: "Obligatorio: este sitio tiene un nombre comodín (*.domain)."
+2. En la pestaña **SSL / HTTPS**, marca **Validar mediante DNS**. En un sitio con un nombre comodín está marcada y no se puede cambiar: "Obligatorio: este sitio tiene un nombre comodín (*.domain)." La pestaña muestra entonces qué cuenta valida cada nombre, y avisa de los nombres que no contiene ninguna cuenta.
 3. Haz clic en **Obtener certificado**.
 
-Nefo agrega el registro TXT `_acme-challenge.example.com`, espera hasta 3 minutos a que los servidores de nombres de Cloudflare respondan con él, valida y luego elimina el registro. El sitio recuerda la elección, así que sus renovaciones también usan la validación por DNS.
+Para cada nombre, Nefo agrega el registro TXT `_acme-challenge.example.com` en el proveedor, consulta a los propios servidores de nombres de la zona hasta que cada uno de ellos responde con él, y solo entonces pide a Let's Encrypt que valide. Después elimina el registro, también cuando la validación falló. El sitio recuerda la elección, así que sus renovaciones también usan la validación por DNS.
+
+Cuánto espera Nefo a los servidores de nombres depende del proveedor: hasta 3 minutos en Cloudflare, DigitalOcean, Hetzner, Vultr y Route 53, 5 minutos en Porkbun y Gandi, y 8 minutos en Akamai (Linode) y Namecheap, cuyos servidores de nombres pueden tardar eso. Un certificado con varios nombres tarda más, porque los nombres se validan uno tras otro.
+
+Mientras Nefo espera, puedes seguir cambiando otros sitios web; solo una tarea con su propia ventana de progreso, como instalar software, espera a que termine la tarea del certificado, como ocurre siempre con las tareas. Una segunda solicitud para el mismo sitio web se rechaza hasta que termina la primera: "Ya se está solicitando o renovando un certificado para example.com." Antes de instalar el certificado, Nefo comprueba que el sitio web sigue existiendo con los mismos nombres. Si mientras tanto se eliminó o cambiaron sus nombres, el certificado no se instala, y la tarea dice por qué.
 
 El certificado cubre los nombres; los visitantes siguen necesitando registros DNS que apunten los subdominios a este servidor.
 
@@ -155,7 +147,7 @@ Consulta [la comprobación antes de la solicitud](#the-check-before-the-request)
 
 Con el proxy de Cloudflare activado, el dominio resuelve a las direcciones de Cloudflare, y las solicitudes llegan a Cloudflare antes que a tu servidor. Ajustes de Cloudflare como **Always Use HTTPS** (una redirección a HTTPS, en **SSL/TLS → Edge Certificates**) pueden entonces impedir que la comprobación llegue al servidor sin cambios, y Nefo informa de que el nombre "answered HTTP …, but not from this server", es decir, que la respuesta no vino de este servidor. Consulta también [Let's Encrypt detrás de la nube naranja](./dns#let-s-encrypt-behind-the-orange-cloud). Tienes tres salidas:
 
-- marca **Validar mediante DNS (Cloudflare)** y obtén el certificado mediante DNS. El proxy puede seguir activado, y las renovaciones funcionan de la misma forma;
+- marca **Validar mediante DNS** y obtén el certificado mediante DNS. El proxy puede seguir activado, y las renovaciones funcionan de la misma forma;
 - instala un certificado de origen de Cloudflare como [tu propio certificado](#use-your-own-certificate);
 - desactiva el proxy (solo DNS, nube gris) para el nombre. Las renovaciones también comprueban por HTTP, así que déjalo desactivado.
 
@@ -171,11 +163,13 @@ Let's Encrypt limita cuántos certificados y validaciones fallidas pueden tener 
 Para hacer pruebas sin agotar los límites, agrega `"acme_directory": "https://acme-staging-v02.api.letsencrypt.org/directory"` a `/etc/nefo/config.json` y reinicia el panel con `systemctl restart nefo`. Los navegadores no confían en los certificados de staging. Quita la línea y vuelve a reiniciar para obtener certificados reales.
 :::
 
-### Validación por DNS mediante Cloudflare {#dns-validation-through-cloudflare}
+### Validación por DNS {#dns-validation-through-cloudflare}
 
 | Mensaje | Qué corregir |
 |---|---|
-| `DNS validation needs a Cloudflare API token: add one in Settings → Cloudflare` | Guarda un token en la página **Configuración**, pestaña **Cloudflare**. |
+| `DNS validation needs a DNS provider account: add one in Settings → DNS providers` | Agrega la cuenta del proveedor de DNS del dominio en **Configuración** → **Proveedores de DNS**. |
+| `no zone of the DNS provider accounts holds example.com` | Agrega la cuenta que aloja el dominio. En Cloudflare, agrega también la zona del dominio a los recursos de zona del token. Cuando el mensaje termina con "the zones of … could not be listed", es que se rechazan las credenciales de esa cuenta: revísalas en **Proveedores de DNS**. |
 | `Cloudflare did not accept this token.` | El token es incorrecto, caducó o no está activo. Crea uno nuevo. |
-| `none of the Cloudflare zones this API token can use holds example.com` | Agrega la zona del dominio a los recursos de zona del token en Cloudflare. |
-| `the DNS record _acme-challenge.example.com did not appear on … in time` | Los servidores de nombres de Cloudflare fueron lentos. Vuelve a intentarlo unos minutos más tarde. |
+| `none of the Cloudflare zones this API token can use holds example.com` | Con una sola cuenta de Cloudflare: agrega la zona del dominio a los recursos de zona del token en Cloudflare. |
+| `add the DNS record _acme-challenge.example.com at …` | El proveedor rechazó el registro; a continuación aparece su mensaje. Revisa los permisos de la cuenta en **Proveedores de DNS**. |
+| `the DNS record _acme-challenge.example.com did not appear on … in time` | Los servidores de nombres del proveedor fueron lentos. Vuelve a intentarlo unos minutos más tarde. |

@@ -325,8 +325,8 @@ func (m *Manager) wpRun(ctx context.Context, site *store.Site, script string, in
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
-	return m.run.Input(ctx, data, "runuser", "-u", site.SysUser, "--",
-		"php"+site.PHPVersion, "-d", "sendmail_path=/bin/true", "-d", "memory_limit=256M", "-r", script)
+	name, argv := asSiteUser(site, "php"+site.PHPVersion, "-d", "sendmail_path=/bin/true", "-d", "memory_limit=256M", "-r", script)
+	return m.run.Input(ctx, data, name, argv...)
 }
 
 const wpBootstrap = `

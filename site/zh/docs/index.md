@@ -31,10 +31,10 @@ Nefo 适合自己运行 VPS 的人：为博客搭建第一台服务器的人、�
 ### 网站 {#websites}
 
 - 在 Nginx、Apache 或 OpenLiteSpeed 上托管 PHP 网站、静态网站和应用网站（Node.js、Python 或 Java），以及转发到另一个地址的反向代理网站。每个网站都有自己的 Linux 用户，还可以有一个限制在网站文件夹内的 SFTP 账户。可以把网站克隆到新域名，删除网站时先做备份。见 [网站](./websites)。
-- 用自动续期的免费 Let's Encrypt 证书开启 HTTPS，通过 Cloudflare DNS 获取通配符证书，或使用你自己的证书。见 [SSL 证书](./ssl)。
+- 用自动续期的免费 Let's Encrypt 证书开启 HTTPS，通过你的 DNS 服务商获取通配符证书，或使用你自己的证书。见 [SSL 证书](./ssl)。
 - 按国家/地区拦截或放行访客，并把网站的代码锁定为对其 PHP 只读。见 [国家/地区拦截与文件锁定](./website-protection)。
 - 从 GitHub、GitLab、Gitea 或任何 Git 服务器部署，可以手动部署，也可以每次推送时部署。见 [从 Git 部署](./git-deploy)。
-- 让 WordPress 网站保持最新，每次更新前先备份数据库，还有维护模式和预发布副本。见 [WordPress 工具箱](./wordpress)。
+- 让 WordPress 网站保持最新，每次更新前先备份数据库，还有维护模式和预发布副本，可从面板直接登录 WP Admin，并按 WordPress.org 的校验和检查文件。见 [WordPress 工具箱](./wordpress)。
 - 一键安装 42 个应用：WordPress、Joomla、Nextcloud 和 Laravel 等 PHP 应用，以及 Ghost、Uptime Kuma、n8n、Gitea、Grafana 和 Jellyfin 等 Docker 应用。见 [应用商店](./apps)。
 
 ### 数据 {#data}
@@ -49,12 +49,12 @@ Nefo 适合自己运行 VPS 的人：为博客搭建第一台服务器的人、�
 
 - 安装和卸载每个组件（Web 服务器、PHP 版本和 ionCube Loader、MariaDB 或 MySQL、PostgreSQL、Redis、Node.js、Python、Java、Docker 等）。仍有网站、数据库或容器在使用的组件，Nefo 会拒绝移除。见 [软件](./software)。
 - 运行 Docker 容器和 Compose 项目。Nefo 会检查 Compose 文件中的不安全设置，例如特权容器或对互联网开放的端口。见 [Docker](./docker)。
-- 控制防火墙（ufw）、fail2ban、SSH 设置、每个网站的 Web 应用防火墙和恶意软件扫描器。见 [安全](./security)。
-- 运行安全检查：24 项快速的服务器检查，每项都链接到修复的位置，可随时运行或每天运行。见 [安全检查](./security-check)。
+- 控制防火墙（ufw）及端口转发、fail2ban 及网站防护规则（jail）、整台服务器的国家/地区拦截、SSH 设置、每个网站的 Web 应用防火墙，以及可定期扫描的恶意软件扫描器。见 [安全](./security)。
+- 运行安全检查：28 项快速的服务器检查，每项都链接到修复的位置，可随时运行或每天运行。见 [安全检查](./security-check)。
 - 使用浏览器中的终端，管理服务、进程、后台程序和定时任务。见 [系统工具](./system)。
 - 监控每个网站是否响应，以及它的可用率和响应时间。见 [监控](./websites#monitoring)。
 - 让网站通过 SMTP 中继发送邮件，并通过 Telegram、邮件、Discord、Slack 或 Webhook 接收告警，包括有人登录时。见 [邮件与告警](./mail-alerts)。
-- 管理 Cloudflare 区域的 DNS 记录，把网站的域名指向这台服务器，并添加你的邮件服务商的 MX、SPF 和 DMARC 记录。见 [DNS（Cloudflare）](./dns)。
+- 管理你在 Cloudflare 和其他 DNS 服务商上的区域的 DNS 记录，把网站的域名指向这台服务器，并添加你的邮件服务商的 MX、SPF 和 DMARC 记录。见 [DNS](./dns)。
 
 ## 面板自身的安全 {#security-of-the-panel-itself}
 
@@ -68,7 +68,7 @@ Nefo 以 root 身份运行，所以它会保护自己的登录：
 ## Nefo 不做什么 {#what-nefo-doesn-t-do}
 
 - **没有邮件服务器**。Nefo 不接收邮件，也不托管邮箱。网站和告警通过邮件服务商的 SMTP 中继发送邮件。邮箱请使用邮件服务商。
-- **没有 DNS 或 FTP 服务器**。Nefo 管理你的域名在 Cloudflare 的 DNS 记录，每个网站可以用 SFTP 账户代替 FTP。
+- **没有 DNS 或 FTP 服务器**。Nefo 在你的 DNS 服务商（Cloudflare、DigitalOcean、Hetzner、Vultr、Akamai、Route 53、Porkbun、Namecheap 或 Gandi）处管理你的域名的 DNS 记录，每个网站可以用 SFTP 账户代替 FTP。
 - **一个面板管理一台服务器**。每台服务器运行自己的 Nefo。不打算支持在一个面板中管理多台服务器（见 [路线图](../roadmap#not-planned-and-why)）。
 - **没有客户账户**。每台服务器只有一个管理员账户。
 - **导入时不包括邮件、DNS 或 FTP 账户**。从 cPanel 导入会带来网站、数据库、证书和定时任务。见 [哪些内容不会导入](./import#what-is-not-imported)。
@@ -102,7 +102,7 @@ Nefo 没有遥测、没有使用统计，也没有许可证检查。Web 界面�
 其他一切都只在你要求时才会发生：
 
 - **更新**：只有你点击 **检查更新** 或运行 `nefo update` 时，Nefo 才会检查新版本。它从不自行更新。见 [更新](./update)。
-- **你设置的功能**：告警（Telegram、你的 SMTP 服务器、Discord、Slack 或你的 Webhook）、网站监控（像访客一样按域名访问你的网站）、远程备份（你的 S3 或 SFTP 存储，或 Google Drive）、DNS 验证和 DNS 页面（Cloudflare API）、邮件中继（你的邮件服务商），以及国家/地区拦截：有网站使用它时，每月下载一次 DB-IP 的国家数据库和 Cloudflare 的地址列表（有网站开启 **访客经由 Cloudflare 代理访问** 时，也会下载 Cloudflare 的地址列表）。
+- **你设置的功能**：告警（Telegram、你的 SMTP 服务器、Discord、Slack 或你的 Webhook）、网站监控（像访客一样按域名访问你的网站）、远程备份（你的 S3 或 SFTP 存储，或 Google Drive）、DNS 验证和 DNS 页面（你的 DNS 服务商的 API）、邮件中继（你的邮件服务商），以及国家/地区拦截：有网站使用它时，每月下载一次 DB-IP 的国家数据库和 Cloudflare 的地址列表（有网站开启 **访客经由 Cloudflare 代理访问** 时，也会下载 Cloudflare 的地址列表）。
 - **你安装的软件**：软件包通过 apt 来自你的发行版，有些组件来自它们自己的项目，例如来自 nodejs.org 的 Node.js、来自 packages.sury.org 软件源的额外 PHP 版本、来自 LiteSpeed 软件源的 OpenLiteSpeed、你选择时来自各自项目软件源的 MariaDB 和 PostgreSQL 版本，以及来自 ionCube 的 ionCube Loader。有些已安装的软件会自己连接外部：例如，ClamAV 会下载它的病毒库。
 
 安全检查不会向服务器之外发送任何东西。面板发出的大多数请求会标明自己是 `Nefo/<version>`。除了任务需要的信息（例如证书申请中的域名），这些请求不包含关于你的服务器或网站的任何信息。

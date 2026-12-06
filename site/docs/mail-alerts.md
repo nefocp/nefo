@@ -1,13 +1,13 @@
 ---
 title: Mail and alerts
-description: Let your websites send e-mail through an SMTP provider, and get alerts by Telegram, e-mail, Discord, Slack or a webhook when the server needs attention or someone signs in.
+description: Let your websites send e-mail through an SMTP provider, and get alerts by Telegram, e-mail, Discord, Slack or a webhook when the server needs attention, someone signs in or a domain is about to expire, and a daily report.
 ---
 
 # Mail and alerts
 
-Nefo has no mail server. Websites send e-mail through Postfix as a send-only relay to your SMTP provider (Gmail, SendGrid, Amazon SES and others). Alerts reach you by Telegram, e-mail, Discord, Slack or a signed webhook when the CPU, memory or disk is high, a service stops, a backup fails, a website is down, or someone signs in.
+Nefo has no mail server. Websites send e-mail through Postfix as a send-only relay to your SMTP provider (Gmail, SendGrid, Amazon SES and others). Alerts reach you by Telegram, e-mail, Discord, Slack or a signed webhook when the CPU, memory or disk is high, a service stops, a backup fails, a website is down, someone signs in or a domain is about to expire. A short daily report can come the same way.
 
-This page covers both: sending e-mail from websites, and alerts. To set up the DNS records of a mail provider (MX, SPF, DMARC), see [DNS (Cloudflare)](./dns#set-up-email-records).
+This page covers both: sending e-mail from websites, and alerts. To set up the DNS records of a mail provider (MX, SPF, DMARC), see [DNS](./dns#set-up-email-records).
 
 ## No mail server, by design
 
@@ -96,11 +96,28 @@ The panel checks the server every minute. Each problem is reported once, again e
 | **Panel sign-ins** | someone signs in to the panel: every time, or only from a new address | **No alert** |
 | **Alert me when the daily check finds a new problem** (on the **Security check** page) | the daily [security check](./security-check) finds a new critical problem or warning | off |
 | **Alert me when PHP files change** (a website's **File lock** tab) | the daily check of a locked website finds PHP files changed, added or removed (see [File lock](./website-protection#alerts-when-php-files-change)) | off |
+| **Warn 30, 14, 7 and 1 day before a website's domain expires** (under **Domain expiry**) | a website's domain expires in 30, 14, 7 or 1 day, or has expired (see [Domain expiry alerts](#domain-expiry)) | off |
 
 - Set a limit to 0 to turn it off. Other limits must be between 10 and 100.
 - The services watched are the web server (Nginx, Apache or OpenLiteSpeed), PHP-FPM, MariaDB or MySQL, PostgreSQL, Redis, Memcached and fail2ban, when installed.
 - Nothing is checked until at least one channel is set up.
 - Website monitoring is turned on for each website, and its checks run even without a channel: the **Monitoring** tab shows the results. Down alerts repeat every 6 hours, like the others. See [Websites](./websites#monitoring).
+
+### Top processes in CPU and memory alerts {#top-processes}
+
+A CPU or memory alert ends with the 5 processes using the most CPU or memory when the alert is sent: the program's name, its user, its process ID and its share. For example:
+
+```
+[server1] ⚠️ CPU usage has been 97% on average for 5 minutes.
+Top processes by CPU:
+- php-fpm8.3 (shop, PID 4121): 61% CPU
+- mariadbd (mysql, PID 812): 22% CPU
+- nginx (www-data, PID 950): 4% CPU
+- node (app, PID 3307): 2% CPU
+- fail2ban-server (root, PID 640): 1% CPU
+```
+
+For memory, each line shows the memory in MB and its share, such as `412 MB, 21%`. Only the program's name is sent, never its command line, which can hold passwords. The list is read only when an alert goes out (in half a second); the panel doesn't record processes in between. Solved alerts have no list.
 
 ### Sign-in alerts
 
@@ -135,6 +152,72 @@ How it works:
 - If the panel was stopped for more than an hour, it reads only the last hour of the SSH log when it starts again.
 - Failed attempts are wrong passwords and unknown account names. With password sign-in off, refused keys are not counted. At most one burst alert is sent per hour.
 - To block the addresses that keep trying, install fail2ban on the **Firewall & SSH** page. See [Brute-force protection](./security#brute-force-protection-fail2ban).
+
+### Domain expiry alerts {#domain-expiry}
+
+Get a warning before a website's domain expires at its registry, so it can be renewed in time.
+
+1. Go to **Settings** → **Alerts** and set up at least one channel.
+2. Under **Domain expiry**, tick **Warn 30, 14, 7 and 1 day before a website's domain expires**.
+3. Click **Save**.
+
+```
+[server1] 📅 The domain example.com expires in 14 days, on 2027-01-13. Websites: shop.example.com. Renew it at your registrar.
+```
+
+How it works:
+
+- The panel checks the registered domain of each website and its aliases: `shop.example.com` and `www.example.com` count as `example.com`, and `example.co.uk` as itself. Test domains (`.test`, `.local`, `.internal` and the like) and IP addresses are never checked.
+- It asks the registry over RDAP, the successor of WHOIS, once a day per domain, spread over the day, with one request a minute at most. The list of registries comes from IANA and is downloaded once a month. WHOIS is never used.
+- **Privacy:** each registry sees this server's address and which domains it asks about; IANA, for the list, sees only the address. That is why the check is off by default.
+- Some country domains have no RDAP server, such as `.io`, `.de`, `.vn`, `.co`, `.me`, `.jp`, `.ru` and `.eu`. Their expiry shows as unknown, and no alert is sent for them.
+- Each warning is sent once: at 30, 14, 7 and 1 day before the date, and once more when the domain has expired. A domain found already expired gets that last alert only. If the domain is renewed, the warnings start again from the new date.
+- On a website's **Overview** tab, **Domain registration** shows the date and the days left. **Don't check** leaves that website out. See [Websites](./websites#open-a-website-s-settings).
+- When the panel can't reach a registry, it tries again 6 hours later and keeps the last known date.
+
+### Daily report {#daily-report}
+
+Once a day, the panel can send a short summary of the last 24 hours through the alert channels.
+
+1. Go to **Settings** → **Alerts** and set up at least one channel.
+2. Under **Daily report**, tick **Send a daily report**.
+3. Choose the hour in **At**, in the server's time zone (set on the [System](./os) page). The default is 08:00.
+4. Optionally, tick the channels in **Through**. With none ticked, the report goes to every channel that is set up.
+5. Click **Save**. **Send a test report** sends a report of the last 24 hours now, with the saved settings.
+
+The report is plain text that fits in one Telegram, Discord or Slack message or a short e-mail, with the subject "Daily report:" followed by the server's name. For example:
+
+```
+[server1] 📊 Daily report, Dec 5 08:00 to Dec 6 08:00
+Server: CPU 12% on average, 85% at most; memory 41%, 63% at most; disk 47% full, 20.8 GB free; swap 120 MB of 2.0 GB used.
+Websites with failed checks: shop.example.com 98.6% up, down now.
+Certificates ending soon: blog.example.com (5 days).
+Domains ending soon: example.com (12 days).
+Backups: 4 made, 1 failed: shop_db.
+Panel sign-ins: 2 (admin from 203.0.113.10 ×2); 5 failed attempts.
+SSH sign-ins: 1 (root from 198.51.100.7); 57 failed attempts.
+Security check: 1 critical, 2 warnings; new: Root can sign in over SSH with a password.
+Updates: 3 security updates waiting (12 in all). A restart is needed to finish installing updates.
+Malware scan: findings in shop.example.com (3).
+— Nefo
+```
+
+| Line | What it says |
+|---|---|
+| **Server** | CPU and memory averages and peaks, disk use and free space, swap |
+| **Websites** | the [monitored websites](./websites#monitoring) that failed a check, with their uptime, and whether they are down now |
+| **Certificates ending soon** | HTTPS certificates that end within 14 days |
+| **Domains ending soon** | domains that expire within 30 days, when the domain expiry alerts are on |
+| **Backups** | backups made and failed |
+| **Panel sign-ins**, **SSH sign-ins** | who signed in from where, and the failed attempts |
+| **Security check** | the problems open after the last [security check](./security-check), and the ones that are new since the last report |
+| **Updates** | system updates waiting, security updates first, and whether a restart is needed |
+| **Malware scan** | the websites where a scan in the last 24 hours found something |
+
+- A line is left out when the panel has nothing to say about it, for example the websites line when no website is monitored, or the security check line before the first check.
+- Long lists are cut to a few names followed by "and … more", so the report stays under 2000 characters, Discord's limit.
+- The report is sent once a day, in the first minutes of the chosen hour. If the panel is stopped during that whole hour, that day's report is skipped. A time zone changed on the [System](./os) page applies to the next report at once. A change made outside the panel applies too when it replaces `/etc/localtime`, as `timedatectl` does; otherwise only after the panel restarts.
+- The report doesn't run any check itself: it reads what the panel already knows.
 
 ### Get alerts by Telegram
 
@@ -192,7 +275,7 @@ Each alert is a `POST` with `Content-Type: application/json` and this body:
 | `server` | The server's host name |
 | `text` | The alert, without the server's name. Solved problems start with "✅ Resolved:" |
 | `time` | When it was sent, in UTC, RFC 3339 |
-| `kind` | `alert`, or `test` for **Send a test** |
+| `kind` | `alert`, `test` for **Send a test**, or `report` for the [daily report](#daily-report) and **Send a test report** |
 
 Any 2xx answer counts as delivered. The panel waits 10 seconds at most, doesn't follow redirects, and doesn't show the receiver's answer, only its status code.
 
@@ -223,7 +306,7 @@ The Discord, Slack and webhook URLs contain their token, so after you save they'
 
 ### Send a test alert
 
-**Send a test** sends a test message through every channel that is saved. It uses the saved settings, so select **Save** first. The result shows one line per channel, **Telegram**, **E-mail**, **Discord**, **Slack** or **Webhook**, with **sent** or the error. If no channel is set up, the panel says "Set up a channel first, and save."
+**Send a test** sends a test message through every channel that is saved. **Send a test report** sends a [daily report](#daily-report) the same way, through the report's channels. It uses the saved settings, so select **Save** first. The result shows one line per channel, **Telegram**, **E-mail**, **Discord**, **Slack** or **Webhook**, with **sent** or the error. If no channel is set up, the panel says "Set up a channel first, and save."
 
 For Discord, Slack and the webhook, the error is one of these:
 

@@ -24,8 +24,8 @@ func (s *Server) gitDeploy() *gitdeploy.Manager {
 
 // GitHookHandler returns the handler of the local webhook listener.
 func (s *Server) GitHookHandler() http.Handler {
-	// Nginx and Apache set X-Real-IP for the webhook; OpenLiteSpeed passes
-	// the sender's own headers (gitdeploy remoteIP).
+	// Nginx and Apache set X-Real-IP for the webhook; OpenLiteSpeed sends
+	// the sender's address alone in X-Forwarded-For (gitdeploy remoteIP).
 	return gitdeploy.NewHookHandler(s.store, s.deployFromHook, s.log).TrustRealIP(func() bool {
 		return s.hosting.WebServer() != hosting.ServerOLS
 	})

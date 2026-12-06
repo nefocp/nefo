@@ -47,9 +47,9 @@ Khóa chỉ đọc đọc được các route dưới đây, và chỉ chúng. M
 | Database | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Sao lưu | `/api/backups`, `/api/backups/remote-scan` |
 
-Các câu trả lời này giấu bí mật, như chính các trang của panel: token và mật khẩu của cảnh báo, mật khẩu của mail relay, token Cloudflare và thông tin đăng nhập của kho lưu trữ từ xa.
+Các câu trả lời này giấu bí mật, như chính các trang của panel: token và mật khẩu của cảnh báo, mật khẩu của mail relay, thông tin xác thực của các nhà cung cấp DNS và thông tin đăng nhập của kho lưu trữ từ xa.
 
-Khóa chỉ đọc bị từ chối, trong số nhiều thứ khác: nhật ký tác vụ (`/api/jobs`), nhật ký hoạt động (`/api/audit`), log của dịch vụ, website, ứng dụng, container, daemon và cron job, slow query log, lịch sử đăng nhập SSH, các tiến trình đang chạy, cron job và daemon (vì có lệnh của chúng), file Compose, trình quản lý file, cấu hình Nginx, kết quả quét mã độc, key và giá trị Redis, mật khẩu Redis, quản trị viên WordPress, thiết lập triển khai từ Git, các lần nhập, mật khẩu database và ứng dụng, bản xuất database và tải bản sao lưu về.
+Khóa chỉ đọc bị từ chối, trong số nhiều thứ khác: nhật ký tác vụ (`/api/jobs`), nhật ký hoạt động (`/api/audit`), log của dịch vụ, website, ứng dụng, container, daemon và cron job, slow query log, lịch sử đăng nhập SSH, các tiến trình đang chạy, cron job và daemon (vì có lệnh của chúng), file Compose, trình quản lý file, mục **Dung lượng đĩa**, cấu hình Nginx, kết quả quét mã độc, key và giá trị Redis, mật khẩu Redis, quản trị viên WordPress, thiết lập triển khai từ Git, các lần nhập, mật khẩu database và ứng dụng, bản xuất database và tải bản sao lưu về.
 
 ## Tạo khóa {#create-a-key}
 
@@ -87,7 +87,7 @@ Tác vụ dài, như sao lưu, triển khai và chứng chỉ, chạy ở nền.
 { "id": "a1b2c3", "kind": "backup", "target": "example.com", "status": "running", "log": [], "started": "…" }
 ```
 
-Gọi `GET /api/jobs/{id}` cho tới khi `status` là `succeeded` hoặc `failed`; `log` chứa các dòng nhật ký và `error` cho biết lý do thất bại. Panel chạy mỗi lần một tác vụ: khi tác vụ khác đang chạy, tác vụ mới nhận `409` với `busy`.
+Gọi `GET /api/jobs/{id}` cho tới khi `status` là `succeeded` hoặc `failed`; `log` chứa các dòng nhật ký và `error` cho biết lý do thất bại. Panel chạy mỗi lần một tác vụ: khi tác vụ khác đang chạy, tác vụ mới nhận `409` với `busy`. Lần quét dung lượng đĩa chạy song song với các tác vụ khác, mỗi lần một lần quét.
 
 ## Ví dụ {#examples}
 
@@ -145,7 +145,7 @@ Yêu cầu không cần thân và trả về `202` kèm tác vụ. Trong workflo
 curl -s -X POST -H "Authorization: Bearer $NEFO_KEY" "$NEFO/api/sites/3/ssl"
 ```
 
-Yêu cầu trả về `202` kèm tác vụ. Để xác thực qua DNS Cloudflare thay vào đó, điều mà tên wildcard bắt buộc, hãy gửi thêm `-H "Content-Type: application/json" -d '{"dns": true}'`.
+Yêu cầu trả về `202` kèm tác vụ. Để xác thực qua DNS thay vào đó, ở nhà cung cấp DNS đang quản lý tên miền, điều mà tên wildcard bắt buộc, hãy gửi thêm `-H "Content-Type: application/json" -d '{"dns": true}'`.
 
 Để cài chứng chỉ riêng, ví dụ chứng chỉ được gia hạn trên máy chủ khác, hãy gửi chứng chỉ kèm chuỗi trung gian và khóa riêng, dạng PEM, tổng cộng tối đa 256 KB. `jq` tạo JSON từ các file:
 

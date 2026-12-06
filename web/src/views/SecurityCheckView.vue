@@ -83,6 +83,7 @@ function params(f) {
   if (p.exposure) p.exposure = t('seccheck.exposure.' + p.exposure)
   if (p.checked) p.checked = formatDateTime(p.checked, locale.value)
   if (f.check === 'wp_updates') p.core = p.core || '—'
+  if (f.check === 'bind_filter_off') p.why = te('seccheck.bind_reason.' + p.reason) ? t('seccheck.bind_reason.' + p.reason) : ''
   if (p.n) p.n = Number(p.n)
   return p
 }
@@ -96,6 +97,7 @@ function text(f) {
   if (f.params?.custom === 'true' && te(base + 'text_custom')) key = base + 'text_custom'
   if (f.check === 'redis_no_password') key = base + (f.params?.where === 'public' ? 'text_public' : f.extra?.sites ? 'text_shared' : 'text_local')
   if (f.check === 'php_display_errors' && f.params?.scope !== 'all') key = base + 'text_pools'
+  if (f.check === 'forward_service' && f.params?.to_addr) key = base + 'text_remote'
   return t(key, params(f))
 }
 const fixLabel = (f) => t('seccheck.fix_go', { page: te('nav.' + navName(f.fix.page)) ? t('nav.' + navName(f.fix.page)) : f.fix.page })

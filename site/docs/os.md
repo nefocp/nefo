@@ -1,13 +1,13 @@
 ---
 title: System
-description: Install operating system updates, turn on automatic security updates, add swap, set the time zone, clock synchronization and host name, turn on TCP BBR and free disk space.
+description: Install operating system updates, turn on automatic security updates, add swap, set the time zone, clock synchronization and host name, turn on TCP BBR, find what takes disk space and free it.
 ---
 
 # System
 
-The **System** page installs operating system updates, with security updates marked and checked every few hours, turns on automatic security updates, creates a swap file, sets the time zone, clock synchronization and host name, turns on TCP BBR, and frees disk space. Every change on it is recorded in the activity log.
+The **System** page installs operating system updates, with security updates marked and checked every few hours, turns on automatic security updates, creates a swap file, sets the time zone, clock synchronization and host name, turns on TCP BBR, shows what takes disk space, and frees it. Every change on it is recorded in the activity log.
 
-The page is in the **Server** group of the left menu. It has five tabs: **Updates**, **Swap**, **Time & name**, **Network** and **Cleanup**. The activity log is in **Account** → **Recent activity**.
+The page is in the **Server** group of the left menu. It has six tabs: **Updates**, **Swap**, **Time & name**, **Network**, **Disk usage** and **Cleanup**. The activity log is in **Account** → **Recent activity**.
 
 Long changes, such as installing updates or creating a swap file, run as a background task: the page shows their progress, and only one task runs at a time.
 
@@ -121,6 +121,29 @@ BBR is a congestion control from Google. It often makes websites and downloads f
 New connections use BBR at once. The `fq` queue applies to the network cards after the next restart; BBR works well without it in the meantime.
 
 The panel refuses when the running kernel has no BBR, and in a container, where the kernel settings can't be changed. It then keeps nothing. Turning BBR off deletes both files and goes back to `cubic` and `fq_codel`. When BBR was set up outside the panel, the switch is greyed out.
+
+## Disk usage {#disk-usage}
+
+The **Disk usage** tab shows each local disk with its space used and free and, after a scan, what takes the space.
+
+1. Select **Scan now**. The scan runs as a task with a live log. **Stop** ends it, and the last finished scan stays.
+2. Select a disk. **Largest folders** lists the folders of its top level, largest first, with a bar for each one's share. Select a folder to see what is in it, and a part of the path above the list to go back. **Files and smaller folders** sums up the rest.
+3. **Largest files** lists the largest files of 1 MB or more on that disk: the first 10, and up to 30 when you ask for more.
+4. **Open in Files** opens a folder, or the folder of a file, in the [file manager](./files), where you can delete what you don't need.
+
+How the scan works:
+
+- It measures each local disk (ext4, XFS, btrfs, ZFS and others) from where it is mounted and stays on it, like `du -x`. Network file systems are left out.
+- Mount points inside a disk are left out and listed, so a bind mount isn't counted twice. From `/`, the scan skips `/proc`, `/sys`, `/dev` and `/run`.
+- Symbolic links are never followed. A file with several hard links counts once. Sizes are the space the files take on the disk.
+- `/var/lib/docker` counts as one item: free its space with **Docker** on the **Cleanup** tab, or on the Docker page, never by deleting files there. In the same way, the tab points from `/var/log` and `/var/cache/apt` to **Cleanup**, and from the swap file to **Swap**.
+- It runs at the lowest CPU priority and a low disk priority (like `nice -n 19 ionice -c2 -n7`), so websites stay fast and the scan still moves on a busy disk. It stops after 5 million items or 10 minutes and says so: the sizes are then lower than they are.
+- It runs beside the other tasks: backups, updates and the rest don't wait for it. Only one scan runs at a time.
+- Nothing runs between scans, and nothing stays in memory. The last scan is kept, with its time, in `/var/lib/nefo/diskusage.json`, which only root can read.
+
+When the disk of `/` is 85% full, **Needs attention** on the dashboard and the bell show a warning, and from 90% a critical item. Both link to this tab.
+
+To measure a single folder, use [**Folder sizes**](./files#folder-sizes) in the file manager.
 
 ## Disk cleanup
 

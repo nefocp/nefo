@@ -9,6 +9,9 @@ import { errorMessage } from '../errors.js'
 import JobLog from '../components/JobLog.vue'
 import Modal from '../components/Modal.vue'
 import { useJob } from '../composables/useJob.js'
+import FwWebJails from '../components/FwWebJails.vue'
+import FwCountry from '../components/FwCountry.vue'
+import FwForwards from '../components/FwForwards.vue'
 
 const { t } = useI18n()
 const data = ref(null)
@@ -139,7 +142,7 @@ async function installFail2ban() {
 // ---- layout ----
 const route = useRoute()
 const router = useRouter()
-const tab = computed(() => (['ssh', 'f2b'].includes(route.query.tab) ? route.query.tab : 'fw'))
+const tab = computed(() => (['ssh', 'f2b', 'country', 'fwd'].includes(route.query.tab) ? route.query.tab : 'fw'))
 const setTab = (id) => router.replace({ query: { ...route.query, tab: id === 'fw' ? undefined : id } })
 const fw = computed(() => data.value?.firewall || {})
 const f2b = computed(() => data.value?.fail2ban || {})
@@ -149,6 +152,8 @@ const added = computed(() => fw.value.added || [])
 const ruleCount = computed(() => (fw.value.active ? rules.value.length : added.value.length))
 const bannedNow = computed(() => (f2b.value.jails || []).reduce((a, j) => a + (j.banned || []).length, 0))
 // ufw's actions: LIMIT allows, at a slower rate; REJECT refuses, as DENY.
+// The website jails by their fail2ban names (FwWebJails).
+const jailLabel = (n) => ({ 'nefo-wordpress': t('fwjail.name_wordpress'), 'nefo-scan': t('fwjail.name_scan'), 'nefo-auth': t('fwjail.name_auth') })[n] || n
 const actionPill = (a) => (a === 'ALLOW' || a === 'LIMIT' ? 'ok' : 'crit')
 const actionLabel = (a) => t({ ALLOW: 'firewall.allow', LIMIT: 'firewall.limit', REJECT: 'firewall.reject' }[a] || 'firewall.deny')
 const loginText = (l) => `${l.user} (${[l.key && t('firewall.login_key'), l.password && t('firewall.login_password')].filter(Boolean).join(', ')})`
@@ -205,6 +210,8 @@ onMounted(async () => {
         <button type="button" role="tab" :aria-selected="tab === 'fw'" @click="setTab('fw')"><Icon name="shield" :size="16" />{{ t('firewall.fw_title') }}<span class="n">{{ ruleCount }}</span></button>
         <button type="button" role="tab" :aria-selected="tab === 'ssh'" @click="setTab('ssh')"><Icon name="terminal" :size="16" />{{ t('firewall.ssh_title') }}</button>
         <button type="button" role="tab" :aria-selected="tab === 'f2b'" @click="setTab('f2b')"><Icon name="shieldCheck" :size="16" />{{ t('firewall.f2b_title') }}</button>
+        <button type="button" role="tab" :aria-selected="tab === 'country'" @click="setTab('country')"><Icon name="globe" :size="16" />{{ t('fwcountry.tab') }}</button>
+        <button type="button" role="tab" :aria-selected="tab === 'fwd'" @click="setTab('fwd')"><Icon name="swap" :size="16" />{{ t('fwd.title') }}</button>
       </nav>
 
       <!-- firewall -->
@@ -344,7 +351,7 @@ onMounted(async () => {
               </thead>
               <tbody>
                 <tr v-for="j in f2b.jails || []" :key="j.name">
-                  <td><strong>{{ j.name }}</strong><div class="name-ico-sub">{{ t('firewall.total_banned', { n: j.total_banned }, j.total_banned) }}</div></td>
+                  <td><strong>{{ jailLabel(j.name) }}</strong><span v-if="jailLabel(j.name) !== j.name" class="mono muted small" style="margin-left: 6px">{{ j.name }}</span><div class="name-ico-sub">{{ t('firewall.total_banned', { n: j.total_banned }, j.total_banned) }}</div></td>
                   <td class="num">{{ j.failed }}</td>
                   <td>
                     <span v-if="!(j.banned || []).length" class="muted">—</span>
@@ -358,7 +365,12 @@ onMounted(async () => {
             </table>
           </div>
         </section>
+        <FwWebJails v-if="f2b.installed" @saved="load" />
       </template>
+
+      <!-- server-wide country blocking, port forwarding -->
+      <FwCountry v-else-if="tab === 'country'" />
+      <FwForwards v-else-if="tab === 'fwd'" />
 
       <!-- SSH keys, below the SSH settings -->
       <section v-if="tab === 'ssh' && ssh && keys" class="panel">

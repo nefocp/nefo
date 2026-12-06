@@ -8,8 +8,73 @@ description: What changed in each Nefo release, newest first, and what to know b
 Every Nefo release, newest first, with what is new, what changed and what was fixed, and what to know before you update. Each one links to its page on GitHub, which has the programs for amd64 and arm64, the installer, the checksums and their signature. To update, see [Update](./docs/update).
 
 ::: warning Going back after an update
-v0.21.0, v0.22.0, v0.23.0, v0.24.0, v0.25.0 and v0.26.0 each change the format of the panel's database the first time they start. After that, an older version refuses to start with that data. If you may want to go back, copy `/var/lib/nefo` before you update, as [Update](./docs/update#if-an-update-fails) shows.
+v0.21.0, v0.22.0, v0.23.0, v0.24.0, v0.25.0, v0.26.0 and v0.27.0 each change the format of the panel's database the first time they start. After that, an older version refuses to start with that data. If you may want to go back, copy `/var/lib/nefo` before you update, as [Update](./docs/update#if-an-update-fails) shows.
 :::
+
+## v0.27.0
+
+7 December 2026 · [Release on GitHub](https://github.com/nefocp/nefo/releases/tag/v0.27.0)
+
+DNS records at eight more providers, a whole server moved in one task, WordPress sign-in from the panel, country blocking and port forwarding for the whole server, fail2ban jails for the websites, deleted databases kept for a week, a disk usage page and up to 90 days of monitoring history. Website code can no longer listen on other programs' ports, and apps and upstreams now receive only the visitor's own address. Read **Before you update** first.
+
+**New**
+
+- **DNS at nine providers:** Cloudflare, DigitalOcean, Hetzner, Vultr, Akamai (Linode), Amazon Route 53, Porkbun, Namecheap and Gandi, with up to 20 accounts in **Settings** → **DNS providers**. The **DNS** page lists the zones of every account, and **Point DNS here…**, **Set up email** and wildcard certificates work through any of them. The proxy switch, the cache purge and Email Routing stay Cloudflare's. The panel calls a provider only when you use it, and shows only the last characters of the credentials. See [DNS](./docs/dns).
+- **Move a whole server:** a new kind of backup, **Panel settings**, holds what the panel set up around the websites: the software, the websites' settings and certificates, SFTP keys, Git deploy, cron jobs, background programs, firewall rules and port forwards, the website jails, country blocking, alerts, storages, the backup and malware scan schedules, and DNS accounts. On a new server, it lists each item, then installs the software, restores the websites from their backups on the same storage and applies what you ticked, in one task. Country blocking and port forwards are checked again on the new server first, as the **Firewall & SSH** page checks them. It never holds the administrator account, the API keys or the panel's own configuration. See [Move a whole server](./docs/restore-new-server#move-a-whole-server).
+- **Backup schedules:** every 1 to 12 hours; one schedule for all websites, all databases or all apps, with the ones to skip; and files to leave out of a website's backup, written like `.gitignore` lines. Scheduled backups run at a lower CPU and disk priority. See [Backups](./docs/backups).
+- **Deleted databases are kept for 7 days:** deleting a MariaDB, MySQL or PostgreSQL database first saves a compressed copy, and **Deleted databases** restores it with its user, its password and its website. Keep the copies 1 to 90 days. Deleting a website together with its databases keeps them the same way. See [Deleted databases](./docs/databases#deleted-databases).
+- **Table maintenance:** check, repair, optimize and analyze the tables of a MariaDB or MySQL database, and convert MyISAM and Aria tables to InnoDB. Vacuum a PostgreSQL database. See [Check and repair tables](./docs/databases#tables-and-repair) and [Vacuum a PostgreSQL database](./docs/postgresql#vacuum).
+- **PHP slow log and time limit for each website:** PHP-FPM writes down the requests that run longer than the seconds you choose, with the code they were running, and can stop requests that run too long. The website's **Logs** tab shows the slow log. See [Slow requests](./docs/websites#php-slow-log).
+- **Disk usage:** **System** → **Disk usage** scans the disk at the lowest priority and shows what takes the space, folder by folder, with the biggest files, and opens a folder in **Files**. Other tasks keep running while it scans. See [Disk usage](./docs/os#disk-usage).
+- **File manager:** copy and move files and folders (when a name exists: skip, replace with the old one going to the trash, or keep both), folder sizes, change the owner, fix a website's ownership and permissions, and a preview of images, video and audio. See [Files](./docs/files).
+- **Monitoring:** disk I/O and swap charts, the history kept for 7, 30 or 90 days, and charts of up to 90 days. Older points are averaged, so 90 days take about 2 MB. See [How long the history is kept](./docs/system#history-retention).
+- **Alerts:** CPU and memory alerts name the 5 processes that use the most. A warning before a website's domain expires, looked up at the registries (off by default). A daily report of the last 24 hours, at the hour and through the channels you choose (off by default). See [Domain expiry alerts](./docs/mail-alerts#domain-expiry) and [Daily report](./docs/mail-alerts#daily-report).
+- **WordPress:** **WP Admin** opens a site's dashboard already signed in, without its password, with a code that works once within a minute (from a panel session only, never with an API key). **Check files** compares the core and the plugins with WordPress.org's checksums, and reinstalls the core of the same version after a backup. Install, update, turn on and off, and delete plugins and themes, or upload a zip. A switch asks search engines not to index a site. See [WordPress](./docs/wordpress).
+- **Website jails in fail2ban:** ban for a while the addresses that try many WordPress passwords (`wp-login.php`, and `xmlrpc.php` unless you leave it out), ask for files only attackers look for, or fail a website's password again and again, on Nginx, Apache and OpenLiteSpeed. The addresses in **Never block** and Cloudflare's addresses are never banned. See [Website jails](./docs/security#website-jails).
+- **Country blocking for the whole server:** drop new connections from the countries you choose, or allow only those, on all ports or on SSH, the panel and the websites. The panel refuses settings that would cut off your own address or a session that is open now. The rules live in the kernel (nftables), and no program keeps running for them. See [Country blocking for the whole server](./docs/security#server-country-blocking).
+- **Port forwarding:** pass a port of this server on to another of its ports, or to a port of another host, through ufw. See [Port forwarding](./docs/security#port-forwarding).
+- **Scheduled malware scan of every website:** daily or weekly, one website at a time and only while the server isn't busy, with an alert when it finds something new. It never moves files to quarantine by itself. See [Scheduled scan of every website](./docs/security#scheduled-malware-scan).
+
+**Security**
+
+- **What apps and upstreams receive:** Nginx and Apache now send a reverse proxy website's upstream, an app website and a Docker app only the visitor's own address, in `X-Forwarded-For` and `X-Real-IP`, and remove the forwarding headers a visitor writes into a request (`Forwarded`, `True-Client-IP`, `X-Client-IP` and others). A visitor can no longer pose as another address to get round an app's sign-in limit or its address rules. OpenLiteSpeed removes them too, with the limits the docs list. See [What the app or upstream receives](./docs/websites#what-the-app-or-upstream-receives).
+- **CF-Connecting-IP** is removed from requests when **Visitors come through Cloudflare's proxy** is off, so a visitor can't set it for an app that reads it.
+- **Ports a website can't take:** website code (PHP-FPM, cron jobs, `at` jobs, app websites, background programs, and the commands the panel runs as a website's user) may now listen only on its own ports. While Redis, a database or another website's app restarts, a hacked plugin can no longer take its port and receive what was meant for it. This uses a small kernel program (BPF), needs systemd 249 or newer (Ubuntu 22.04, Debian 12 and later), and no program keeps running for it. The security check says when it can't work on a server. See [Website code and other programs' ports](./docs/security-check#bind-filter).
+- **Background programs** have a **Ports it listens on** field. App websites and background programs can no longer use the ports of MariaDB, MySQL, PostgreSQL, Redis and Memcached.
+- **Docker apps:** a Compose file can no longer join another container's namespaces or a host network.
+- **Security check:** four more checks, 28 in all: the bind filter, ports below 1024 that any program may take (`net.ipv4.ip_unprivileged_port_start`), country blocking that is on but not loaded, and port forwards to a database, a cache or a similar service. See [What the security check looks at](./docs/security-check#what-is-checked).
+
+**Changed**
+
+- `DELETE /api/databases/{id}` and `DELETE /api/postgres/databases/{id}` now answer `202` with a task that keeps a copy first. Add `"skip_copy": true` to delete at once, without a copy (`200`). Deleting a website with its databases answers `202` with a task too.
+- **Settings** → **Cloudflare** is now **Settings** → **DNS providers**, and the Cloudflare token you saved is its first account.
+- **Needs attention** on the dashboard shows the disk from 85% full (a warning, critical from 90%), and leads to **System** → **Disk usage**.
+- A click on an image, video or audio file in **Files** opens a preview instead of the editor.
+- The CPU history is now the average of each minute, not one reading a minute: the charts are smoother, and short peaks look lower than before.
+- Nginx and Apache set `X-Forwarded-For` to the visitor's address alone, instead of adding it to the list the request came with. If this server sits behind another proxy or a load balancer (other than Cloudflare with the setting on), apps see that proxy's address.
+- Vaultwarden installed from this version reads the visitor's address from `X-Forwarded-For`, so it logs the right address on OpenLiteSpeed too. Gotify installed from this version trusts the web server's forwarding headers. Installs made before keep their setting until the app's next update.
+- While a certificate is validated through DNS, other website operations no longer wait for it.
+- Scheduled backups for all websites, databases or apps start a few minutes after the hour, spread over :05 to :25.
+- Installing fail2ban installs nftables too: the website jails' bans and country blocking use it.
+
+**Fixed**
+
+- On Nginx, a website with a name longer than 46 characters, `www.` included, couldn't be created: the configuration test failed. The panel's Nginx settings now leave room for any domain name.
+- Deleting a website removed the logs of other websites whose name begins with its own, such as `example.com.br` for `example.com`.
+- A MariaDB or MySQL password with `#` in it broke the panel's own connection as that user, for example during an upgrade.
+- Repairing a crashed table could be skipped without an error, and converting tables to InnoDB skipped crashed tables without saying so.
+- Right after a task ended, starting another one could be refused as busy for a moment.
+- On a server without the `iptables` command, such as Debian 12 without ufw, fail2ban's bans failed without a word: its default ban action needs that command. The panel now has fail2ban ban through nftables there.
+
+**Before you update**
+
+- v0.27.0 changes the format of the panel's database (see the warning above).
+- Your Cloudflare token becomes the first account in **Settings** → **DNS providers**. There is nothing to do.
+- Scripts that delete databases through the API get `202` and a task now, and the delete is refused when the disk has no room for the copy. Add `"skip_copy": true` to delete at once, as before.
+- At its first start, v0.27.0 rewrites the websites' web server configuration for the forwarding headers, and reloads the web server once. On Nginx, `/etc/nginx/conf.d/panel.conf` gets `server_names_hash_bucket_size 512;`, unless your own `nginx.conf`, `conf.d` or `sites-enabled` files set it.
+- An app behind Cloudflare that reads `CF-Connecting-IP`, such as Umami, sees visitors' addresses only with **Visitors come through Cloudflare's proxy** on.
+- A website's cron jobs, and what a website's user hands to `at`, can no longer listen on a port. A job that starts a server, such as `@reboot node server.js`, fails after the update: run that program as a **Background program** with its ports, or as an app website.
+- At its first start, v0.27.0 gives PHP-FPM, cron and at the bind filter (a drop-in, `/etc/systemd/system/<unit>.d/nefo-bind.conf`) and attaches it to the running services without restarting them. A background program made before v0.27.0 may still listen on any port until the panel has seen it run and learned its ports, or until you fill in **Ports it listens on** and save.
 
 ## v0.26.0
 

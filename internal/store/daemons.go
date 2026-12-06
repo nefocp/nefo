@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -19,18 +20,27 @@ type Daemon struct {
 	// site's folder itself.
 	Dir string
 	// Env holds KEY=value lines.
-	Env       []string
-	Enabled   bool
-	CreatedAt time.Time
+	Env []string
+	// Ports are the TCP ports it may listen on; it may listen on no other
+	// (see internal/bindfilter).
+	Ports []int
+	// BindFilter is false for a program made before the panel had the
+	// filter (0.26 and older) while the ports it listens on are not known:
+	// it runs without the filter until the panel sees it running and
+	// learns them (daemons.LearnPorts) or the administrator saves it.
+	BindFilter bool
+	Enabled    bool
+	CreatedAt  time.Time
 }
 
-const daemonCols = `id, name, site_id, command, dir, env, enabled, created_at`
+const daemonCols = `id, name, site_id, command, dir, env, enabled, created_at, ports`
 
 func scanDaemon(row scanner) (*Daemon, error) {
 	var d Daemon
 	var env string
+	var ports sql.NullString
 	var created int64
-	err := row.Scan(&d.ID, &d.Name, &d.SiteID, &d.Command, &d.Dir, &env, &d.Enabled, &created)
+	err := row.Scan(&d.ID, &d.Name, &d.SiteID, &d.Command, &d.Dir, &env, &d.Enabled, &created, &ports)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -38,8 +48,37 @@ func scanDaemon(row scanner) (*Daemon, error) {
 		return nil, err
 	}
 	d.Env = splitLines(env)
+	d.Ports = splitPorts(ports.String)
+	d.BindFilter = ports.Valid
 	d.CreatedAt = time.Unix(created, 0)
 	return &d, nil
+}
+
+// splitPorts reads "8080,8081".
+func splitPorts(s string) []int {
+	out := []int{}
+	for _, f := range strings.Split(s, ",") {
+		if p, err := strconv.Atoi(strings.TrimSpace(f)); err == nil && p > 0 && p <= 65535 {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// portsValue is the ports column: NULL while BindFilter is false.
+func (d *Daemon) portsValue() any {
+	if !d.BindFilter {
+		return nil
+	}
+	return joinPorts(d.Ports)
+}
+
+func joinPorts(ports []int) string {
+	s := make([]string, len(ports))
+	for i, p := range ports {
+		s[i] = strconv.Itoa(p)
+	}
+	return strings.Join(s, ",")
 }
 
 func splitLines(s string) []string {
@@ -90,8 +129,8 @@ func (s *Store) SaveDaemon(ctx context.Context, d *Daemon) error {
 	if d.ID == 0 {
 		d.CreatedAt = time.Now()
 		res, err := s.db.ExecContext(ctx,
-			`INSERT INTO daemons (name, site_id, command, dir, env, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			d.Name, d.SiteID, d.Command, d.Dir, env, boolInt(d.Enabled), d.CreatedAt.Unix())
+			`INSERT INTO daemons (name, site_id, command, dir, env, enabled, created_at, ports) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			d.Name, d.SiteID, d.Command, d.Dir, env, boolInt(d.Enabled), d.CreatedAt.Unix(), d.portsValue())
 		if err != nil {
 			return err
 		}
@@ -99,8 +138,8 @@ func (s *Store) SaveDaemon(ctx context.Context, d *Daemon) error {
 		return err
 	}
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE daemons SET name = ?, site_id = ?, command = ?, dir = ?, env = ?, enabled = ? WHERE id = ?`,
-		d.Name, d.SiteID, d.Command, d.Dir, env, boolInt(d.Enabled), d.ID)
+		`UPDATE daemons SET name = ?, site_id = ?, command = ?, dir = ?, env = ?, enabled = ?, ports = ? WHERE id = ?`,
+		d.Name, d.SiteID, d.Command, d.Dir, env, boolInt(d.Enabled), d.portsValue(), d.ID)
 	if err != nil {
 		return err
 	}

@@ -20,6 +20,8 @@ Lần đầu tiên có website trên máy chủ dùng chặn quốc gia, Nefo t�
 
 Chặn quốc gia dùng được với mọi loại website, kể cả website reverse proxy. Mỗi website có cài đặt riêng.
 
+Muốn từ chối quốc gia trên mọi cổng của máy chủ, kể cả SSH và panel, hãy dùng [chặn quốc gia cho toàn máy chủ](./security#server-country-blocking) ở trang **Tường lửa & SSH**.
+
 Khách bị chặn nhận lỗi **403 Forbidden**. Muốn hiện trang riêng, hãy đặt file `403.html` trong thư mục `public` của website và trỏ trang lỗi 403 của web server tới nó ở **Website** → (website) → **Cấu hình Nginx** (Nginx: `error_page 403 /403.html;`; Apache: `ErrorDocument 403 /403.html`, cách này cũng dùng được trong `.htaccess`; OpenLiteSpeed: một khối `errorpage 403`). Khách bị chặn vẫn tải được chính `/403.html`.
 
 ### Những gì không bao giờ bị chặn {#what-is-never-blocked}

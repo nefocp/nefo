@@ -1,13 +1,13 @@
 ---
 title: Sao lưu
-description: Sao lưu website, database, thư mục và ứng dụng theo lịch có giới hạn số bản, lưu trên máy chủ này, kho tương thích S3, máy chủ SFTP hoặc Google Drive, có thể mã hóa, và khôi phục chỉ với một cú nhấp, kể cả trên máy chủ mới.
+description: Sao lưu website, database, thư mục, ứng dụng và thiết lập của chính panel vài giờ một lần, hằng ngày hoặc hằng tuần, có giới hạn số bản, lưu trên máy chủ này, kho tương thích S3, máy chủ SFTP hoặc Google Drive, có thể mã hóa, và khôi phục chỉ với một cú nhấp, kể cả trên máy chủ mới.
 ---
 
 # Sao lưu
 
-Nefo sao lưu website, database, thư mục và ứng dụng từ Kho ứng dụng thành các file `.tar.gz`, thủ công hoặc theo lịch hằng ngày hay hằng tuần có giới hạn số bản giữ lại. Mỗi bản sao lưu được giữ trên máy chủ, và Nefo có thể tải một bản sao lên kho tương thích S3, máy chủ SFTP hoặc Google Drive, mã hóa bằng passphrase nếu bạn muốn. Khôi phục chỉ cần chọn bản sao lưu và gõ tên để xác nhận, kể cả trên máy chủ mới.
+Nefo sao lưu website, database, thư mục, ứng dụng từ Kho ứng dụng và thiết lập của chính nó thành các file `.tar.gz`, thủ công hoặc theo lịch có giới hạn số bản giữ lại: vài giờ một lần, hằng ngày hoặc hằng tuần, cho một website hoặc cho tất cả website. Mỗi bản sao lưu được giữ trên máy chủ, và Nefo có thể tải một bản sao lên kho tương thích S3, máy chủ SFTP hoặc Google Drive, mã hóa bằng passphrase nếu bạn muốn. Khôi phục chỉ cần chọn bản sao lưu và gõ tên để xác nhận, kể cả trên máy chủ mới.
 
-Trang này hướng dẫn: bản sao lưu gồm những gì, sao lưu thủ công và theo lịch, kho lưu trữ từ xa và việc mã hóa, khôi phục, và cảnh báo khi sao lưu thất bại. Để khôi phục trên máy chủ khác, xem [Khôi phục trên máy chủ mới](./restore-new-server).
+Trang này hướng dẫn: bản sao lưu gồm những gì, sao lưu thủ công và theo lịch, thiết lập của chính panel, kho lưu trữ từ xa và việc mã hóa, khôi phục, và cảnh báo khi sao lưu thất bại. Để khôi phục trên máy chủ khác, hoặc để chuyển cả một máy chủ, xem [Khôi phục trên máy chủ mới](./restore-new-server).
 
 ## Bản sao lưu gồm những gì {#what-a-backup-contains}
 
@@ -17,6 +17,7 @@ Trang này hướng dẫn: bản sao lưu gồm những gì, sao lưu thủ côn
 | **Database** | Bản dump SQL của một database |
 | **Thư mục** | Bất kỳ thư mục nào trên máy chủ, ví dụ `/etc/nginx` hoặc `/opt/app`, giữ nguyên chủ sở hữu, quyền và liên kết tượng trưng |
 | **Ứng dụng** | Một ứng dụng Docker từ Kho ứng dụng: thư mục của nó trong `/var/lib/panel-apps`, các mật khẩu đã lưu, dữ liệu của container và bản dump database (xem [Sao lưu ứng dụng](#app-backups)) |
+| **Thiết lập panel** | Những gì panel đã thiết lập trên máy chủ này, ngoài phần mà bản sao lưu của từng website đã có: thiết lập và chứng chỉ của các website, cron job, chương trình chạy nền, khóa SFTP, quy tắc tường lửa, cảnh báo, kho lưu trữ và lịch sao lưu (xem [Thiết lập panel](#panel-settings)) |
 
 Hãy gắn database với website ngay khi tạo (xem [Cơ sở dữ liệu](./databases#create-a-database)), để bản sao lưu website có cả database đó. Bản sao lưu website bỏ qua liên kết tượng trưng và file đặc biệt.
 
@@ -34,6 +35,7 @@ Mọi bản sao lưu đều được lưu trước tiên trên máy chủ này, 
 /var/backups/panel/site/example.com/example.com_20261126-030000.tar.gz
 /var/backups/panel/database/shop/shop_20261126-030000.tar.gz
 /var/backups/panel/folder/etc_nginx-1a2b3c4d/etc_nginx_20261126-030000.tar.gz
+/var/backups/panel/panel/web1/web1_20261126-030500.tar.gz
 ```
 
 Các thư mục có quyền `0700`, các file có quyền `0600`. Panel cũng ghi lại mã SHA-256 của từng file. Bản sao lưu cục bộ chiếm dung lượng ổ đĩa, nên hãy để ý ổ đĩa và số bản mà các lịch của bạn giữ lại.
@@ -43,8 +45,8 @@ Các thư mục có quyền `0700`, các file có quyền `0600`. Panel cũng gh
 ## Sao lưu ngay {#back-up-now}
 
 1. Vào **Sao lưu** và chọn **Sao lưu ngay**.
-2. Chọn **Website**, **Database**, **Thư mục** hoặc **Ứng dụng**. Mục **Ứng dụng** xuất hiện khi đã cài một ứng dụng từ Kho ứng dụng.
-3. Chọn website, database hoặc ứng dụng ở ô **Sao lưu của**, hoặc gõ **Đường dẫn thư mục** như `/etc/nginx`. Các thư mục từng sao lưu sẽ được gợi ý.
+2. Chọn **Website**, **Database**, **Thư mục**, **Ứng dụng** hoặc **Thiết lập panel**. Mục **Ứng dụng** xuất hiện khi đã cài một ứng dụng từ Kho ứng dụng.
+3. Chọn website, database hoặc ứng dụng ở ô **Sao lưu của**, hoặc gõ **Đường dẫn thư mục** như `/etc/nginx`. Các thư mục từng sao lưu sẽ được gợi ý. Với **Thiết lập panel**, ô **Sao lưu của** là tên máy của máy chủ này.
 4. Nếu đã cấu hình kho lưu trữ từ xa, bạn có thể đánh dấu **Tải lên cả kho lưu trữ từ xa**.
 5. Chọn **Sao lưu ngay**.
 
@@ -61,19 +63,21 @@ Panel từ chối các thư mục sau, mọi thư mục bên trong chúng, và m
 - dữ liệu của panel, `/var/lib/nefo`, và các bản sao lưu của nó, `/var/backups/panel`;
 - `/var/lib/panel-sftp`, `/var/lib/panel-acme` và `/var/lib/panel-quarantine`.
 
-Vì vậy không sao lưu được cả `/var` hay `/var/lib`, nhưng sao lưu được `/var/www` hoặc `/etc`.
+Vì vậy không sao lưu được cả `/var` hay `/var/lib`, nhưng sao lưu được `/var/www` hoặc `/etc`. Thiết lập của chính panel có một loại sao lưu riêng, **Thiết lập panel** (xem [Thiết lập panel](#panel-settings)): nó lưu những gì một máy chủ mới cần, không kèm thông tin đăng nhập panel và các khóa chỉ thuộc về máy này.
 
 Thư mục có đường dẫn đi qua một liên kết tượng trưng mà một người dùng khác root có thể đã tạo hoặc sửa cũng bị từ chối, khi sao lưu lẫn khi khôi phục: nếu không, user của một website có thể đặt một liên kết thay cho một thư mục bên dưới website, và việc khôi phục sẽ xóa sạch rồi ghi vào thư mục mà liên kết trỏ tới, chẳng hạn `/etc/profile.d`. Các liên kết chỉ root mới sửa được, như `/lib` → `/usr/lib`, vẫn được đi theo. Hãy dùng đường dẫn thật của thư mục.
 
 ## Sao lưu tự động {#automatic-backups}
 
 1. Vào **Sao lưu** và chọn **Thêm lịch**.
-2. Chọn **Website**, **Database**, **Thư mục** hoặc **Ứng dụng**, rồi chọn đối tượng.
-3. Ở ô **Thời điểm**, chọn **Hằng ngày** hoặc **Hằng tuần**. Với lịch hằng tuần, chọn **Ngày**.
-4. Chọn **Giờ**. Đây là giờ của máy chủ, biểu mẫu có ghi độ lệch UTC.
-5. Nhập **Số bản sao lưu giữ lại**, từ 1 đến 365.
-6. Không bắt buộc: đánh dấu **Tải lên cả kho lưu trữ từ xa**.
-7. Chọn **Lưu lịch**.
+2. Chọn **Website**, **Database**, **Thư mục**, **Ứng dụng** hoặc **Thiết lập panel**.
+3. Ở ô **Sao lưu của**, chọn đối tượng, hoặc **Tất cả website**, **Tất cả database** hay **Tất cả ứng dụng** (xem [Tất cả website, database hoặc ứng dụng](#all-websites-databases-or-apps)).
+4. Với website, không bắt buộc: liệt kê các file cần bỏ qua ở ô **File không sao lưu** (xem [Bỏ qua một số file](#leave-files-out)).
+5. Ở ô **Thời điểm**, chọn **Vài giờ một lần**, **Hằng ngày** hoặc **Hằng tuần**. Với lịch vài giờ một lần, chọn khoảng cách ở ô **Mỗi**. Với lịch hằng tuần, chọn **Ngày**.
+6. Chọn **Giờ**, hoặc với lịch vài giờ một lần thì chọn giờ trong ngày ở ô **Lần đầu lúc**. Đây là giờ của máy chủ, biểu mẫu có ghi độ lệch UTC.
+7. Nhập **Số bản sao lưu giữ lại**, từ 1 đến 365.
+8. Không bắt buộc: đánh dấu **Tải lên cả kho lưu trữ từ xa**.
+9. Chọn **Lưu lịch**.
 
 Với website có lối tắt: **Website** → (site) → **Sao lưu** → **Hằng ngày lúc 03:00**. Lịch này giữ 7 bản.
 
@@ -81,17 +85,70 @@ Thẻ **Sao lưu tự động** liệt kê các lịch cùng lần chạy gần 
 
 Cách lịch chạy:
 
-- Panel kiểm tra mỗi phút. Nếu đang có tác vụ khác chạy, việc sao lưu chờ tới phút sau.
+- Panel kiểm tra mỗi phút. Nếu đang có tác vụ khác chạy, việc sao lưu chờ tới phút sau. Không bao giờ có hai lịch chạy cùng lúc.
 - Nếu máy chủ tắt đúng giờ đã hẹn, bản sao lưu sẽ chạy ngay khi panel hoạt động trở lại.
 - Lịch mới sẽ chờ tới giờ hẹn đầu tiên. Muốn có bản sao lưu ngay, hãy dùng thêm **Sao lưu ngay**.
+- Lịch cho một đối tượng bắt đầu đúng đầu giờ. Lịch cho tất cả website, database hoặc ứng dụng, và lịch cho thiết lập panel, bắt đầu sau đầu giờ từ 5 đến 25 phút, để hai lịch như vậy đặt cùng một giờ không phải chờ nhau.
+- Sao lưu theo lịch chạy với mức ưu tiên thấp hơn (`nice` 10, và mức ưu tiên ổ đĩa thấp nhất trong lớp best-effort của `ionice`), nên website vẫn chạy nhanh như thường trong lúc file sao lưu được đóng gói. Bản sao lưu tạo bằng **Sao lưu ngay** chạy với mức ưu tiên bình thường.
+
+### Vài giờ một lần {#every-few-hours}
+
+**Vài giờ một lần** chạy sao lưu mỗi 1, 2, 3, 4, 6, 8 hoặc 12 giờ, vào cùng những giờ đó mỗi ngày: mỗi 6 giờ bắt đầu từ 03:00 thì chạy lúc 03:00, 09:00, 15:00 và 21:00. Ô **Lần đầu lúc** chỉ cho chọn các giờ trước khi hết khoảng cách đầu tiên, vì các giờ khác cũng cho ra đúng lịch đó.
+
+Mỗi lần chạy là một bản sao lưu đầy đủ, với dung lượng của một bản đầy đủ. Với **Số bản sao lưu giữ lại** là 24 và chạy mỗi giờ, bạn giữ được các bản sao lưu của 24 giờ gần nhất. Hãy để ý ổ đĩa, và dung lượng còn trống của kho khi các bản sao được tải lên.
+
+### Tất cả website, database hoặc ứng dụng {#all-websites-databases-or-apps}
+
+**Tất cả website**, **Tất cả database** và **Tất cả ứng dụng** ở ô **Sao lưu của** sao lưu mọi website, mọi database (MariaDB hoặc MySQL, và PostgreSQL) hoặc mọi ứng dụng từ Kho ứng dụng trên máy chủ, mỗi cái thành một bản sao lưu riêng, lần lượt trong cùng một tác vụ. Những cái được thêm về sau cũng được sao lưu từ lần chạy kế tiếp, không cần sửa lịch.
+
+- Đánh dấu ở ô **Bỏ qua** những cái mà lịch không cần sao lưu. Thẻ **Sao lưu tự động** liệt kê chúng sau **Không sao lưu:**.
+- Số bản cần giữ được tính cho từng cái: lịch cho tất cả website giữ 7 bản sẽ giữ 7 bản mới nhất của mỗi website.
+- Nếu sao lưu một cái thất bại, các cái khác vẫn chạy, và lịch hiện **Lỗi** kèm lỗi của từng cái bị thất bại.
+- Website chạy ứng dụng Docker cũng có thêm bản sao lưu ứng dụng, như khi đặt lịch riêng cho website đó.
+
+### Bỏ qua một số file {#leave-files-out}
+
+Lịch sao lưu website có thể bỏ qua những file mà website không cần lấy lại sau khi khôi phục: cache, `node_modules`, log. Nhập mỗi dòng một mẫu ở ô **File không sao lưu**. Các mẫu tính từ thư mục của website, giống một file `.gitignore` ngắn:
+
+| Mẫu | Bỏ qua |
+|---|---|
+| `wp-content/cache/` | Mọi thư mục `wp-content/cache` ở bất kỳ cấp nào, như `public/wp-content/cache`, và mọi thứ bên trong. Tên kết thúc bằng `/` chỉ khớp với thư mục |
+| `node_modules/` | Mọi thư mục tên `node_modules`, ở bất kỳ cấp nào |
+| `*.log` | Mọi file có tên kết thúc bằng `.log`, ở bất cứ đâu |
+| `/error_log` | Chỉ `error_log` nằm ngay trong thư mục của website: dấu `/` ở đầu chỉ khớp ở cấp trên cùng |
+| `/public/storage/` | Chỉ thư mục `public/storage` nằm ngay trong thư mục của website: dấu `/` ở đầu gắn cả mẫu với cấp trên cùng |
+
+`*` thay cho một tên bất kỳ và `?` thay cho một ký tự bất kỳ, chỉ trong phạm vi một tên; `[…]` thay cho một ký tự trong một tập ký tự. Không có `**`. Một lịch có tối đa 50 mẫu, mỗi mẫu dài tối đa 200 ký tự. Thẻ **Sao lưu tự động** liệt kê các mẫu sau **Bỏ qua:**, và log của bản sao lưu cho biết nó đã bỏ qua những gì.
+
+Bản sao lưu ghi lại các mẫu nó đã dùng. Khi bạn khôi phục nó, các file hiện có của website khớp với các mẫu đó được giữ nguyên, thay vì bị xóa cùng phần còn lại: một bản sao lưu bỏ qua `wp-content/uploads/` sẽ không làm trống thư mục đó khi được khôi phục.
 
 ### Giới hạn số bản giữ lại {#retention}
 
-Sau mỗi lần sao lưu theo lịch, panel xóa các bản cũ nhất do lịch đó tạo vượt quá số bản cần giữ, cả trên máy chủ này lẫn trong kho từ xa. Bản sao lưu bạn tạo thủ công không bao giờ bị xóa tự động.
+Sau mỗi lần sao lưu theo lịch, panel xóa các bản cũ nhất do lịch đó tạo vượt quá số bản cần giữ, cả trên máy chủ này lẫn trong kho từ xa. Với lịch cho tất cả website, database hoặc ứng dụng, panel đếm riêng các bản sao lưu của từng cái. Bản sao lưu bạn tạo thủ công không bao giờ bị xóa tự động.
 
 Bản sao lưu mà Nefo tạo trước khi xóa một website (**Sao lưu website trước**) được tính như bản tạo thủ công: nó không bao giờ bị xóa tự động. Tên của nó kết thúc bằng `_before-delete_<date>-<time>.tar.gz`.
 
-Xóa một lịch sẽ dừng lịch đó. Các bản sao lưu đã có vẫn được giữ. Khi xóa một website, một database hoặc một ứng dụng, lịch của nó cũng bị xóa, còn các bản sao lưu vẫn nằm ở trang **Sao lưu**.
+Xóa một lịch sẽ dừng lịch đó. Các bản sao lưu đã có vẫn được giữ. Khi xóa một website, một database hoặc một ứng dụng, lịch của nó cũng bị xóa, còn các bản sao lưu vẫn nằm ở trang **Sao lưu**. Lịch cho tất cả website, database hoặc ứng dụng thì vẫn còn: nó tiếp tục sao lưu những cái khác.
+
+## Thiết lập panel {#panel-settings}
+
+Bản sao lưu của một website mang lại file và database của nó. Những gì panel đã thiết lập xung quanh chúng nằm trong một bản sao lưu riêng, thuộc loại **Thiết lập panel**. Cùng với bản sao lưu của các website trên cùng một kho, nó giúp chuyển toàn bộ máy chủ sang một máy chủ mới (xem [Chuyển cả một máy chủ](./restore-new-server#move-a-whole-server)).
+
+Nó chứa:
+
+- phần mềm đã cài: web server, các phiên bản PHP, MariaDB hoặc MySQL, PostgreSQL, Redis, các phiên bản Node.js, Docker, fail2ban;
+- danh sách website, database và ứng dụng, và với mỗi website, những thiết lập mà bản sao lưu riêng của nó không mang theo: giới hạn PHP, bảo vệ bằng mật khẩu, chuyển hướng, HTTPS và HSTS, bộ nhớ đệm trang, các lớp bảo vệ và địa chỉ bị chặn, chứng chỉ kèm khóa riêng tư, khóa SFTP, triển khai Git kèm secret webhook, giám sát hoạt động, quyền truy cập Redis, PHP slow log và giới hạn thời gian chạy, và việc kiểm tra hạn tên miền có bỏ qua website hay không;
+- cron job, chương trình chạy nền, các quy tắc tường lửa, chuyển tiếp cổng và việc tường lửa có đang bật hay không, jail cho website, chặn quốc gia và lịch quét định kỳ mọi website, các kênh cảnh báo và báo cáo hằng ngày, các kho lưu trữ từ xa kèm khóa của chúng, các lịch sao lưu, các tài khoản nhà cung cấp DNS kèm thông tin xác thực, mail relay, và thời gian giữ lịch sử giám sát và database đã xóa.
+
+Nó không bao giờ chứa tài khoản quản trị của panel (mật khẩu và khóa xác thực hai lớp), các phiên đăng nhập, API key, hay `/etc/nefo/config.json` với cổng, đường dẫn bí mật, TLS của panel và các khóa dùng để ký phiên đăng nhập: máy chủ mới giữ những thứ của riêng nó. Mật khẩu SFTP và khóa triển khai (deploy key) của Git cũng không có trong đó.
+
+Sao lưu nó như mọi loại khác: **Sao lưu ngay** → **Thiết lập panel**, hoặc một lịch. Một lịch sao lưu thiết lập panel hằng ngày, tải lên kho cùng chỗ với một lịch cho **Tất cả website**, sẽ giữ trên kho mọi thứ mà một máy chủ mới cần. File sao lưu này nhỏ, phần lớn là chứng chỉ: vài kilobyte cho mỗi website, tạo xong trong một hai giây.
+
+::: warning
+Thiết lập panel chứa các bí mật: khóa riêng tư của chứng chỉ, khóa của các kho lưu trữ, token của các kênh cảnh báo, thông tin xác thực của các nhà cung cấp DNS. Như các bản sao lưu khác, trên máy chủ này chỉ root đọc được chúng. Hãy mã hóa các bản sao từ xa (xem [Mã hóa các bản sao](#encrypt-the-copies)).
+:::
+
+**Khôi phục trên máy chủ này** trên một bản sao lưu thiết lập panel không ghi đè thứ gì: nó liệt kê những gì bản sao lưu sẽ thiết lập ở đây, và chỉ áp dụng những gì bạn đánh dấu. Xem [Chuyển cả một máy chủ](./restore-new-server#move-a-whole-server).
 
 ## Kho lưu trữ từ xa {#remote-storage}
 
@@ -285,6 +342,7 @@ Khôi phục thay thế những gì:
 | **Database** | Database bị xóa, tạo lại rỗng, rồi nạp từ bản dump |
 | **Thư mục** | Bản sao lưu được giải nén cạnh nội dung hiện tại trước. Chỉ khi việc đó thành công, nội dung thư mục mới bị thay, nên một bản sao lưu hỏng sẽ giữ nguyên thư mục như cũ. File thêm vào sau thời điểm sao lưu sẽ bị xóa. Chủ sở hữu, quyền và liên kết tượng trưng được khôi phục. Thư mục chưa có sẽ được tạo |
 | **Ứng dụng** | Các container của ứng dụng dừng, dữ liệu được thay, container khởi động lại và các bản dump database được nạp. Mật khẩu lưu trong bản sao lưu cũng trở lại. File Compose và các file bí mật được panel ghi lại, không bao giờ lấy từ bản sao lưu (xem [Sao lưu ứng dụng](#app-backups)) |
+| **Thiết lập panel** | Không có gì bị thay. **Khôi phục trên máy chủ này** liệt kê những gì bản sao lưu sẽ thêm vào đây và áp dụng những gì bạn đánh dấu, bỏ qua những gì đã có (xem [Chuyển cả một máy chủ](./restore-new-server#move-a-whole-server)) |
 
 Bản dump trong bản sao lưu website và database được nạp giống như khi [nhập](./databases#import) ở trang **Cơ sở dữ liệu**: bằng một user MariaDB hoặc MySQL tạm thời chỉ dùng được database đó, nên bản dump không bao giờ ghi vào database khác.
 
@@ -308,6 +366,8 @@ Bản sao lưu tạo bằng Nefo 0.24.1 trở lên ghi lại loại của từng
 ## Khôi phục trên máy chủ khác {#restore-on-another-server}
 
 Một máy chủ mới có Nefo có thể tìm các bản sao lưu trên kho lưu trữ từ xa của bạn bằng **Tìm bản sao lưu**, thêm chúng vào danh sách và khôi phục, kể cả website. Bạn cần thông tin truy cập kho, và passphrase nếu các bản sao được mã hóa. Xem [Khôi phục trên máy chủ mới](./restore-new-server).
+
+Để chuyển cả một máy chủ, hãy sao lưu thêm **Thiết lập panel** của nó, cùng chỗ với các website: khi đó máy chủ mới khôi phục các website kèm thiết lập, chứng chỉ, cron job, chương trình chạy nền và mọi thứ còn lại trong một lượt. Xem [Chuyển cả một máy chủ](./restore-new-server#move-a-whole-server).
 
 ## Sao lưu ứng dụng {#app-backups}
 

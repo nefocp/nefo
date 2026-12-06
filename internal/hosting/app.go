@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 
+	"github.com/nefocp/nefo/internal/bindfilter"
 	"github.com/nefocp/nefo/internal/store"
 	"github.com/nefocp/nefo/internal/usererr"
 	"github.com/nefocp/nefo/internal/validate"
@@ -23,29 +23,17 @@ import (
 const appScriptDir = "/usr/local/lib/panel-apps"
 
 func appUnit(user string) string     { return "panel-app-" + user + ".service" }
-func appUnitFile(user string) string { return filepath.Join("/etc/systemd/system", appUnit(user)) }
+func appUnitFile(user string) string { return filepath.Join(bindfilter.UnitDir, appUnit(user)) }
 func appScript(user string) string   { return filepath.Join(appScriptDir, user+".sh") }
 
 // ReservedPorts are ports app sites may not use, such as the panel's.
 func (m *Manager) SetReservedPorts(ports ...int) { m.reserved = ports }
 
 func (m *Manager) checkApp(ctx context.Context, port int, command string, siteID int64) error {
-	if port < 1024 || port > 65535 || slices.Contains(m.reserved, port) || port == 3306 || port == 6379 {
-		return usererr.New("invalid_app_port", fmt.Sprint(port))
-	}
 	if len(command) > 1000 || strings.ContainsAny(command, "\n\r\x00") {
 		return usererr.New("invalid_app_command")
 	}
-	sites, err := m.store.ListSites(ctx)
-	if err != nil {
-		return err
-	}
-	for _, s := range sites {
-		if s.ID != siteID && s.ProxyPort == port {
-			return usererr.New("app_port_taken", s.Domain)
-		}
-	}
-	return nil
+	return m.CheckListenPort(ctx, port, PortOwner{SiteID: siteID})
 }
 
 // writeApp writes (or, without a command, removes) the app's service and
@@ -60,7 +48,37 @@ func (m *Manager) writeApp(ctx context.Context, site *store.Site) error {
 	root := m.paths.siteRoot(site.Domain)
 	script := fmt.Sprintf("#!/bin/sh\n# Managed by the panel. Start command of %s.\ncd %s/app || exit 1\n%s\n",
 		site.Domain, root, site.AppCommand)
-	unit := fmt.Sprintf(`# Managed by the panel. Do not edit: the panel rewrites this file.
+	if err := mkdir(appScriptDir, 0o755); err != nil {
+		return err
+	}
+	if err := writeFile(appScript(site.SysUser), []byte(script), 0o755); err != nil {
+		return err
+	}
+	if err := writeFile(appUnitFile(site.SysUser), []byte(m.appUnitText(site)), 0o644); err != nil {
+		return err
+	}
+	if _, err := m.run.Output(ctx, "systemctl", "daemon-reload"); err != nil {
+		return err
+	}
+	if _, err := m.run.Output(ctx, "systemctl", "enable", appUnit(site.SysUser)); err != nil {
+		return err
+	}
+	// A port the administrator chose inside the kernel's range for
+	// automatic ports is kept out of it (ports.go).
+	if inEphemeral(site.ProxyPort) {
+		if _, err := m.ReserveListenPorts(ctx); err != nil {
+			m.log.Warn("reserve the listening ports", "err", err)
+		}
+	}
+	_, err := m.run.Output(ctx, "systemctl", "restart", appUnit(site.SysUser))
+	return err
+}
+
+// appUnitText is the systemd unit of an app website. The bind filter lets the
+// app listen on its own port only (internal/bindfilter), from 127.0.0.1,
+// ::1 or every address: the firewall keeps the outside away.
+func (m *Manager) appUnitText(site *store.Site) string {
+	return fmt.Sprintf(`# Managed by the panel. Do not edit: the panel rewrites this file.
 [Unit]
 Description=App of %[1]s
 After=network.target
@@ -74,7 +92,7 @@ Environment=PORT=%[4]d
 Environment=HOST=127.0.0.1
 Environment=NODE_ENV=production
 Environment=PATH=%[6]s
-%[7]sExecStart=%[5]s
+%[7]s%[8]sExecStart=%[5]s
 Restart=always
 RestartSec=3
 NoNewPrivileges=yes
@@ -84,24 +102,8 @@ ProtectHome=yes
 
 [Install]
 WantedBy=multi-user.target
-`, site.Domain, site.SysUser, root, site.ProxyPort, appScript(site.SysUser), m.runtimePath(site), unitEnv(append(m.RuntimeEnv(site), serviceEnv(site)...)))
-	if err := mkdir(appScriptDir, 0o755); err != nil {
-		return err
-	}
-	if err := writeFile(appScript(site.SysUser), []byte(script), 0o755); err != nil {
-		return err
-	}
-	if err := writeFile(appUnitFile(site.SysUser), []byte(unit), 0o644); err != nil {
-		return err
-	}
-	if _, err := m.run.Output(ctx, "systemctl", "daemon-reload"); err != nil {
-		return err
-	}
-	if _, err := m.run.Output(ctx, "systemctl", "enable", appUnit(site.SysUser)); err != nil {
-		return err
-	}
-	_, err := m.run.Output(ctx, "systemctl", "restart", appUnit(site.SysUser))
-	return err
+`, site.Domain, site.SysUser, m.paths.siteRoot(site.Domain), site.ProxyPort, appScript(site.SysUser), m.runtimePath(site),
+		unitEnv(append(m.RuntimeEnv(site), serviceEnv(site)...)), bindfilter.UnitLines([]int{site.ProxyPort}))
 }
 
 // unitEnv turns "NAME=value" pairs into Environment= lines of a unit. The

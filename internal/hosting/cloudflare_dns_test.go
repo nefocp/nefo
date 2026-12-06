@@ -130,6 +130,8 @@ func (f *fakeDNS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/user/tokens/verify":
+		ok(map[string]any{"status": "active"}, nil)
 	case r.Method == http.MethodGet && r.URL.Path == "/zones":
 		page(f.zones)
 	case len(parts) >= 3 && parts[0] == "zones" && parts[2] == "dns_records":
@@ -202,9 +204,7 @@ func dnsTest(t *testing.T, token string) (*Manager, *fakeDNS) {
 	cloudflareAPI = srv.URL
 	t.Cleanup(func() { cloudflareAPI = old })
 	m := newTestManager(t)
-	if err := m.store.SetSetting(context.Background(), CloudflareTokenKey, token); err != nil {
-		t.Fatal(err)
-	}
+	setCFToken(t, m, token)
 	return m, fake
 }
 
@@ -222,11 +222,12 @@ func errCode(err error) (string, string) {
 func TestDNSZonesAndRecords(t *testing.T) {
 	ctx := context.Background()
 	m, fake := dnsTest(t, "good-token")
-	zones, err := m.DNSZones(ctx)
+	list, err := m.DNSZones(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(zones) != 2 || zones[0].Name != "example.com" || zones[0].Plan != "Free Website" || zones[1].Status != "pending" {
+	zones := list.Zones
+	if len(zones) != 2 || zones[0].ID != "1-"+zoneCom || zones[0].Provider != "cloudflare" || !zones[0].Proxy || !zones[0].Purge || zones[0].Name != "example.com" || zones[0].Plan != "Free Website" || zones[1].Status != "pending" {
 		t.Fatalf("zones = %+v", zones)
 	}
 
@@ -235,15 +236,15 @@ func TestDNSZonesAndRecords(t *testing.T) {
 		fake.add(zoneCom, "A", fmt.Sprintf("h%03d.example.com", i), "203.0.113.1", false)
 	}
 	fake.add(zoneCom, "MX", "example.com", "mail.example.com", false)
-	list, err := m.DNSRecords(ctx, zoneCom)
+	recs, err := m.DNSRecords(ctx, zoneCom)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Records) != 250 || list.More || list.Zone.Name != "example.com" {
-		t.Fatalf("got %d records, more %v", len(list.Records), list.More)
+	if len(recs.Records) != 250 || recs.More || recs.Zone.Name != "example.com" {
+		t.Fatalf("got %d records, more %v", len(recs.Records), recs.More)
 	}
-	if list.Records[0].Name != "example.com" || list.Records[1].Name != "h000.example.com" {
-		t.Fatalf("not sorted: %s, %s", list.Records[0].Name, list.Records[1].Name)
+	if recs.Records[0].Name != "example.com" || recs.Records[1].Name != "h000.example.com" {
+		t.Fatalf("not sorted: %s, %s", recs.Records[0].Name, recs.Records[1].Name)
 	}
 	pages := 0
 	for _, c := range fake.calls {
@@ -259,17 +260,23 @@ func TestDNSZonesAndRecords(t *testing.T) {
 	for i := 250; i < maxRecords+20; i++ {
 		fake.add(zoneCom, "TXT", fmt.Sprintf("t%04d.example.com", i), "x", false)
 	}
-	list, err = m.DNSRecords(ctx, zoneCom)
+	recs, err = m.DNSRecords(ctx, "1-"+zoneCom) // the zone's ID in the zone list
+
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Records) != maxRecords || !list.More {
-		t.Fatalf("got %d records, more %v", len(list.Records), list.More)
+	if len(recs.Records) != maxRecords || !recs.More {
+		t.Fatalf("got %d records, more %v", len(recs.Records), recs.More)
 	}
 
 	// Unknown zone IDs, and IDs that are not Cloudflare's.
 	if _, err := m.DNSRecords(ctx, "ffffffffffffffffffffffffffffffff"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("unknown zone: %v", err)
+	}
+	for _, ref := range []string{"../user", "2-" + zoneCom, "0-" + zoneCom, "01-" + zoneCom, "1-", "1-a/b", "x-" + zoneCom} {
+		if _, err := m.DNSRecords(ctx, ref); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("zone %q: %v", ref, err)
+		}
 	}
 	if _, err := m.DNSRecords(ctx, "../user"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("bad zone id: %v", err)
@@ -302,7 +309,7 @@ func TestDNSRecordChanges(t *testing.T) {
 		t.Fatalf("caa %+v", caa)
 	}
 
-	old, upd, err := m.UpdateDNSRecord(ctx, zoneCom, rec.ID, RecordInput{Type: "A", Name: "www", Content: "203.0.113.11", TTL: 120})
+	old, upd, err := m.UpdateDNSRecord(ctx, zoneCom, rec.ID, "", RecordInput{Type: "A", Name: "www", Content: "203.0.113.11", TTL: 120})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +317,7 @@ func TestDNSRecordChanges(t *testing.T) {
 		t.Fatalf("update %+v → %+v", old, upd)
 	}
 	if code, _ := errCode(func() error {
-		_, _, err := m.UpdateDNSRecord(ctx, zoneCom, rec.ID, RecordInput{Type: "CNAME", Name: "www", Content: "example.com"})
+		_, _, err := m.UpdateDNSRecord(ctx, zoneCom, rec.ID, "", RecordInput{Type: "CNAME", Name: "www", Content: "example.com"})
 		return err
 	}()); code != "dns_type_change" {
 		t.Fatalf("type change: %s", code)
@@ -318,12 +325,12 @@ func TestDNSRecordChanges(t *testing.T) {
 
 	// Records of other types are read-only.
 	ns := fake.add(zoneCom, "NS", "sub.example.com", "ns1.other.net", false)
-	if _, err := m.DeleteDNSRecord(ctx, zoneCom, ns); err == nil {
+	if _, err := m.DeleteDNSRecord(ctx, zoneCom, ns, ""); err == nil {
 		t.Fatal("deleted an NS record")
 	} else if code, detail := errCode(err); code != "dns_type_unsupported" || detail != "NS" {
 		t.Fatalf("NS: %s %s", code, detail)
 	}
-	gone, err := m.DeleteDNSRecord(ctx, zoneCom, rec.ID)
+	gone, err := m.DeleteDNSRecord(ctx, zoneCom, rec.ID, "")
 	if err != nil || gone.Name != "www.example.com" {
 		t.Fatalf("delete: %v %+v", err, gone)
 	}
@@ -331,7 +338,7 @@ func TestDNSRecordChanges(t *testing.T) {
 		t.Fatalf("left %v", got)
 	}
 	// Cloudflare's own refusals carry its message.
-	if _, err := m.DeleteDNSRecord(ctx, zoneCom, rec.ID); err == nil {
+	if _, err := m.DeleteDNSRecord(ctx, zoneCom, rec.ID, ""); err == nil {
 		t.Fatal("deleted twice")
 	} else if code, detail := errCode(err); code != "cloudflare_error" || !strings.Contains(detail, "Record does not exist. (81044)") {
 		t.Fatalf("second delete: %s %s", code, detail)
@@ -432,25 +439,25 @@ func TestDNSPermissions(t *testing.T) {
 	}
 	_, err := m.CreateDNSRecord(ctx, zoneCom, RecordInput{Type: "A", Name: "x", Content: "203.0.113.2"})
 	check("create", err, "cloudflare_permission", "Zone → DNS → Edit")
-	_, _, err = m.UpdateDNSRecord(ctx, zoneCom, id, RecordInput{Type: "A", Name: "www", Content: "203.0.113.2"})
+	_, _, err = m.UpdateDNSRecord(ctx, zoneCom, id, "", RecordInput{Type: "A", Name: "www", Content: "203.0.113.2"})
 	check("update", err, "cloudflare_permission", "Zone → DNS → Edit")
-	_, err = m.DeleteDNSRecord(ctx, zoneCom, id)
+	_, err = m.DeleteDNSRecord(ctx, zoneCom, id, "")
 	check("delete", err, "cloudflare_permission", "Zone → DNS → Edit")
 	_, _, err = m.PurgeCache(ctx, zoneCom, true, nil)
 	check("purge", err, "cloudflare_permission", "Zone → Cache Purge → Purge")
 
-	m.store.SetSetting(ctx, CloudflareTokenKey, "no-zones-token")
+	setCFToken(t, m, "no-zones-token")
 	_, err = m.DNSZones(ctx)
 	check("zones", err, "cloudflare_permission", "Zone → Zone → Read")
-	m.store.SetSetting(ctx, CloudflareTokenKey, "wrong-token")
+	setCFToken(t, m, "wrong-token")
 	_, err = m.DNSZones(ctx)
 	check("bad token", err, "cloudflare_token_invalid", "Invalid API Token (1000)")
-	m.store.SetSetting(ctx, CloudflareTokenKey, "")
+	setCFToken(t, m, "")
 	_, err = m.DNSZones(ctx)
-	check("no token", err, "cloudflare_not_configured", "")
+	check("no token", err, "dns_not_configured", "")
 
 	// The token never appears in an error.
-	m.store.SetSetting(ctx, CloudflareTokenKey, "secret-token-123")
+	setCFToken(t, m, "secret-token-123")
 	if _, err := m.DNSRecords(ctx, zoneCom); err == nil || strings.Contains(err.Error(), "secret-token-123") {
 		t.Fatalf("error = %v", err)
 	}

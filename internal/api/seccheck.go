@@ -109,7 +109,7 @@ func (s *Server) securityFacts(ctx context.Context) *seccheck.Facts {
 			return func(f *seccheck.Facts) { f.Panel = p }
 		}},
 		// Redis and Memcached warn when several websites can reach them.
-		seccheck.Source{Keys: []string{"site_https", "site_certs", "site_files", "site_permissions", "wordpress", "redis_password", "memcached_shared"}, Read: func(ctx context.Context) func(*seccheck.Facts) {
+		seccheck.Source{Keys: []string{"site_https", "site_certs", "site_files", "site_permissions", "wordpress", "redis_password", "memcached_shared", "site_ports"}, Read: func(ctx context.Context) func(*seccheck.Facts) {
 			var sites []seccheck.Site
 			if list, err := s.store.ListSites(ctx); err == nil {
 				for _, st := range list {
@@ -122,6 +122,8 @@ func (s *Server) securityFacts(ctx context.Context) *seccheck.Facts {
 			return func(f *seccheck.Facts) { f.Sites, f.WordPress = sites, wp }
 		}},
 		seccheck.Source{Keys: []string{"db_definers"}, Read: s.definerFacts},
+		seccheck.Source{Keys: []string{"site_ports", "unprivileged_ports"}, Read: s.bindFilterFacts}, // bindfilter.go
+		seccheck.Source{Keys: []string{"country_block", "port_forwards"}, Read: s.guardFacts},        // guard.go
 	)
 }
 

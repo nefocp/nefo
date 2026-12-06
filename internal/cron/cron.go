@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nefocp/nefo/internal/bindfilter"
 	"github.com/nefocp/nefo/internal/fsutil"
 	"github.com/nefocp/nefo/internal/run"
 	"github.com/nefocp/nefo/internal/store"
@@ -186,7 +187,10 @@ func (m *Manager) RunNow(ctx context.Context, id int64, w io.Writer) error {
 	if j.RunAs == "root" {
 		return m.run.Stream(ctx, w, "/bin/sh", "-c", j.Command)
 	}
-	return m.run.Stream(ctx, w, "runuser", "-u", j.RunAs, "--", "/bin/sh", "-c", j.Command)
+	// Like cron itself (its drop-in), the job may not listen on other
+	// programs' ports (internal/bindfilter).
+	name, args := bindfilter.UserCommand(j.RunAs, "/bin/sh", "-c", j.Command)
+	return m.run.Stream(ctx, w, name, args...)
 }
 
 // Log returns the end of a job's log.

@@ -205,6 +205,7 @@ func nginxVhostCases() map[string]vhostData {
 	cf := func(d vhostData) vhostData {
 		d.CFInclude = "/etc/nginx/panel/cloudflare-realip.conf"
 		d.CFTrusted = []string{"173.245.48.0/20", "2400:cb00::/32", "2a06:98c0::/29"}
+		d.CFRealIP = true
 		return d
 	}
 	for n, d := range map[string]vhostData{
@@ -299,13 +300,14 @@ func TestNginxGoldenShared(t *testing.T) {
 		{"hook-unknown.conf", "", false, false},
 	} {
 		render1(c.name, func() ([]byte, error) {
-			return render(hookTmpl, hookData{nginxFeatures: featuresFor(c.version, c.ipv6), SitesDir: "/etc/nginx/panel/sites", SnippetDir: "/etc/nginx/panel", WAF: c.waf})
+			return render(hookTmpl, hookData{nginxFeatures: featuresFor(c.version, c.ipv6), SitesDir: "/etc/nginx/panel/sites", SnippetDir: "/etc/nginx/panel", WAF: c.waf,
+				NamesHash: true})
 		})
 	}
 	// Ubuntu's nginx.conf turns gzip on (for HTML only): the rest is added.
 	render1("hook-1.24-gzip.conf", func() ([]byte, error) {
 		return render(hookTmpl, hookData{nginxFeatures: featuresFor("1.24.0", true), SitesDir: "/etc/nginx/panel/sites",
-			SnippetDir: "/etc/nginx/panel", Gzip: gzipDirectives(ubuntuNginxConf)})
+			SnippetDir: "/etc/nginx/panel", Gzip: gzipDirectives(ubuntuNginxConf), NamesHash: !httpDirectives(ubuntuNginxConf)["server_names_hash_bucket_size"]})
 	})
 	render1("acme.conf", func() ([]byte, error) {
 		return render(acmeSnippetTmpl, struct{ Webroot string }{"/var/lib/panel-acme"})
@@ -335,6 +337,12 @@ func TestNginxGoldenShared(t *testing.T) {
 	render1("pool-all-allowed.conf", func() ([]byte, error) {
 		p := pool
 		p.PM, p.Workers, p.Allow = "ondemand", 1, HardenedFunctions
+		return renderPool(p)
+	})
+	// The slow log and the hard time limit (phpslow.go).
+	render1("pool-slowlog.conf", func() ([]byte, error) {
+		p := pool
+		p.SlowSec, p.SlowLog, p.TerminateSec = 5, "/var/log/panel-php-slow/example.com.log", 120
 		return renderPool(p)
 	})
 	render1("welcome.html", func() ([]byte, error) { return renderWelcome("example.com") })

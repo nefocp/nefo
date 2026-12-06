@@ -1,6 +1,6 @@
 ---
 title: Databases
-description: Install MariaDB or MySQL, choose a MariaDB version, upgrade MariaDB, switch between MariaDB and MySQL, create databases, import and export SQL, allow remote access, read the slow query log, and use Adminer, phpMyAdmin and the Redis key browser.
+description: Install MariaDB or MySQL, choose a MariaDB version, upgrade MariaDB, switch between MariaDB and MySQL, create databases, import and export SQL, check and repair tables, restore a deleted database, allow remote access, read the slow query log, and use Adminer, phpMyAdmin and the Redis key browser.
 ---
 
 # Databases
@@ -12,8 +12,10 @@ This page covers:
 - choosing MariaDB or MySQL and a MariaDB version, installing it, how Nefo tunes it for a small server, upgrading MariaDB, and switching from one to the other;
 - creating databases, showing their logins and changing passwords;
 - SQL import and export;
+- checking, repairing and optimizing tables;
 - remote access for one database at a time;
 - the slow query log;
+- deleting a database, and restoring it in the days after;
 - Adminer and phpMyAdmin, database UIs in your browser;
 - the Redis key browser, on the **Redis** tab of the same page, and Memcached's status.
 
@@ -317,6 +319,30 @@ The file may only hold SQL. The client's own commands, such as `\!` (run a shell
 If the file uses another database, for example with `USE other_db`, `CREATE DATABASE other_db` or `INSERT INTO other_db.posts`, MariaDB refuses that statement and the import stops with a message that begins "The SQL file uses another database, other_db." What the file did before that line stays in the database. Remove the `CREATE DATABASE` and `USE` lines from the file, or export the database again without `--databases`, then import it again with **Empty the database first (delete all of its tables)** ticked. `CREATE DATABASE` and `USE` lines that name this same database are fine.
 :::
 
+## Check and repair tables {#tables-and-repair}
+
+Open the menu of the database and select **Tables and repair**. The window lists the database's tables with their **Engine**, **Rows**, **Data**, **Indexes** and **Unused** space (space that deleted rows left in the table). Row counts of InnoDB tables are estimates.
+
+Tick tables to work on them, or tick none to work on all of them, then select:
+
+| Button | What it does |
+|---|---|
+| **Check** | Looks for damaged tables (`CHECK TABLE`) |
+| **Repair** | Repairs MyISAM and Aria tables (`REPAIR TABLE`) |
+| **Optimize** | Rebuilds tables to give back the space of deleted rows (`OPTIMIZE TABLE`) |
+| **Analyze** | Refreshes the statistics the server uses to plan queries (`ANALYZE TABLE`) |
+| **Convert to InnoDB** | Copies MyISAM and Aria tables into InnoDB tables (`ALTER TABLE … ENGINE=InnoDB`) |
+
+Each one runs as a task. Its log shows what the server said about each table and ends with a count, such as "Done in 3s: 12 OK, 0 with notes, 0 with warnings, 1 with errors".
+
+The panel runs `mariadb-check` (`mysqlcheck` on MySQL) as the database's own user, which can reach this database only. Its password goes into a temporary file that only root can read, never on the command line. If the panel doesn't know that user's password, give it a new one first with **New password**.
+
+InnoDB tables repair themselves when MariaDB starts, so **Repair** reports that they don't support it. A damaged InnoDB table needs a restore from a backup.
+
+::: warning
+**Optimize** and **Convert to InnoDB** rebuild each table, and the table is locked while that happens: the website may have to wait. Run them when the website is quiet. **Optimize** needs free disk space of about the size of the largest table, plus 100 MB; a conversion needs about twice the size of the tables. The panel refuses when the disk has less. Make a backup before a conversion: InnoDB survives crashes better and locks rows instead of whole tables, but takes more disk space.
+:::
+
 ## Allow remote access
 
 By default MariaDB only accepts connections from the server itself. You can let chosen addresses connect to one database, for example a reporting tool on your office machine.
@@ -550,11 +576,33 @@ The browser signs in as the panel's own account, through the Unix socket. On a R
 1. Open the menu of the database and select **Delete**.
 2. Type the database's name to confirm and select **Delete**.
 
+This deletes the database, all of its tables and its user. Its remote users, firewall rules and automatic backup schedules go with it. Backups already made are kept on the **Backups** page.
+
+Before it deletes anything, Nefo exports the database into `/var/backups/panel/db-deleted/`, a folder only root can read, and keeps that copy for 7 days. The deletion runs as a task; its log says until when the copy is kept. If the export fails, the database isn't deleted.
+
+When you delete a website, its databases are kept unless you tick **Also delete its databases**: they stay here, linked to no website. Restoring the website's backup links them again. With **Also delete its databases** ticked, the website's databases go to **Deleted databases** too (see [Delete a website](./websites#delete-a-website)).
+
+### Deleted databases {#deleted-databases}
+
+The **Deleted databases** list, under the databases, shows each copy with its size, when the database was deleted and in how many days the copy is removed.
+
+- **Restore** creates the database and its user again with the data they had when it was deleted, as a task. The user gets its old password back, and the database its website, if the website still exists. Remote access isn't turned on again: allow the addresses again under **Remote access**. If the panel didn't know the old password, the user gets a new one: see it with **Show login** and put it in the website's settings.
+- **Delete now** deletes the copy. It can't be restored afterwards.
+- **Keep for** sets how many days copies are kept, from 1 to 90. Select **Save**. Older copies are deleted within the hour.
+
+The restore is refused while a database or user with the same name exists ("A database or user called shop exists. Delete or rename it, then restore."), or when the disk has less free space than the database needs.
+
+The restore gives the user all privileges on its own database, as when it was created. Other privileges the user had, such as on other databases, are not given back: the task's log lists them.
+
+### When no copy can be made {#when-no-copy-can-be-made}
+
+The panel needs room for the copy: free disk space of about the database's size, plus 100 MB. It checks before it deletes anything. If the disk is too full, or MariaDB isn't running, the panel refuses with a message such as "There is not enough free disk space to keep a copy of the database first (needed, free: 1250 MB, 800 MB)". Free some space, or tick **Delete without keeping a copy** and select **Delete** again.
+
 ::: danger
-This deletes the database, all of its tables and its user. It can't be undone. Its remote users, firewall rules and automatic backup schedules go with it. Backups already made are kept on the **Backups** page.
+**Delete without keeping a copy** deletes the database at once, and it can't be undone.
 :::
 
-When you delete a website, its databases are kept unless you tick **Also delete its databases**: they stay here, linked to no website. Restoring the website's backup links them again.
+From the API: `DELETE /api/databases/{id}` with `{"confirm": "shop"}` answers 202 with the task; add `"skip_copy": true` to delete at once without a copy (200). `GET /api/db/deleted` lists the copies, `POST /api/db/deleted/{id}/restore` restores one and `DELETE /api/db/deleted/{id}` deletes it.
 
 ## Uninstall MariaDB
 

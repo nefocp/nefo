@@ -23,17 +23,7 @@ const vhostUpstream = `
         proxy_pass {{.URL}}$request_uri;
         proxy_http_version 1.1;
         proxy_set_header Host {{if .HostHeader}}{{.HostHeader}}{{else}}$host{{end}};
-{{- if .Forwarded}}
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $host;
-{{- else}}
-        proxy_set_header X-Real-IP "";
-        proxy_set_header X-Forwarded-For "";
-        proxy_set_header X-Forwarded-Proto "";
-        proxy_set_header X-Forwarded-Host "";
-{{- end}}
+{{- template "proxyheaders" $}}
 {{- if .WebSocket}}
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $panel_connection_upgrade;
@@ -68,16 +58,7 @@ const apacheUpstream = `
 {{- with .Upstream}}
 
     ProxyPreserveHost {{if .HostHeader}}Off{{else}}On{{end}}
-{{- if .Forwarded}}
-    RequestHeader set X-Real-IP expr=%{REMOTE_ADDR}
-    RequestHeader set X-Forwarded-Proto expr=%{REQUEST_SCHEME}
-{{- else}}
-    ProxyAddHeaders Off
-    RequestHeader unset X-Real-IP
-    RequestHeader unset X-Forwarded-For
-    RequestHeader unset X-Forwarded-Proto
-    RequestHeader unset X-Forwarded-Host
-{{- end}}
+{{- template "proxyheaders" $}}
 {{- if .HTTPS}}
     SSLProxyEngine On
 {{- if .Insecure}}
@@ -106,8 +87,9 @@ const apacheUpstream = `
 // upstream's path goes in front of the request's, and Proxy-Host is the
 // upstream's Host header. A [P] rule of the virtual host itself would skip
 // the context's password. OpenLiteSpeed never checks an upstream's
-// certificate, adds no X-Forwarded-For with the visitor's address and has
-// no time limit for a proxied answer (initTimeout is for new connections).
+// certificate, sends X-Forwarded-For, -Host and -Proto of its own (see
+// proxyheaders.go) and has no time limit for a proxied answer (initTimeout
+// is for new connections).
 const olsUpstream = `
 {{- with .Upstream}}
 
@@ -133,15 +115,16 @@ const olsUpstreamContext = `
     location              {{.EmptyRoot}}/
     allowBrowse           1
 {{- template "auth" .}}
-    # OpenLiteSpeed cannot set X-Real-IP to the client's address: a forged
-    # one is dropped.
+    # The visitor's own forwarding headers are removed: OpenLiteSpeed adds
+    # X-Forwarded-For with the client's address, X-Forwarded-Host and
+    # X-Forwarded-Proto itself (also with the option off), and cannot set
+    # X-Real-IP to the client's address (see proxyheaders.go).
     extraHeaders          <<<END_extraHeaders
 RequestHeader unset X-Real-IP
+RequestHeader unset X-Forwarded-For
+{{- template "proxyheaders" .}}
 {{- if not (and .Upstream.WebSocket (not .Upstream.HTTPS))}}
 RequestHeader unset Upgrade
-{{- end}}
-{{- if not .Upstream.Forwarded}}
-RequestHeader unset X-Forwarded-For
 {{- end}}
 {{- if .HSTS}}
 Strict-Transport-Security: {{.HSTS}}

@@ -1,6 +1,6 @@
 ---
 title: Bancos de dados
-description: Instale o MariaDB ou o MySQL, escolha uma versão do MariaDB, atualize a versão do MariaDB, troque entre o MariaDB e o MySQL, crie bancos de dados, importe e exporte SQL, permita o acesso remoto, leia o log de consultas lentas e use o Adminer, o phpMyAdmin e o explorador de chaves do Redis.
+description: Instale o MariaDB ou o MySQL, escolha uma versão do MariaDB, atualize a versão do MariaDB, troque entre o MariaDB e o MySQL, crie bancos de dados, importe e exporte SQL, verifique e repare tabelas, restaure um banco de dados excluído, permita o acesso remoto, leia o log de consultas lentas e use o Adminer, o phpMyAdmin e o explorador de chaves do Redis.
 ---
 
 # Bancos de dados
@@ -12,8 +12,10 @@ Esta página trata de:
 - escolher o MariaDB ou o MySQL e uma versão do MariaDB, instalá-lo, como o Nefo o ajusta para um servidor pequeno, atualizar a versão do MariaDB e trocar de um para o outro;
 - criar bancos de dados, mostrar os logins deles e trocar senhas;
 - importação e exportação de SQL;
+- verificar, reparar e otimizar tabelas;
 - acesso remoto para um banco de dados por vez;
 - o log de consultas lentas;
+- excluir um banco de dados e restaurá-lo nos dias seguintes;
 - o Adminer e o phpMyAdmin, interfaces de banco de dados no navegador;
 - o explorador de chaves do Redis, na aba **Redis** da mesma página, e o status do Memcached.
 
@@ -317,6 +319,30 @@ O arquivo só pode conter SQL. Os comandos do próprio cliente, como `\!` (rodar
 Se o arquivo usar outro banco de dados, por exemplo com `USE other_db`, `CREATE DATABASE other_db` ou `INSERT INTO other_db.posts`, o MariaDB recusa essa instrução e a importação para com uma mensagem que começa com "O arquivo SQL usa outro banco de dados, other_db." O que o arquivo fez antes dessa linha fica no banco de dados. Remova do arquivo as linhas `CREATE DATABASE` e `USE`, ou exporte o banco de dados de novo sem `--databases`, e depois importe-o de novo com **Esvaziar o banco de dados antes (excluir todas as tabelas dele)** marcado. As linhas `CREATE DATABASE` e `USE` que citam este mesmo banco de dados não atrapalham.
 :::
 
+## Verificar e reparar tabelas {#tables-and-repair}
+
+Abra o menu do banco de dados e selecione **Tabelas e reparo**. A janela lista as tabelas do banco de dados com **Engine**, **Linhas**, **Dados**, **Índices** e o espaço **Sem uso** (o espaço que as linhas excluídas deixaram na tabela). As contagens de linhas das tabelas InnoDB são estimativas.
+
+Marque tabelas para trabalhar com elas, ou não marque nenhuma para trabalhar com todas, e depois selecione:
+
+| Botão | O que faz |
+|---|---|
+| **Verificar** | Procura tabelas danificadas (`CHECK TABLE`) |
+| **Reparar** | Repara tabelas MyISAM e Aria (`REPAIR TABLE`) |
+| **Otimizar** | Reconstrói as tabelas para devolver o espaço das linhas excluídas (`OPTIMIZE TABLE`) |
+| **Analisar** | Atualiza as estatísticas que o servidor usa para planejar as consultas (`ANALYZE TABLE`) |
+| **Converter para InnoDB** | Copia tabelas MyISAM e Aria para tabelas InnoDB (`ALTER TABLE … ENGINE=InnoDB`) |
+
+Cada um roda como uma tarefa. O log dela mostra o que o servidor disse sobre cada tabela e termina com uma contagem, como "Done in 3s: 12 OK, 0 with notes, 0 with warnings, 1 with errors".
+
+O painel roda o `mariadb-check` (`mysqlcheck` no MySQL) como o próprio usuário do banco de dados, que só alcança este banco de dados. A senha dele vai para um arquivo temporário que só o root pode ler, nunca para a linha de comando. Se o painel não souber a senha desse usuário, dê uma nova a ele antes com **Nova senha**.
+
+As tabelas InnoDB se reparam sozinhas quando o MariaDB inicia, por isso **Reparar** informa que elas não têm suporte a isso. Uma tabela InnoDB danificada precisa ser restaurada de um backup.
+
+::: warning
+**Otimizar** e **Converter para InnoDB** reconstroem cada tabela, e a tabela fica bloqueada enquanto isso acontece: o site pode ter que esperar. Rode-os quando o site estiver com pouco movimento. **Otimizar** precisa de espaço livre em disco de mais ou menos o tamanho da maior tabela, mais 100 MB; uma conversão precisa de mais ou menos o dobro do tamanho das tabelas. O painel recusa quando o disco tem menos. Faça um backup antes de uma conversão: o InnoDB resiste melhor a falhas e bloqueia linhas em vez de tabelas inteiras, mas ocupa mais espaço em disco.
+:::
+
 ## Permitir o acesso remoto {#allow-remote-access}
 
 Por padrão, o MariaDB só aceita conexões do próprio servidor. Você pode deixar endereços escolhidos se conectarem a um banco de dados, por exemplo uma ferramenta de relatórios na máquina do seu escritório.
@@ -550,11 +576,33 @@ O navegador entra com a conta própria do painel, pelo socket Unix. Em um Redis 
 1. Abra o menu do banco de dados e selecione **Excluir**.
 2. Digite o nome do banco de dados para confirmar e selecione **Excluir**.
 
+Isto exclui o banco de dados, todas as tabelas dele e o usuário dele. Os usuários remotos, as regras de firewall e os agendamentos de backup automático dele vão junto. Os backups já feitos ficam guardados na página **Backups**.
+
+Antes de excluir qualquer coisa, o Nefo exporta o banco de dados para `/var/backups/panel/db-deleted/`, uma pasta que só o root pode ler, e guarda essa cópia por 7 dias. A exclusão roda como uma tarefa; o log dela diz até quando a cópia fica guardada. Se a exportação falhar, o banco de dados não é excluído.
+
+Quando você exclui um site, os bancos de dados dele são mantidos, a menos que você marque **Excluir também os bancos de dados dele**: eles ficam aqui, sem ligação com nenhum site. Restaurar o backup do site os liga de novo. Com **Excluir também os bancos de dados dele** marcado, os bancos de dados do site também vão para **Bancos de dados excluídos** (veja [Excluir um site](./websites#delete-a-website)).
+
+### Bancos de dados excluídos {#deleted-databases}
+
+A lista **Bancos de dados excluídos**, abaixo dos bancos de dados, mostra cada cópia com o tamanho dela, quando o banco de dados foi excluído e em quantos dias a cópia é removida.
+
+- **Restaurar** cria de novo o banco de dados e o usuário dele com os dados que eles tinham quando ele foi excluído, como uma tarefa. O usuário recebe de volta a senha antiga, e o banco de dados, o site dele, se o site ainda existir. O acesso remoto não é ativado de novo: permita os endereços de novo em **Acesso remoto**. Se o painel não sabia a senha antiga, o usuário recebe uma nova: veja-a com **Mostrar login** e coloque-a nas configurações do site.
+- **Excluir agora** exclui a cópia. Depois disso, ela não pode mais ser restaurada.
+- **Guardar por** define por quantos dias as cópias são guardadas, de 1 a 90. Selecione **Salvar**. As cópias mais antigas são excluídas em até uma hora.
+
+A restauração é recusada enquanto existir um banco de dados ou usuário com o mesmo nome ("Já existe um banco de dados ou usuário chamado shop. Exclua ou renomeie-o e depois restaure."), ou quando o disco tiver menos espaço livre do que o banco de dados precisa.
+
+A restauração dá ao usuário todos os privilégios sobre o próprio banco de dados, como quando ele foi criado. Outros privilégios que o usuário tinha, como em outros bancos de dados, não são devolvidos: o log da tarefa lista esses privilégios.
+
+### Quando não dá para fazer uma cópia {#when-no-copy-can-be-made}
+
+O painel precisa de espaço para a cópia: espaço livre em disco de mais ou menos o tamanho do banco de dados, mais 100 MB. Ele verifica isso antes de excluir qualquer coisa. Se o disco estiver cheio demais, ou se o MariaDB não estiver rodando, o painel recusa com uma mensagem como "Não há espaço livre suficiente no disco para guardar antes uma cópia do banco de dados (necessário, livre: 1250 MB, 800 MB)". Libere espaço, ou marque **Excluir sem guardar uma cópia** e selecione **Excluir** de novo.
+
 ::: danger
-Isto exclui o banco de dados, todas as tabelas dele e o usuário dele. Não dá para desfazer. Os usuários remotos, as regras de firewall e os agendamentos de backup automático dele vão junto. Os backups já feitos ficam guardados na página **Backups**.
+**Excluir sem guardar uma cópia** exclui o banco de dados na hora, e não dá para desfazer.
 :::
 
-Quando você exclui um site, os bancos de dados dele são mantidos, a menos que você marque **Excluir também os bancos de dados dele**: eles ficam aqui, sem ligação com nenhum site. Restaurar o backup do site os liga de novo.
+Pela API: `DELETE /api/databases/{id}` com `{"confirm": "shop"}` responde 202 com a tarefa; adicione `"skip_copy": true` para excluir na hora, sem cópia (200). `GET /api/db/deleted` lista as cópias, `POST /api/db/deleted/{id}/restore` restaura uma e `DELETE /api/db/deleted/{id}` exclui uma.
 
 ## Desinstalar o MariaDB {#uninstall-mariadb}
 

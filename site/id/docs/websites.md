@@ -68,7 +68,7 @@ Nefo menolak domain yang tidak valid (tulis nama internasional dalam punycode, `
 
 Untuk jenis **Aplikasi (Node.js, Python, Java…) di balik proxy**, formulir menanyakan dua hal lagi:
 
-- **Port yang didengarkan aplikasi (127.0.0.1)**: port dari 1024 sampai 65535. Nefo menolak port panel sendiri, 3306 (MariaDB), 6379 (Redis), 7809 (tempat Nefo 0.25 dan sebelumnya menerima webhook Git), dan port yang dipakai situs web aplikasi lain.
+- **Port yang didengarkan aplikasi (127.0.0.1)**: port dari 1024 sampai 65535. Nefo menolak port panel sendiri, 3306 (MariaDB), 5432 (PostgreSQL), 6379 (Redis), 11211 (Memcached), 33060 (X Protocol MySQL), 7809 (tempat Nefo 0.25 dan sebelumnya menerima webhook Git), port yang dipakai situs web aplikasi lain, dan port milik [program latar belakang](./system#background-programs). Aplikasi hanya boleh mendengarkan di port ini: [filter port](./security-check#bind-filter) Nefo menolak port lain apa pun untuknya. Port dalam rentang tempat Linux mengambil port otomatis (secara bawaan 32768 sampai 60999) juga bisa dipakai: Nefo mencadangkannya di `net.ipv4.ip_local_reserved_ports`, agar koneksi keluar tidak bisa memakainya saat aplikasi dimulai ulang.
 - **Perintah mulai (opsional)**: satu baris berisi paling banyak 1000 karakter, seperti `node server.js`. Nefo menjalankannya di folder `app` situs web sebagai pengguna Linux situs web tersebut, dengan `PORT`, `HOST=127.0.0.1`, dan `NODE_ENV=production` sudah diatur. Perintah ini berjalan sebagai layanan systemd `panel-app-<user>.service` dan dimulai ulang 3 detik setelah berhenti. Kosongkan perintahnya jika program dijalankan dengan cara lain, misalnya di Docker.
 
 Letakkan kode Anda di `/var/www/example.com/app`, lewat [SFTP](#sftp-access) atau dengan [deploy Git](./git-deploy), yang men-deploy situs web aplikasi ke folder ini. Lalu, di pengaturan situs web:
@@ -77,7 +77,7 @@ Letakkan kode Anda di `/var/www/example.com/app`, lewat [SFTP](#sftp-access) ata
 2. Di tab **Ringkasan**, di bawah **Program aplikasi**, klik **Instal dependensi**. Nefo menjalankan `npm ci` (atau `npm install` jika tidak ada `package-lock.json`) untuk `package.json`. Untuk Python, Nefo membuat lingkungan virtual `app/.venv` dan menginstal `requirements.txt` dengan pip. Proses ini berjalan sebagai pengguna situs web, paling lama 20 menit.
 3. Klik **Mulai ulang** (atau **Jalankan**) untuk menjalankan aplikasi dengan dependensinya.
 
-Kartu **Program aplikasi** muncul jika situs web punya perintah mulai. Kartu ini juga punya **Hentikan** dan **Log aplikasi**. Di tab **Reverse proxy** Anda bisa mengubah port. Server web meneruskan permintaan ke `127.0.0.1` di port tersebut, dengan alamat pengunjung di `X-Real-IP` dan `X-Forwarded-For`, dan koneksi WebSocket berfungsi. Untuk meneruskan ke server lain, atau ke layanan di server ini yang tidak dijalankan Nefo, buat [situs web reverse proxy](#reverse-proxy-websites) sebagai gantinya.
+Kartu **Program aplikasi** muncul jika situs web punya perintah mulai. Kartu ini juga punya **Hentikan** dan **Log aplikasi**. Di tab **Reverse proxy** Anda bisa mengubah port. Server web meneruskan permintaan ke `127.0.0.1` di port tersebut, dengan alamat pengunjung di `X-Real-IP` dan `X-Forwarded-For` (lihat [Apa yang diterima aplikasi atau upstream](#what-the-app-or-upstream-receives)), dan koneksi WebSocket berfungsi. Untuk meneruskan ke server lain, atau ke layanan di server ini yang tidak dijalankan Nefo, buat [situs web reverse proxy](#reverse-proxy-websites) sebagai gantinya.
 
 Daftar situs web punya filter **Java** begitu ada situs web aplikasi Java, di samping filter untuk jenis lainnya.
 
@@ -114,7 +114,7 @@ Ubah opsi di tab **Reverse proxy** situs web lalu klik **Simpan**. Situs web rev
 | **Teruskan ke** | Alamatnya, seperti di atas. |
 | **Header Host yang dikirim** | Domain situs web mengirim domain yang diminta pengunjung: sebagian besar aplikasi di balik proxy mengharapkannya. **Host upstream** mengirim nama upstream itu sendiri (dengan port-nya jika bukan 80 atau 443), untuk server yang hanya merespons namanya sendiri. Alamat upstream sendiri di pengalihan (`Location`) lalu diganti dengan alamat situs web. |
 | **WebSocket** | Meneruskan koneksi WebSocket (chat, pembaruan langsung, terminal). |
-| **Header X-Forwarded-\*** | Memberi tahu upstream alamat pengunjung dan apakah permintaan datang lewat HTTPS: `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, dan `X-Real-IP`. Jika nonaktif, header ini dihapus, termasuk yang dikirim pengunjung. |
+| **Header X-Forwarded-\*** | Memberi tahu upstream alamat pengunjung dan apakah permintaan datang lewat HTTPS: `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, dan `X-Real-IP` (lihat di bawah). Jika nonaktif, header ini dihapus, termasuk yang dikirim pengunjung. |
 | **Batas waktu (detik)** | Berapa lama upstream boleh menjawab, dari 5 sampai 3600 detik. Koneksinya sendiri harus terbuka dalam 30 detik (atau dalam batas waktu itu, jika lebih pendek). Upstream yang lebih lambat membuat pengunjung mendapat halaman kesalahan: 504 dengan Nginx, 502 dengan Apache. |
 | **Abaikan sertifikat upstream (ditandatangani sendiri)** | Ditampilkan untuk alamat `https://`. Menerima sertifikat apa pun dari upstream. |
 
@@ -123,6 +123,22 @@ Ubah opsi di tab **Reverse proxy** situs web lalu klik **Simpan**. Situs web rev
 :::
 
 Tanpa opsi itu, Nginx dan Apache memeriksa sertifikat upstream `https://` terhadap otoritas sertifikat server (`/etc/ssl/certs/ca-certificates.crt`), untuk nama di header Host: domain situs web, atau host upstream jika Anda memilihnya. Sertifikat yang ditandatangani sendiri atau kedaluwarsa membuat pengunjung mendapat halaman kesalahan (502 dengan Nginx, 500 dengan Apache).
+
+### Apa yang diterima aplikasi atau upstream {#what-the-app-or-upstream-receives}
+
+Server web memberi tahu upstream situs web reverse proxy, program [situs web aplikasi](#app-websites-node-js-python), dan aplikasi Docker dari [Toko aplikasi](./apps) siapa pengunjungnya, sesuai yang dilihat server web itu sendiri. Header penerusan yang ditulis pengunjung ke dalam permintaan tidak pernah sampai ke mereka:
+
+| Header | Isinya |
+|---|---|
+| `X-Forwarded-For` dan `X-Real-IP` | Alamat pengunjung, hanya alamat itu. Di balik Cloudflare, dengan **Pengunjung datang lewat proxy Cloudflare** aktif, alamat yang dikirim Cloudflare (lihat [Di balik proxy Cloudflare](#behind-cloudflare-s-proxy)). |
+| `X-Forwarded-Proto` | `https` atau `http`, sesuai cara permintaan datang. |
+| `X-Forwarded-Host` | Domain yang diminta pengunjung. |
+| `CF-Connecting-IP` | Dengan **Pengunjung datang lewat proxy Cloudflare** aktif, alamat pengunjung, sama seperti di `X-Real-IP`. Jika nonaktif, dihapus: aplikasi di balik Cloudflare yang membaca header ini, misalnya Umami, hanya melihat alamat pengunjung jika pengaturan itu aktif. |
+| `Forwarded`, `X-Forwarded-Port`, `X-Forwarded-Prefix`, `X-Forwarded-Ssl`, `True-Client-IP`, `X-Client-IP`, `Client-IP`, dan `X-Cluster-Client-IP` | Dihapus. `X-Forwarded-Server` juga dihapus; Apache mengirim miliknya sendiri, berisi domain situs web. |
+
+Jika **Header X-Forwarded-\*** nonaktif, situs web reverse proxy tidak mengirim satu pun header ini.
+
+Dengan begitu, aplikasi yang memercayai header proxy-nya, misalnya Express dengan `trust proxy`, Django atau Flask di balik proxy, atau trusted proxies Laravel, melihat alamat asli setiap pengunjung, baik yang dibacanya alamat pertama maupun terakhir di `X-Forwarded-For`. Pengunjung tidak bisa menyamar sebagai alamat lain untuk menghindari batas login atau aturan berbasis alamat milik aplikasi. Jika server ini sendiri berada di balik proxy atau load balancer lain (selain Cloudflare dengan pengaturan di atas), aplikasi melihat alamat proxy tersebut. OpenLiteSpeed bekerja berbeda dalam beberapa hal: lihat [Dengan OpenLiteSpeed](#with-openlitespeed).
 
 ### Apa yang ditolak Nefo {#what-nefo-refuses}
 
@@ -146,8 +162,9 @@ OpenLiteSpeed meneruskan permintaan dengan cara yang berbeda dari Nginx dan Apac
 
 - OpenLiteSpeed tidak pernah memeriksa sertifikat upstream `https://`: sertifikat yang ditandatangani sendiri berfungsi tanpa opsi itu.
 - **Batas waktu (detik)** tidak diterapkan: OpenLiteSpeed tidak punya batas untuk jawaban yang diproksikan.
-- OpenLiteSpeed tidak mengirim alamat pengunjung di `X-Forwarded-For`: yang dikirim adalah `X-Forwarded-Host`, dan `X-Forwarded-Proto` untuk permintaan HTTPS. Jika **Header X-Forwarded-\*** nonaktif, Nefo menghapus `X-Forwarded-For` (dan `X-Real-IP` selalu dihapus); OpenLiteSpeed tetap mengirim `X-Forwarded-Host`.
-- Koneksi WebSocket sampai ke upstream tanpa path alamat (`/live`, bukan `/app/live`), dan tidak berfungsi dengan upstream `https://`.
+- Alamat pengunjung hanya ada di `X-Forwarded-For`: OpenLiteSpeed tidak bisa mengirim `X-Real-IP`. `CF-Connecting-IP` selalu dihapus, karena pengaturan Cloudflare tidak ada di sana: di balik proxy Cloudflare, aplikasi (termasuk Umami) menerima alamat server Cloudflare yang dilewati permintaan. OpenLiteSpeed juga mengirim `X-Forwarded-For`, `X-Forwarded-Host`, dan `X-Forwarded-Proto` meski **Header X-Forwarded-\*** nonaktif. Ini juga berlaku untuk situs web aplikasi dan aplikasi Docker.
+- Lewat HTTP biasa, OpenLiteSpeed meneruskan `X-Forwarded-Proto: https` yang dikirim pengunjung sendiri, sehingga upstream bisa mengira permintaan itu datang lewat HTTPS. Aktifkan **Alihkan HTTP ke HTTPS** (lihat [Sertifikat SSL](./ssl)) agar setiap permintaan yang diteruskannya datang lewat HTTPS.
+- Koneksi WebSocket sampai ke upstream tanpa path alamat (`/live`, bukan `/app/live`), dan tidak berfungsi dengan upstream `https://`. Koneksi ini juga membawa header penerusan yang dikirim pengunjung, selain `X-Forwarded-For` milik OpenLiteSpeed sendiri: aplikasi yang mengambil alamat pengunjung dari koneksi WebSocket bisa menerima alamat palsu. Ini juga berlaku untuk situs web aplikasi dan aplikasi Docker.
 - Path, header Host upstream, kata sandi, dan alamat yang diblokir berfungsi seperti di server web lain.
 
 ## Membuka pengaturan situs web {#open-a-website-s-settings}
@@ -162,6 +179,8 @@ Klik domain di daftar, atau **Pengaturan** di ujung barisnya. Pengaturan terbuka
 | **Operasional** | **WordPress** (situs WordPress), **Deploy Git** (tidak untuk aplikasi Docker), **SFTP**, **Pencadangan**, **Pemantauan**, **Lalu lintas**, **Log**, **Kedaluwarsa** |
 
 Tab **Ringkasan** menampilkan **Folder** situs web (dengan **Buka di File**), **Pengguna Linux**-nya, domain, versi PHP atau runtime, server web, serta status HTTPS dan firewall. Klik **Tambah catatan** untuk menulis satu baris (paling banyak 200 karakter) yang tampil di bawah domain di daftar, seperti nama klien.
+
+**Registrasi domain** menampilkan sampai kapan domain situs web terdaftar, dan berapa hari lagi yang tersisa, jika [peringatan masa berlaku domain](./mail-alerts#domain-expiry) aktif; jika tidak, baris ini menautkan ke sana. Pemeriksaannya sekali sehari. **Jangan cek** mengecualikan domain situs web ini dari pemeriksaan; **Cek lagi** mengembalikannya. Domain uji, seperti `.test` atau `.local`, dan alamat IP tidak diperiksa, dan baris ini tidak tampil untuknya.
 
 ## Pengguna Linux dan folder situs web {#the-website-s-linux-user-and-folders}
 
@@ -183,9 +202,9 @@ File server web dan PHP-FPM yang ditulis Nefo diawali "Managed by Nefo. Do not e
 
 Di tab **Domain**, **Nama domain tambahan** mencantumkan nama lain yang membuka situs web yang sama, satu per baris, seperti `www.example.com`. Satu situs web bisa punya paling banyak 20 nama. Setiap nama harus mengarah ke server ini dan hanya bisa dimiliki satu situs web.
 
-Wildcard seperti `*.example.com` merespons untuk setiap subdomain. Sertifikatnya membutuhkan validasi DNS lewat Cloudflare: lihat [Sertifikat SSL](./ssl).
+Wildcard seperti `*.example.com` merespons untuk setiap subdomain. Sertifikatnya membutuhkan validasi DNS lewat penyedia DNS domain tersebut: lihat [Sertifikat SSL](./ssl).
 
-Jika DNS domain ada di Cloudflare, **Arahkan DNS ke sini…** di tab yang sama membuat atau memperbarui record A (dan AAAA) untuk semua nama ini, setelah pratinjau: lihat [DNS (Cloudflare)](./dns#point-a-website-to-this-server).
+Jika DNS domain ada di penyedia yang terhubung di **Pengaturan** → **Penyedia DNS**, **Arahkan DNS ke sini…** di tab yang sama membuat atau memperbarui record A (dan AAAA) untuk semua nama ini, setelah pratinjau: lihat [DNS](./dns#point-a-website-to-this-server).
 
 Jika situs web memakai HTTPS dan Anda mengubah namanya, Nefo menampilkan "Nama domain berubah. Dapatkan sertifikat baru agar HTTPS mencakup semuanya." Klik **Perpanjang sertifikat**.
 
@@ -207,6 +226,25 @@ Tab **PHP** pada situs web PHP punya pengaturan berikut:
 Demi keamanan, Nefo menonaktifkan `exec`, `passthru`, `shell_exec`, `system`, `proc_open`, `popen`, dan `pcntl_exec` di setiap situs web, karena fungsi-fungsi itu memungkinkan situs yang diretas menjalankan program di server. Di bawah **Izinkan fungsi yang dinonaktifkan demi keamanan**, centang salah satunya hanya jika sebuah aplikasi benar-benar membutuhkannya.
 
 Klik **Simpan**. Jika PHP-FPM atau server web menolak hasilnya, Nefo mengembalikan pengaturan sebelumnya. Untuk menginstal versi PHP atau ekstensi lain, ionCube Loader, atau untuk mengubah `php.ini`, lihat [Perangkat lunak](./software).
+
+### Permintaan lambat {#php-slow-log}
+
+PHP-FPM bisa mencatat posisi sebuah permintaan di dalam kode, yaitu stack trace-nya, saat permintaan itu berjalan lebih lama dari ambang tertentu. Dengan begitu terlihat fungsi atau plugin mana yang membuat halaman lambat. Kedua pengaturan nonaktif secara bawaan.
+
+1. Buka tab **PHP** situs web dan masuk ke **Permintaan lambat**.
+2. Centang **Catat permintaan yang lebih lambat dari ambang** dan isi **Lebih dari**, dari 1 sampai 3600 detik.
+3. Opsional: centang **Hentikan permintaan yang berjalan lebih dari** dan isi jumlah detik, dari 10 sampai 3600.
+4. Klik **Simpan**. PHP-FPM memuat ulang pool situs web.
+
+Setiap permintaan lambat lalu menambahkan entri ke **Log lambat PHP** di tab **Log** (**Buka log lambat** membawa Anda ke sana): waktunya, skripnya, dan fungsi-fungsi tempat permintaan itu berada, dengan entri terbaru di bawah. PHP-FPM menulis trace begitu permintaan sudah berjalan selama ambang, dan memeriksa kira-kira setiap sepertiga waktu itu, jadi permintaan tertangkap sedikit setelah ambang: dengan 3 detik, permintaan yang memakan waktu 6 detik selalu tertangkap.
+
+Log-nya adalah `/var/log/panel-php-slow/example.com.log`, di folder yang hanya bisa dibaca root: kode situs web tidak bisa membaca atau mengubahnya. Log dirotasi setiap minggu, atau saat ukurannya melewati 10 MB, dan 4 log lama terbaru disimpan dalam bentuk terkompresi. Menghapus situs web juga menghapus log-log itu.
+
+**Hentikan permintaan yang berjalan lebih dari** mengakhiri permintaan yang berjalan lebih lama, juga saat permintaan itu sedang menunggu basis data atau server lain; pengunjung lalu mendapat halaman kesalahan. **Waktu jalan skrip terlama (detik)**, di tabel di atas, adalah batas milik PHP sendiri, yang tidak menghitung waktu tunggu itu. Di OpenLiteSpeed, server web mengirim lagi permintaan yang dihentikan PHP-FPM ke PHP, total tiga kali percobaan: pengunjung menunggu halaman kesalahan hingga tiga kali batas itu, dan skrip dijalankan ulang di setiap percobaan.
+
+::: tip
+Mencatat permintaan lambat tidak membebani apa pun selama permintaan cepat. Nonaktifkan setelah selesai, agar log tidak terus bertambah karena permintaan yang memang sengaja lambat, seperti impor.
+:::
 
 ## Aturan rewrite dan direktif Anda sendiri {#rewrite-rules-and-your-own-directives}
 
@@ -257,9 +295,9 @@ Saat record DNS situs web diproksikan oleh Cloudflare (awan oranye), setiap perm
 Untuk melihat alamat setiap pengunjung, buka **Situs web** → (situs) → **Blokir akses** dan aktifkan **Pengunjung datang lewat proxy Cloudflare**. Pengaturan ini nonaktif di setiap situs web sampai Anda mengaktifkannya, dan langsung berlaku.
 
 - Server web mengambil alamat pengunjung dari header `CF-Connecting-IP` yang ditambahkan Cloudflare, tetapi hanya pada permintaan yang datang dari alamat Cloudflare. Siapa pun bisa mengirim header itu, jadi pada semua permintaan lain header itu diabaikan dan alamat pengirim sendiri yang dipakai. Pengaturan ini tidak merugikan situs web yang tidak berada di balik proxy.
-- Situs web aplikasi, atau upstream situs web reverse proxy yang mengirim **Header X-Forwarded-\***, menerima alamat pengunjung di header `X-Real-IP`.
+- Situs web aplikasi, aplikasi Docker, atau upstream situs web reverse proxy yang mengirim **Header X-Forwarded-\***, menerima alamat pengunjung di `X-Real-IP` dan `X-Forwarded-For`, serta di `CF-Connecting-IP`, yang kemudian diisi server web dengan alamat yang sama: `CF-Connecting-IP` yang dikirim langsung ke server, tanpa lewat Cloudflare, tidak sampai ke aplikasi. Jika pengaturan ini nonaktif, server web menghapus `CF-Connecting-IP`, jadi aplikasi yang membacanya, misalnya Umami, melihat alamat Cloudflare seperti aplikasi lainnya.
 - Nefo memakai daftar alamat Cloudflare yang dipakai pemblokiran negara: daftar bawaan panel, yang diperbarui dari Cloudflare sebulan sekali selama ada situs web yang memakai salah satu dari kedua pengaturan itu. Tidak ada hal lain yang berjalan, dan tidak ada yang diunduh selama tidak ada situs web yang memakainya.
-- Ini berfungsi di Nginx dan Apache. OpenLiteSpeed hanya bisa melakukannya untuk seluruh server, dan juga akan mengambil alamat dari header `X-Real-IP` atau `X-Forwarded-For`, yang bisa diisi sendiri oleh pengunjung lewat Cloudflare, jadi sakelarnya tidak tersedia di sana.
+- Ini berfungsi di Nginx dan Apache. OpenLiteSpeed hanya bisa melakukannya untuk seluruh server, dan juga akan mengambil alamat dari header `X-Real-IP` atau `X-Forwarded-For`, yang bisa diisi sendiri oleh pengunjung lewat Cloudflare, jadi sakelarnya tidak tersedia di sana. Aplikasi di sana menerima alamat server Cloudflare, tidak pernah `CF-Connecting-IP`.
 - Di Apache, [pemblokiran negara](./website-protection#behind-cloudflare) sudah melakukan ini selama aktif.
 - Di Nginx, jika direktif situs web itu sendiri (lihat [Aturan rewrite dan direktif Anda sendiri](#rewrite-rules-and-your-own-directives)) mengatur `real_ip_header`, Nefo menolak mengaktifkan pengaturan ini. Hapus baris-baris itu terlebih dahulu.
 
@@ -271,7 +309,7 @@ Untuk melihat alamat setiap pengunjung, buka **Situs web** → (situs) → **Blo
 
 ## Tanggal kedaluwarsa {#expiry-date}
 
-Di tab **Kedaluwarsa**, atur **Tanggal kedaluwarsa** dan klik **Simpan**. Situs web berfungsi sampai akhir hari tersebut (waktu server); setelah itu, Nefo menangguhkan situs secara otomatis. Nefo memeriksanya setiap jam. Klik **Tidak pernah** untuk menghapus tanggalnya. Dalam 7 hari terakhir, daftar menampilkan "kedaluwarsa" dan tanggalnya di bawah domain. Ini berguna untuk situs klien yang dibayar sampai tanggal tertentu.
+Di tab **Kedaluwarsa**, atur **Tanggal kedaluwarsa** dan klik **Simpan**. Situs web berfungsi sampai akhir hari tersebut (waktu server); setelah itu, Nefo menangguhkan situs secara otomatis. Nefo memeriksanya setiap jam. Klik **Tidak pernah** untuk menghapus tanggalnya. Dalam 7 hari terakhir, daftar menampilkan "kedaluwarsa" dan tanggalnya di bawah domain. Ini berguna untuk situs klien yang dibayar sampai tanggal tertentu. Tanggal ini milik situs web itu sendiri di panel, bukan masa registrasi domainnya: untuk itu, lihat [Peringatan masa berlaku domain](./mail-alerts#domain-expiry).
 
 Tab yang sama punya **Tangguhkan situs web ini** untuk langsung menangguhkan situs.
 
@@ -309,6 +347,7 @@ Tab **Log** menampilkan baris terbaru dari:
 
 - **Log akses (Nginx)** dan **Log kesalahan (Nginx)** (dinamai sesuai server web Anda)
 - **Kesalahan PHP**, untuk situs web PHP (`/var/www/example.com/logs/php-error.log`)
+- **Log lambat PHP**, untuk situs web PHP, dengan permintaan yang lebih lambat dari ambang di [Permintaan lambat](#php-slow-log): entri terbaru dari 1000 baris terakhir
 - **Log aplikasi**, untuk situs web aplikasi dan Docker
 
 ## Pemantauan {#monitoring}
@@ -374,10 +413,10 @@ Setelah salinan siap, Nefo menampilkan detail koneksi basis data MariaDB dan MyS
 
 Salinan situs web aplikasi juga mendapatkan:
 
-- port sendiri, yang dipilih Nefo, yang diterima aplikasi di `PORT`. Aplikasi yang menetapkan port-nya sendiri harus diubah agar memakai port baru;
+- port sendiri, yang dipilih Nefo, yang diterima aplikasi di `PORT`. Aplikasi yang menetapkan port-nya sendiri harus diubah agar memakai port baru. Nefo memilih port di bawah rentang tempat Linux mengambil port otomatis (secara bawaan 32768 sampai 60999), jadi koneksi keluar tidak pernah memakainya;
 - **Runtime** dan **Perintah mulai (opsional)** yang sama; di perintah tersebut, folder situs web lama diganti dengan folder yang baru. Layanan salinan `panel-app-<user>.service` berjalan setelah file dan basis data selesai disalin;
 - `node_modules` beserta tautannya (`node_modules/.bin`), dan lingkungan virtual Python `app/.venv` yang berfungsi di folder barunya: path di skripnya, `pyvenv.cfg`, dan file `.pth` menyebut folder salinan. Dependensi tidak diinstal ulang;
-- program latar belakang situs web, dengan perintah, folder, dan variabel yang sama (path ke folder lama diganti), tetapi **dalam keadaan berhenti**: selama salinan belum memakai basis data dan antrean sendiri, program itu akan bekerja pada milik situs asli. Jalankan program tersebut di halaman **Program latar belakang**.
+- program latar belakang situs web, dengan perintah, folder, dan variabel yang sama (path ke folder lama diganti), tetapi **dalam keadaan berhenti**: selama salinan belum memakai basis data dan antrean sendiri, program itu akan bekerja pada milik situs asli. Program itu tidak mendapat **Port yang didengarkan**: program yang mendengarkan di port, seperti server websocket, membutuhkan port selain port situs asli, yang diatur di konfigurasinya sendiri dan di kolom itu. Jalankan program tersebut di halaman **Program latar belakang**.
 
 Runtime-nya harus tetap terinstal: versi Node.js, Python, atau Java yang sudah dihapus dari halaman **Perangkat lunak** ditolak sebelum penyalinan dimulai.
 
@@ -418,7 +457,7 @@ Jika satu langkah gagal, Nefo menghapus semua yang dibuatnya untuk salinan itu: 
 2. Di bawah **Hapus situs web ini**, klik **Hapus**.
 3. Dialog mencantumkan apa saja yang ikut terhapus bersama situs web di bawah **Ikut dihapus:** (aplikasi Docker dan datanya, akun SFTP, tugas cron, program latar belakang, pemantauan, pengaturan deploy Git, jadwal pencadangan).
 4. Biarkan **Cadangkan situs web dulu** tercentang (bawaan), atau hapus centangnya.
-5. Centang **Hapus juga basis datanya** untuk ikut menghapus basis data yang tertaut. Jika tidak dicentang (bawaan), basis data tetap ada di halaman **Basis data**, tidak tertaut ke situs web mana pun.
+5. Centang **Hapus juga basis datanya** untuk ikut menghapus basis data yang tertaut. Jika tidak dicentang (bawaan), basis data tetap ada di halaman **Basis data**, tidak tertaut ke situs web mana pun. Jika dicentang, Nefo menyimpan salinan masing-masing selama 7 hari di [Basis data yang dihapus](./databases#deleted-databases), tempat Anda bisa memulihkannya.
 6. Ketik domainnya untuk konfirmasi dan klik **Cadangkan dan hapus** (atau **Hapus** tanpa pencadangan).
 
 ### Cadangan yang dibuat lebih dulu {#the-backup-made-first}
@@ -453,7 +492,7 @@ Nefo menghapus:
 - sertifikat, cache halaman, dan log server web situs tersebut
 - program latar belakang situs web, tugas cron yang berjalan sebagai penggunanya, jadwal pencadangannya, pemantauannya, dan pengaturan deploy Git-nya
 - tempat sampah situs web di **File** dan file-filenya yang dikarantina oleh pemindai malware
-- basis data yang tertaut, jika Anda mencentang **Hapus juga basis datanya**
+- basis data yang tertaut, jika Anda mencentang **Hapus juga basis datanya**: salinan masing-masing disimpan di **Basis data yang dihapus** pada halaman **Basis data**
 
 Nefo mempertahankan cadangan yang sudah Anda buat: cadangan itu tetap ada di halaman **Pencadangan**.
 
@@ -461,4 +500,10 @@ Salinan staging WordPress: menghapus situs live yang punya salinan staging tidak
 
 Selama deploy Git situs web sedang berjalan, Nefo menolak menghapusnya ("Ada tugas lain yang sedang berjalan di server. Tunggu sampai selesai."). Dengan pencadangan, tugas menunggu deploy yang dimulai selama pencadangan. Jika satu langkah pembersihan gagal, situs web tetap dihapus dari panel dan Nefo mencantumkan langkah-langkah yang gagal di bawah "Beberapa langkah pembersihan gagal:" (di log tugas jika cadangan dibuat lebih dulu).
 
-Dari API: `DELETE /api/sites/{id}` dengan `{"confirm": "example.com", "delete_databases": false, "backup_first": true}`. Dengan `backup_first`, API menjawab 202 beserta tugasnya. Tanpa itu, situs web langsung dihapus (200, beserta peringatannya).
+### Saat salinan basis data tidak bisa dibuat {#when-no-copy-of-a-database-can-be-made}
+
+Salinan basis data membutuhkan ruang disk kosong sekitar ukurannya, ditambah 100 MB, dan server basis data yang sedang berjalan. Tanpa **Cadangkan situs web dulu**, Nefo memeriksa hal itu sebelum menghapus apa pun. Jika salinan tidak bisa dibuat, tidak ada yang dihapus dan dialog menyebutkan alasannya, misalnya "Ruang disk kosong tidak cukup untuk menyimpan salinan basis data terlebih dahulu". Kosongkan sebagian ruang, atau centang **Hapus tanpa menyimpan salinan**, yang kemudian muncul, lalu hapus lagi: basis data kemudian langsung dihapus, dan tidak bisa dikembalikan.
+
+Dengan **Cadangkan situs web dulu**, cadangan itu berisi basis datanya: basis data yang salinannya tidak bisa dibuat tetap dihapus, dan log tugas menyebutkannya.
+
+Dari API: `DELETE /api/sites/{id}` dengan `{"confirm": "example.com", "delete_databases": false, "backup_first": true}`. Dengan `backup_first`, API menjawab 202 beserta tugasnya. Tanpa itu, situs web langsung dihapus (200, beserta peringatannya), atau dalam sebuah tugas (202) jika basis data dihapus dan salinannya disimpan; tambahkan `"skip_db_copy": true` untuk menghapus basis data tanpa salinan.

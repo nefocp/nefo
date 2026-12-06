@@ -14,7 +14,7 @@ This page lists what is being worked on, what is being considered, and what Nefo
 Before version 1.0, the work goes into making what exists dependable, more than into new features:
 
 - **Test the installer on ARM64.** The installer, with and without the software setup, has been tested on fresh Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13 servers on x86-64. ARM64 builds are released but haven't been tested on real ARM hardware yet.
-- **Test against the real services.** Backups to S3-compatible storage (such as AWS S3 and Cloudflare R2) and Google Drive, alerts by Telegram, Discord, Slack and webhook, mail through SMTP providers, and the Cloudflare API. Some of these have so far been tested only against stand-ins: Google Drive, for example, only against a simulated Google service.
+- **Test against the real services.** Backups to S3-compatible storage (such as AWS S3 and Cloudflare R2) and Google Drive, alerts by Telegram, Discord, Slack and webhook, mail through SMTP providers, and the DNS providers' APIs. Some of these have so far been tested only against stand-ins: Google Drive, for example, only against a simulated Google service, and the DNS providers other than Cloudflare only against simulations of their APIs.
 - **Run a test server for a long time,** with real websites, so that problems that take weeks to show up (growing logs, disk use, memory) are found before you find them.
 - **Outside users and their bug reports.** Every report with steps to reproduce helps. See [Report a bug](./about#get-help-and-report-bugs).
 - **An outside security review.** See the [security policy](./security-policy).
@@ -37,7 +37,7 @@ Nefo is meant to stay light enough for a VPS with 1 GB of RAM, and small enough 
 | Not planned | Why | What Nefo offers instead |
 |---|---|---|
 | A mail server | Mail needs several services running all the time, spam and virus filtering that use a lot of memory, and constant care for the server's reputation. Many providers also block outgoing port 25. | An SMTP relay through your mail provider, for websites and alerts. Use a mail provider for mailboxes. See [Mail and alerts](./docs/mail-alerts). |
-| A DNS server | Name servers have to answer from the internet all the time, and are best run on more than one machine. | The DNS records of your Cloudflare zones, managed from the panel, and wildcard certificates through Cloudflare DNS. See [DNS (Cloudflare)](./docs/dns). |
+| A DNS server | Name servers have to answer from the internet all the time, and are best run on more than one machine. | The DNS records of your zones at Cloudflare, DigitalOcean, Hetzner, Vultr, Akamai (Linode), Amazon Route 53, Porkbun, Namecheap or Gandi, managed from the panel, and wildcard certificates through the same accounts. See [DNS](./docs/dns). |
 | An FTP server | Another service with its own open ports and its own accounts. | An SFTP account per website, locked in the website's folder, with a password or SSH keys. See [SFTP access](./docs/websites#sftp-access). |
 | Managing several servers from one panel | A panel that controls other servers needs agents and trust between machines. A break-in at one would reach all of them. | One Nefo per server. API keys let your own scripts work with each server. See [API keys](./docs/api). |
 | Reseller and hosting-customer accounts | Accounts with their own limits, plans and quotas are a different product, for selling hosting. Nefo is for the person who runs the server. | One administrator account. To let a client upload files, give their website an SFTP account. |

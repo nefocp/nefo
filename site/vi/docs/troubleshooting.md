@@ -128,7 +128,7 @@ Mỗi dòng bắt đầu bằng tên miền và các địa chỉ mà nó trỏ 
 
 **Khi đứng sau proxy của Cloudflare:**
 
-- Với website: hoặc chuyển bản ghi sang "DNS only" trong lúc xin chứng chỉ, hoặc đánh dấu **Xác thực qua DNS (Cloudflare)** ở tab **SSL / HTTPS** của website. Xác thực DNS cần API token của Cloudflare, bạn thêm token ở **Cài đặt** → **Cloudflare**. Tên wildcard (`*.example.com`) luôn cần xác thực DNS.
+- Với website: hoặc chuyển bản ghi sang "DNS only" trong lúc xin chứng chỉ, hoặc đánh dấu **Xác thực qua DNS** ở tab **SSL / HTTPS** của website. Xác thực DNS cần tài khoản ở nhà cung cấp DNS của tên miền, bạn thêm tài khoản ở **Cài đặt** → **Nhà cung cấp DNS**. Tên wildcard (`*.example.com`) luôn cần xác thực DNS.
 - Với tên miền riêng của panel: bản ghi phải trỏ thẳng về máy chủ, không qua proxy.
 
 **Với tên miền riêng của panel,** tab **Chứng chỉ** sẽ báo "Cần cài web server trước" cho tới khi bạn cài web server, vì web server trả lời Let's Encrypt ở cổng 80. Hãy cài ở trang **Website** trước.

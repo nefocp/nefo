@@ -124,6 +124,12 @@ type Facts struct {
 	// that run as another account (definers.go); nil: no MariaDB or MySQL
 	// server running.
 	Definers []Definer
+	// BindFilter is the state of the bind filter (ports.go); nil: not a
+	// systemd server, the panel did not look.
+	BindFilter *BindFilter
+	// Guard is country blocking and the port forwards (guard.go); nil: the
+	// panel did not look.
+	Guard *Guard
 	// Partial are the checks whose facts could not be read in time (a
 	// program that did not answer, see Gather): they are not run, and the
 	// report lists them as partial.

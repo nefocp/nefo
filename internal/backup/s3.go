@@ -2,19 +2,16 @@ package backup
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"time"
 
+	"github.com/nefocp/nefo/internal/sigv4"
 	"github.com/nefocp/nefo/internal/usererr"
 	"github.com/nefocp/nefo/internal/version"
 )
@@ -202,89 +199,12 @@ func s3Error(resp *http.Response) error {
 	return fmt.Errorf("storage answered HTTP %d", resp.StatusCode)
 }
 
-// signV4 adds an AWS Signature Version 4 Authorization header. It signs the
-// host, every x-amz-* header and Range, Content-Type and Content-MD5 if set.
+// signV4, canonicalQuery and uriEncode are the panel's SigV4 signer, which
+// Route 53 DNS uses too (internal/sigv4).
 func signV4(req *http.Request, accessKey, secretKey, region, service, payloadHash string, t time.Time) {
-	t = t.UTC()
-	amzDate := t.Format("20060102T150405Z")
-	date := t.Format("20060102")
-	req.Header.Set("X-Amz-Date", amzDate)
-	req.Header.Set("X-Amz-Content-Sha256", payloadHash)
-
-	headers := map[string]string{"host": req.URL.Host}
-	for name, vals := range req.Header {
-		l := strings.ToLower(name)
-		if strings.HasPrefix(l, "x-amz-") || l == "range" || l == "content-type" || l == "content-md5" {
-			headers[l] = strings.TrimSpace(strings.Join(vals, ","))
-		}
-	}
-	names := make([]string, 0, len(headers))
-	for n := range headers {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	var canonHeaders strings.Builder
-	for _, n := range names {
-		canonHeaders.WriteString(n + ":" + headers[n] + "\n")
-	}
-	signed := strings.Join(names, ";")
-
-	path := req.URL.EscapedPath()
-	if path == "" {
-		path = "/"
-	}
-	canonical := strings.Join([]string{req.Method, path, canonicalQuery(req.URL.Query()),
-		canonHeaders.String(), signed, payloadHash}, "\n")
-	scope := date + "/" + region + "/" + service + "/aws4_request"
-	sum := sha256.Sum256([]byte(canonical))
-	toSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + hex.EncodeToString(sum[:])
-
-	key := hmacSHA256([]byte("AWS4"+secretKey), date)
-	key = hmacSHA256(key, region)
-	key = hmacSHA256(key, service)
-	key = hmacSHA256(key, "aws4_request")
-	sig := hex.EncodeToString(hmacSHA256(key, toSign))
-	req.Header.Set("Authorization", fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%s",
-		accessKey, scope, signed, sig))
+	sigv4.Sign(req, accessKey, secretKey, region, service, payloadHash, t)
 }
 
-func hmacSHA256(key []byte, data string) []byte {
-	h := hmac.New(sha256.New, key)
-	h.Write([]byte(data))
-	return h.Sum(nil)
-}
+func canonicalQuery(q url.Values) string { return sigv4.CanonicalQuery(q) }
 
-func canonicalQuery(q url.Values) string {
-	keys := make([]string, 0, len(q))
-	for k := range q {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var parts []string
-	for _, k := range keys {
-		vals := append([]string(nil), q[k]...)
-		sort.Strings(vals)
-		for _, v := range vals {
-			parts = append(parts, uriEncode(k, true)+"="+uriEncode(v, true))
-		}
-	}
-	return strings.Join(parts, "&")
-}
-
-// uriEncode percent-encodes everything except unreserved characters, and
-// slashes unless encodeSlash is set, as SigV4 requires.
-func uriEncode(s string, encodeSlash bool) string {
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '-', c == '_', c == '.', c == '~':
-			b.WriteByte(c)
-		case c == '/' && !encodeSlash:
-			b.WriteByte(c)
-		default:
-			fmt.Fprintf(&b, "%%%02X", c)
-		}
-	}
-	return b.String()
-}
+func uriEncode(s string, encodeSlash bool) string { return sigv4.URIEncode(s, encodeSlash) }
