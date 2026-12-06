@@ -121,7 +121,7 @@
     "metaDesc": "Websites, SSL, databases, {apps} one-click apps, backups and a security check for one Linux server. Open source (AGPLv3), about {ram} of RAM, nothing sent home.",
     "ogAlt": "Nefo, a free and open-source control panel for Linux servers, with its dashboard",
     "releaseBar": {
-      "text": "Nefo {version} is out: phpMyAdmin and Adminer on their own port, a Redis access for each website, and security fixes.",
+      "text": "Nefo {version} is out: DNS at nine providers, a whole server moved in one task, WordPress sign-in from the panel, and fail2ban jails for the websites.",
       "short": "Nefo {version} is out.",
       "link": "Release notes"
     },

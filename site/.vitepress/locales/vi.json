@@ -121,7 +121,7 @@
     "metaDesc": "Website, SSL, cơ sở dữ liệu, {apps} ứng dụng cài một cú bấm, sao lưu và kiểm tra bảo mật cho máy chủ Linux. Mã nguồn mở (AGPLv3), chỉ khoảng {ram} RAM, không gửi dữ liệu đi đâu.",
     "ogAlt": "Nefo, panel quản lý máy chủ Linux miễn phí, mã nguồn mở, cùng trang tổng quan",
     "releaseBar": {
-      "text": "Đã có Nefo {version}: phpMyAdmin và Adminer có cổng riêng, mỗi website một quyền truy cập Redis, cùng các bản sửa bảo mật.",
+      "text": "Đã có Nefo {version}: DNS ở chín nhà cung cấp, chuyển cả máy chủ trong một tác vụ, đăng nhập WordPress từ panel, cùng jail fail2ban cho các website.",
       "short": "Đã có Nefo {version}.",
       "link": "Xem thay đổi"
     },

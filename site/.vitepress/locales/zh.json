@@ -121,7 +121,7 @@
     "metaDesc": "为一台 Linux 服务器提供网站、SSL、数据库、{apps} 个一键安装的应用、备份和安全检查。开源（AGPLv3），内存占用约 {ram}，不回传任何数据。",
     "ogAlt": "Nefo，免费、开源的 Linux 服务器控制面板，及其仪表盘",
     "releaseBar": {
-      "text": "Nefo {version} 已发布：phpMyAdmin 和 Adminer 有了独立端口，每个网站各有 Redis 访问权限，以及多项安全修复。",
+      "text": "Nefo {version} 已发布：九家服务商的 DNS、在一个任务中迁移整台服务器、从面板登录 WordPress，以及网站的 fail2ban jail。",
       "short": "Nefo {version} 已发布。",
       "link": "发行说明"
     },

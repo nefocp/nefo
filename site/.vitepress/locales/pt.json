@@ -121,7 +121,7 @@
     "metaDesc": "Sites, SSL, bancos de dados, {apps} apps com um clique, backups e uma verificação de segurança para um servidor Linux. Código aberto (AGPLv3), cerca de {ram} de RAM, nada é enviado ao projeto.",
     "ogAlt": "Nefo, um painel de controle gratuito e de código aberto para servidores Linux, com o seu dashboard",
     "releaseBar": {
-      "text": "Saiu o Nefo {version}: phpMyAdmin e Adminer em uma porta própria, um acesso ao Redis por site e correções de segurança.",
+      "text": "Saiu o Nefo {version}: DNS em nove provedores, um servidor inteiro movido em uma única tarefa, login no WordPress pelo painel e jails do fail2ban para os sites.",
       "short": "Saiu o Nefo {version}.",
       "link": "Notas da versão"
     },
