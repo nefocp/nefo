@@ -1,12 +1,13 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { demoConfig } from './scripts/demo/vite-demo.mjs'
 
 // During development the Go backend runs on 127.0.0.1:8080 with entrance
 // "dev" (see `nefo init --dev`). Vite proxies /api to it.
 const backend = process.env.NEFO_DEV_BACKEND || 'http://127.0.0.1:8080'
 const entrance = process.env.NEFO_DEV_ENTRANCE || 'dev'
 
-export default defineConfig({
+const config = {
   // Relative asset URLs: the app is served under a secret path that is
   // different on every server.
   base: './',
@@ -43,4 +44,7 @@ export default defineConfig({
       },
     },
   },
-})
+}
+
+// --mode demo builds the public demo into dist-demo/ (scripts/demo/vite-demo.mjs).
+export default defineConfig(({ mode }) => (mode === 'demo' ? demoConfig(config) : config))

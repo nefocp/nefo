@@ -22,6 +22,40 @@ sha256sum site/.vitepress/dist/install.sh
 
 Keep `scripts/install.sh` unchanged between a release and the website deploy that follows it.
 
+## The public demo
+
+The live demo is the panel's own interface running in the visitor's browser on sample data, with no server behind it. `web/src/demo/` answers the interface's API calls: GET from fixtures recorded from a seeded test panel (`web/src/demo/data/`), actions with a made-up success that changes the data until the page is reloaded, and "Not available in the demo" for whatever needs a real server (terminals, file editing and uploads, imports, the database tools, updates, reboots, two-factor setup). `npm run build` never includes it: only `npm run build:demo` (vite `--mode demo`) starts the interface from `web/src/demo/main.js`.
+
+Re-record the fixtures at each release, so the demo shows that release's pages:
+
+1. Start a throwaway Ubuntu 24.04 container with systemd and at least 1 GB of memory, running the release's binary the way the project's test sandbox does: unit `paneltest`, `nefo init --dev` (127.0.0.1:8080, entrance `dev`), data and the admin password in `/root/paneltest`, host name `sandbox`. The seed installs software, Docker apps and a fake DNS provider in a network namespace, so the container must allow that (the sandbox's privileged container does).
+2. Seed it (about 6 minutes; it ends with `ALL PASSED`):
+
+   ```sh
+   docker cp web/scripts/demo/fakedns.py CONTAINER:/root/fakedns.py
+   docker exec -i CONTAINER bash -s < web/scripts/demo/seed.sh
+   ```
+
+3. Make the panel reachable from the machine with the repository (an SSH tunnel to the container's port 8080, say) and record:
+
+   ```sh
+   node web/scripts/demo/record.mjs --url http://127.0.0.1:PORT/dev/ --password-file PASSWORD_FILE
+   ```
+
+   It writes the raw recording outside the repository (`../demo-raw.json`; it holds the test panel's secrets: delete it afterwards), then `web/src/demo/data/` (fixtures, App store logos, file previews, the route table read from `internal/api`). It stops with an error when `check.mjs` finds a private or server address, `sandbox`, a PEM block, a password hash or a long random token in the fixtures. `--from-raw FILE` cleans an earlier raw recording again.
+
+   Two environment variables keep machine-specific values out of the repository: `DEMO_HOST_ADDRESSES` (comma-separated public addresses of the machine that ran the test panel, replaced by the sample server's address) and `DEMO_FORBIDDEN` (comma-separated strings the fixtures must never contain, such as a real panel's address and port). Set them in your shell when recording; never write their values into this file or the scripts.
+4. Build and look at it:
+
+   ```sh
+   cd web && npm run build:demo && npx vite preview --mode demo
+   ```
+
+5. Copy the contents of `web/dist-demo/` to the demo's server, replacing the old files: `DEMO_SERVER_PATH` (to be filled in). They are static files only; the page has `noindex`, and it requests nothing outside its own folder.
+6. Delete the container and the raw recording.
+
+The README's screenshots and GIF (`.github/readme/`) are taken from this build.
+
 ## One-time setup: the signing key
 
 1. On an offline or otherwise trusted machine, create the key pair:

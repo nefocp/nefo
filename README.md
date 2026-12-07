@@ -2,6 +2,65 @@
 
 **A free, open-source control panel for your Linux server. Every feature is free, and the panel doesn't phone home.**
 
+<p align="center">
+  <img src=".github/readme/tour.gif" width="880" alt="A short tour of Nefo: the dashboard, the websites list, a website's settings, the App store and the security check">
+</p>
+
+<!-- Live demo: uncomment when it is online.
+<p align="center"><a href="DEMO_URL"><b>Try the live demo</b></a>: the panel in your browser, on sample data.</p>
+-->
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/dashboard-dark.png">
+        <img src=".github/readme/dashboard-light.png" width="420" alt="The dashboard: the server's load, CPU, memory and disk, its websites, databases and backups at a glance, and what needs attention">
+      </picture>
+      <br><sub>Dashboard</sub>
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/websites-dark.png">
+        <img src=".github/readme/websites-light.png" width="420" alt="The websites list: each website's application, HTTPS certificate, visits and backups">
+      </picture>
+      <br><sub>Websites</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/website-settings-dark.png">
+        <img src=".github/readme/website-settings-light.png" width="420" alt="A website's settings: domains, PHP, HTTPS, the web firewall, WordPress, Git, backups, monitoring and logs in one panel">
+      </picture>
+      <br><sub>Website settings</sub>
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/app-store-dark.png">
+        <img src=".github/readme/app-store-light.png" width="420" alt="The App store: WordPress and over 40 other applications, installed in a few clicks">
+      </picture>
+      <br><sub>App store</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/security-check-dark.png">
+        <img src=".github/readme/security-check-light.png" width="420" alt="The security check: what to fix on the server, most serious first, each with a link to its fix">
+      </picture>
+      <br><sub>Security check</sub>
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/backups-dark.png">
+        <img src=".github/readme/backups-light.png" width="420" alt="Backups of websites, databases and the panel, on a schedule, kept on the server and in the cloud">
+      </picture>
+      <br><sub>Backups</sub>
+    </td>
+  </tr>
+</table>
+
 Nefo is a single, lightweight binary that you install on your own VPS. It gives you a modern web UI to manage websites, databases, files and security, without per-account licence fees and without sending your data anywhere.
 
 - **100% free and open source** (AGPLv3). No paid tier, no locked features.

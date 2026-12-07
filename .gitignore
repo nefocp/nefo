@@ -12,6 +12,7 @@
 
 # frontend
 /web/node_modules/
+/web/dist-demo/
 
 # editors and OS
 .DS_Store
