@@ -51,7 +51,7 @@ Re-record the fixtures at each release, so the demo shows that release's pages:
    cd web && npm run build:demo && npx vite preview --mode demo
    ```
 
-5. Copy the contents of `web/dist-demo/` to the demo's server, replacing the old files: `DEMO_SERVER_PATH` (to be filled in). They are static files only; the page has `noindex`, and it requests nothing outside its own folder.
+5. Copy the contents of `web/dist-demo/` to the demo's website, demo.nefo.io (`/var/www/demo.nefo.io/public` on the server that hosts nefo.io, owned by `demo_nefo_io`, folders 0750 and files 0640), replacing the old files, the way the website is deployed. They are static files only; the page has `noindex`, and it requests nothing outside its own folder.
 6. Delete the container and the raw recording.
 
 The README's screenshots and GIF (`.github/readme/`) are taken from this build.

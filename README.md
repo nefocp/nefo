@@ -2,13 +2,11 @@
 
 **A free, open-source control panel for your Linux server. Every feature is free, and the panel doesn't phone home.**
 
+<p align="center"><a href="https://demo.nefo.io"><b>Try the live demo</b></a>: the panel in your browser, on sample data.</p>
+
 <p align="center">
   <img src=".github/readme/tour.gif" width="880" alt="A short tour of Nefo: the dashboard, the websites list, a website's settings, the App store and the security check">
 </p>
-
-<!-- Live demo: uncomment when it is online.
-<p align="center"><a href="DEMO_URL"><b>Try the live demo</b></a>: the panel in your browser, on sample data.</p>
--->
 
 <table>
   <tr>
