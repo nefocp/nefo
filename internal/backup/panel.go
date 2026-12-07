@@ -34,9 +34,10 @@ import (
 // background programs, firewall rules, alert channels (with the daily
 // report), remote storages, backup schedules, the DNS provider accounts,
 // the mail relay, how long the monitoring history and deleted databases
-// are kept, and the software that was installed. It is one archive like
-// the others: manifest.json, then panel.json (PanelState), with its
-// SHA-256 recorded, uploaded and encrypted like any backup. It holds
+// are kept, the Docker networks the administrator made and the private
+// registries' credentials, and the software that was installed. It is one
+// archive like the others: manifest.json, then panel.json (PanelState),
+// with its SHA-256 recorded, uploaded and encrypted like any backup. It holds
 // secrets (tokens, private keys, password hashes), like a website's backup
 // holds its database passwords: root-only on this server, encrypted on a
 // storage that encrypts.
@@ -126,6 +127,12 @@ type PanelState struct {
 	CountryBlock    *security.CountryBlock `json:"country_block,omitempty"`
 	Forwards        []security.Forward     `json:"port_forwards,omitempty"`
 	MalwareSchedule *PanelScanSchedule     `json:"malware_schedule,omitempty"`
+	// DockerNetworks are the Docker networks no Compose project or app
+	// owns (Docker's own excluded); DockerRegistries the private
+	// registries' credentials, with their secrets. Volumes are data: they
+	// are not here (app backups carry the apps' data).
+	DockerNetworks   []PanelNetwork  `json:"docker_networks,omitempty"`
+	DockerRegistries []PanelRegistry `json:"docker_registries,omitempty"`
 }
 
 // PanelScanSchedule is the schedule of the malware scan of every website
@@ -211,7 +218,7 @@ type PanelSiteSettings struct {
 	PHPAllow       []string   `json:"php_allow,omitempty"`
 	Disabled       bool       `json:"disabled,omitempty"`
 	RedirectURL    string     `json:"redirect_url,omitempty"`
-	AuthUser       string     `json:"auth_user,omitempty"`
+	AuthUser       string     `json:"auth_user,omitempty"` // backups before 0.28: the folder "/"
 	AuthHash       string     `json:"auth_hash,omitempty"` // bcrypt
 	ForceHTTPS     bool       `json:"force_https,omitempty"`
 	HSTS           bool       `json:"hsts,omitempty"`
@@ -228,6 +235,11 @@ type PanelSiteSettings struct {
 	GeoMode        string     `json:"geo_mode,omitempty"`
 	GeoCountries   []string   `json:"geo_countries,omitempty"`
 	CFRealIP       bool       `json:"cf_real_ip,omitempty"`
+	// Password-protected folders, with their users' bcrypt hashes, and
+	// redirect rules (0.28). The whole-site password of older backups
+	// (AuthUser, AuthHash) is the folder "/".
+	Protect   []store.ProtectedPath `json:"protect,omitempty"`
+	Redirects []store.RedirectRule  `json:"redirects,omitempty"`
 	// PHP-FPM's slow log threshold and hard time limit in seconds (0 for
 	// off; see hosting/phpslow.go).
 	PHPSlowLog   int `json:"php_slowlog,omitempty"`

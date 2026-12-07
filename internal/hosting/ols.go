@@ -333,6 +333,10 @@ func (o olsServer) vhost(ctx context.Context, d vhostData, rewrite string) ([]by
 	if !d.Disabled && d.RedirectURL == "" && d.ProxyPort == 0 && d.Upstream == nil && d.Public != "" {
 		v.Htaccess = o.m.scanHtaccess(d.ID, d.Public)
 	}
+	// The protected folders' contexts depend on what the public folder
+	// holds (see olsRules).
+	v.Files = !d.Disabled && d.RedirectURL == "" && d.ProxyPort == 0 && d.Upstream == nil
+	o.m.olsRules(&v)
 	return renderOLSVhost(v, rewrite)
 }
 

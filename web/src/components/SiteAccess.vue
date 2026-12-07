@@ -5,8 +5,9 @@ import { api } from '../api.js'
 import { errorMessage } from '../errors.js'
 
 // section shows one part (the site drawer has a tab for each): "suspend"
-// (with the expiry date), "redirect", "protect", "hotlink" or "404". Empty
-// shows all. Saving always sends every field.
+// (with the expiry date), "redirect", "hotlink" or "404". Empty shows all.
+// Saving always sends every field. The password-protected folders have
+// their own form (SiteProtect).
 const props = defineProps({ site: { type: Object, required: true }, section: { type: String, default: '' } })
 const show = (part) => !props.section || props.section === part
 const emit = defineEmits(['saved', 'close'])
@@ -16,9 +17,6 @@ const form = ref({
   disabled: props.site.disabled,
   redirect: !!props.site.redirect_url,
   redirect_url: props.site.redirect_url,
-  protect: !!props.site.auth_user,
-  auth_user: props.site.auth_user || 'admin',
-  auth_password: '',
   custom_404: !!props.site.custom_404,
   hotlink: !!props.site.hotlink,
   hotlink_allow: (props.site.hotlink_allow || []).join('\n'),
@@ -36,8 +34,6 @@ async function save() {
     await api('PUT', `api/sites/${props.site.id}/access`, {
       disabled: f.disabled,
       redirect_url: f.redirect ? f.redirect_url.trim() : '',
-      auth_user: f.protect ? f.auth_user.trim() : '',
-      auth_password: f.protect ? f.auth_password : '',
     })
     const site = await api('PUT', `api/sites/${props.site.id}/options`, {
       custom_404: f.custom_404,
@@ -71,21 +67,6 @@ async function save() {
         <input v-model="form.redirect_url" class="input mono" placeholder="https://new-domain.com" required />
         <small class="muted">{{ t('access.redirect_hint') }}</small>
       </label>
-    </template>
-
-    <template v-if="show('protect')">
-      <label class="check"><input v-model="form.protect" type="checkbox" /><span>{{ t('access.protect') }}</span></label>
-      <div v-if="form.protect" class="row">
-        <label class="field grow">
-          <span>{{ t('access.user') }}</span>
-          <input v-model="form.auth_user" class="input" autocomplete="off" maxlength="64" required />
-        </label>
-        <label class="field grow">
-          <span>{{ t('access.password') }}</span>
-          <input v-model="form.auth_password" class="input" type="password" autocomplete="new-password" minlength="8" maxlength="72" :required="!site.auth_user" />
-        </label>
-      </div>
-      <small v-if="form.protect" class="muted">{{ site.auth_user ? t('access.password_keep') : t('access.protect_hint') }}</small>
     </template>
 
     <hr v-if="!section" class="sep" />

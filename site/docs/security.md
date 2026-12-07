@@ -236,7 +236,7 @@ The **Website jails** card, below the table, adds three jails that read your web
 |---|---|---|
 | **WordPress sign-in** (`nefo-wordpress`) | POST requests to `wp-login.php` and `xmlrpc.php` answered with 200. WordPress shows the form again (200) after a wrong password and redirects (302) after a right one, which isn't counted. One `xmlrpc.php` request can try hundreds of passwords. | 10 attempts within 10 minutes, blocked for 60 minutes |
 | **Vulnerability scanners** (`nefo-scan`) | Requests for files only an attacker looks for, whatever the answer: `.env`, `.git/`, `.svn/`, `.hg/`, `.DS_Store`, `.aws/`, `.ssh/`, `.htpasswd`, copies of `wp-config.php`, backup archives such as `backup.zip` or `database.sql`, `eval-stdin.php` and `phpunit/`. Also requests for PHP files that don't exist (404). Other 404s, such as a missing image, aren't counted. | 8 within 10 minutes, 60 minutes |
-| **Password protection** (`nefo-auth`) | Wrong user names or passwords on a website with [password protection](./websites#suspend-redirect-or-password-protect-a-website), or on a folder that an `.htaccess` file protects (HTTP 401 with a user name). The browser's first request carries no user name and isn't counted. | 10 within 10 minutes, 60 minutes |
+| **Password protection** (`nefo-auth`) | Wrong user names or passwords on a website with [password protection](./websites#password-protected-folders), or on a folder that an `.htaccess` file protects (HTTP 401 with a user name). The browser's first request carries no user name and isn't counted. | 10 within 10 minutes, 60 minutes |
 
 To turn them on:
 
@@ -464,7 +464,7 @@ Go to **Websites** → (site) → **Block access**.
 - **Rate limit (requests per second per visitor, 0 = off)**: counts PHP and app requests only, not images, CSS or scripts. Bursts of up to five times the limit are allowed; above that, visitors get HTTP 429. 10 suits most websites, and the highest value is 1000. Only Nginx has this setting: on Apache and OpenLiteSpeed it isn't shown.
 - **Blocked IP addresses**: one IPv4 or IPv6 address or range per line, such as `203.0.113.7` or `198.51.100.0/24`, up to 200 per website. Blocked visitors get HTTP 403.
 
-Select **Save**. Both work on their own, without the web application firewall, and on every website type, reverse proxy websites included. The same tab has **Password protection**, described in [Websites](./websites#suspend-redirect-or-password-protect-a-website).
+Select **Save**. Both work on their own, without the web application firewall, and on every website type, reverse proxy websites included. The same tab has **Password protection**, described in [Websites](./websites#password-protected-folders).
 
 Behind Cloudflare's proxy, every request comes from Cloudflare's addresses, so a blocked visitor's address never matches and the rate limit counts all visitors together. Turn on **Visitors come through Cloudflare's proxy** on the same tab: see [Behind Cloudflare's proxy](./websites#behind-cloudflare-s-proxy).
 

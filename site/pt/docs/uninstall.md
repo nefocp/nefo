@@ -86,7 +86,7 @@ systemctl daemon-reload
 rm -rf /sys/fs/bpf/nefo
 ```
 
-Os serviços em execução mantêm o filtro até reiniciarem. As unidades dos sites de app e dos programas em segundo plano ainda têm uma linha `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: sem o programa, o systemd a ignora, e eles iniciam sem o filtro.
+Os serviços em execução mantêm o filtro até reiniciarem. As unidades dos sites de app, dos programas em segundo plano e das tarefas cron que rodam a cada poucos segundos ainda têm uma linha `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: sem o programa, o systemd a ignora, e eles iniciam sem o filtro.
 
 ## 6. Feche a porta do painel {#_6-close-the-panel-s-port}
 
@@ -143,6 +143,7 @@ Enquanto você o usava, o Nefo também criou arquivos fora das suas próprias pa
 |---|---|
 | `/var/backups/panel` | Os backups guardados neste servidor |
 | `/etc/cron.d/panel` e `/var/log/panel-cron` | As tarefas cron criadas no painel, e os logs delas. As tarefas continuam rodando até você excluir o arquivo. |
+| `/etc/systemd/system/panel-cron-*.timer` e `.service`, e `/usr/local/lib/panel-cron` | As tarefas cron que rodam a cada poucos segundos. Elas continuam rodando até você removê-las com os comandos abaixo. |
 | `/var/lib/panel-trash` | Os arquivos excluídos no gerenciador de arquivos, guardados por 30 dias |
 | `/var/lib/panel-quarantine` | Os arquivos postos de lado pelo verificador de malware |
 | `/var/lib/panel-geoip` | O banco de dados de países do bloqueio por país, e a lista de endereços do Cloudflare |
@@ -151,6 +152,15 @@ Enquanto você o usava, o Nefo também criou arquivos fora das suas próprias pa
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | As regras de SSH para as contas dos sites e o SFTP |
 | `/etc/fail2ban/jail.d/panel.conf` e `/etc/fail2ban/filter.d/panel.conf` | As regras do fail2ban para o SSH e o painel, se você instalou o fail2ban pelo painel |
 | `/etc/ssh/sshd_config.d/00-panel.conf` | As configurações de SSH que você salvou no painel |
+
+Para parar e remover as tarefas cron que rodam a cada poucos segundos:
+
+```sh
+systemctl stop 'panel-cron-*.timer' 'panel-cron-*.service' system-panelcron.slice
+rm -f /etc/systemd/system/panel-cron-*.timer /etc/systemd/system/panel-cron-*.service /etc/systemd/system/timers.target.wants/panel-cron-*.timer
+rm -rf /usr/local/lib/panel-cron
+systemctl daemon-reload
+```
 
 ::: warning Configurações de SSH
 Se você mudou a porta do SSH ou desativou o login por senha no painel, essas configurações estão em `/etc/ssh/sshd_config.d/00-panel.conf`. Excluir o arquivo muda a forma como você faz login por SSH assim que o SSH reinicia. Mantenha o arquivo, a menos que você saiba que quer as configurações padrão de volta, e teste uma nova sessão SSH antes de fechar a atual.

@@ -40,14 +40,14 @@ API 密钥让脚本无需浏览器就能使用 Nefo 面板，例如从 CI 部署
 | 服务器 | `/api/system/info`, `/api/system/stats`, `/api/system/history`, `/api/system/addresses`, `/api/system/ports`, `/api/system/updates`, `/api/system/swap`, `/api/system/time`, `/api/system/timezones`, `/api/system/network`, `/api/system/cleanup`, `/api/services`, `/api/features`, `/api/software`, `/api/setup` |
 | 面板 | `/api/panel`, `/api/panel/update`, `/api/alerts`, `/api/mail-relay`, `/api/settings/cloudflare` |
 | 防火墙和 SSH | `/api/security`, `/api/security/ssh/keys`, `/api/security/check` |
-| 网站 | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
+| 网站 | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/protect`, `/api/sites/{id}/redirects`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
 | WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
 | DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
-| 应用和 Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
+| 应用和 Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose`, `/api/docker/networks`, `/api/docker/volumes`, `/api/docker/volumes/sizes`, `/api/docker/registries` |
 | 数据库 | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | 备份 | `/api/backups`, `/api/backups/remote-scan` |
 
-这些响应会像面板自己的页面一样隐藏机密：告警的令牌和密码、邮件中继的密码、DNS 服务商的凭据，以及远程存储的凭据。
+这些响应会像面板自己的页面一样隐藏机密：告警的令牌和密码、邮件中继的密码、DNS 服务商的凭据、远程存储的凭据、私有 Docker 镜像仓库的凭据（只读密钥只能看到它们的地址），以及受密码保护文件夹的密码哈希（只显示用户名）。
 
 只读密钥被拒绝读取的内容包括：任务日志（`/api/jobs`）、活动日志（`/api/audit`）、服务、网站、应用、容器、守护进程和定时任务的日志、慢查询日志、SSH 登录记录、正在运行的进程、定时任务和守护进程（它们的命令）、Compose 文件、文件管理、**磁盘占用**页面、Nginx 配置、恶意软件扫描结果、Redis 的键和值、Redis 密码、WordPress 管理员、Git 部署设置、导入、数据库和应用的密码、数据库导出以及备份下载。
 

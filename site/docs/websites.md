@@ -282,11 +282,58 @@ On OpenLiteSpeed, the tab says that LSCache, its own page cache, is built in: fo
 
 **Suspend.** Turn off the switch in the **Running** column of the list, or **Website running** on the **Overview** tab. Visitors then get HTTP 503 with "This website is temporarily unavailable." The files and settings stay, and the certificate keeps renewing. To suspend several sites, tick them, choose **Suspend** under **Bulk action** and click **Apply**; **Run again** turns them back on.
 
-**Redirect.** On the **Redirect** tab, tick **Redirect every request to another address** and enter the **Address**, such as `https://example.org`. It is a permanent redirect (301) that keeps the path: `/page` goes to the new address followed by `/page`. A redirect only works while the website runs.
+**Redirect.** On the **Redirect** tab, tick **Redirect every request to another address** and enter the **Address**, such as `https://example.org`. It is a permanent redirect (301) that keeps the path: `/page` goes to the new address followed by `/page`. A redirect only works while the website runs. While it is on, it wins over the [redirect rules](#redirect-rules) below it.
 
-**Password.** On the **Block access** tab, under **Password protection**, tick **Protect with a password** and enter a **User name** and a **Password** of 8 to 72 characters. The browser then asks for them before it shows the site. Leave the password empty later to keep the current one. Let's Encrypt validation and Git webhooks still reach the site.
+**Password.** On the **Block access** tab, **Password protection** lists the folders that ask for a user name and a password before they open, `/` being the whole website: see [Password-protected folders](#password-protected-folders).
 
 The same tab blocks IP addresses and, on Nginx, limits requests per visitor: see [Security](./security#rate-limit-and-blocked-addresses). To keep out whole countries, see [Country blocking](./website-protection#block-or-allow-countries). For a website behind Cloudflare's proxy, see the next section.
+
+### Redirect rules
+
+Below the whole-website redirect, the **Redirect** tab has **Redirect rules**: they send some addresses of the website elsewhere, such as an old page to its new address, a section that moved to another site, or an alias to the main domain. Click **Add a rule**:
+
+- **Address on this website**: a path that starts with `/`, such as `/old-page`. It may use letters, digits, `. _ ~ - /` and `%XX` (the way browsers send other characters: `/café` is `/caf%C3%A9`), and capital letters count. Choose **Only this address**, or **This address and everything under it**: `/blog` is then `/blog`, `/blog/` and `/blog/post`, but not `/blogroll`.
+- **Domain**, when the website has aliases: **All domains of this website**, or one of them, for example to send everything on `old-alias.com` to `https://example.com`.
+- **Send to**: a full address, such as `https://example.org/page`, or a path on this website, such as `/new-page`, which keeps the domain the visitor used. With **This address and everything under it**, tick **Add the rest of the address to the target (/blog/post goes to …/post)** to keep what follows: `/blog/2024/post` sent to `https://news.example.org` goes to `https://news.example.org/2024/post`. Sent to `/`, the rest loses the extra slashes at its start: `/go//x` goes to `/x`, on this website.
+- **Kind of redirect**: **301 · moved for good** (the default), **302 · moved for now**, and **307 · moved for now, same method** and **308 · moved for good, same method**, which keep a form's `POST` a `POST`.
+- **Keep the query string (?page=2)**, on by default, adds the visitor's query string to the target, after the target's own with `&` when it has one.
+
+The first rule that matches is used: move a rule up or down with its arrows. The arrow-out icon opens the rule's address in a new tab, to try it. A website can have up to 100 rules.
+
+- Rules work on every kind of website, reverse proxy and app websites included. The web server answers them itself, before PHP, the app or the upstream, and before the password of a [protected folder](#password-protected-folders).
+- On Nginx and Apache, a rule answers before the website's blocked addresses are checked: a blocked address that opens a rule's address gets the redirect, never a page of the website. On OpenLiteSpeed it gets 403. A blocked country gets 403 on Nginx and OpenLiteSpeed, and the redirect on Apache.
+- Let's Encrypt validation (`/.well-known/acme-challenge/`) and the [Git webhook](./git-deploy) are never redirected: a rule for them is refused, and a rule for `/` and everything under it leaves them out.
+- A rule that would send visitors back to its own address on this website, again and again, is refused.
+- Rules don't apply while the website is suspended or while **Redirect every request to another address** is on.
+- What they cost: nothing while the website has none. With rules, the web server compares each request with them in turn: with 100 rules, a request took less than 0.1 ms longer in our tests, on each web server. Saving the list reloads the web server, in about a second, as other website settings do.
+
+### Password-protected folders
+
+On the **Block access** tab, **Password protection** lists the folders that ask for a user name and a password before they open. Click **Protect a folder**:
+
+- **Folder**: a path such as `/admin/`, or `/` for the whole website. It may use letters, digits and `. _ ~ - /`, without `..`, `//` or a hidden folder such as `/.well-known`; `/admin` and `/admin/` are the same folder, which doesn't need to exist yet. Everything under it asks for the password: `/admin`, `/admin/`, `/admin/sub/file.txt`, the PHP files such as `/admin/index.php`, and the requests to the app or the upstream of app and reverse proxy websites.
+- **Users**: up to 20, each with a **User name** and a **Password** of 8 to 72 characters. **Add a user** adds one, the trash icon removes one. To give a user a new password, type it: a password left empty (**Unchanged**) stays as it is, so the other users don't need to be typed again.
+- **Addresses left open in this folder** (optional): up to 5 addresses inside the folder that open without the password, one per line.
+
+A website can protect up to 20 folders. The list shows each folder with its users: the pencil edits it, the trash icon stops protecting it. The panel keeps only a hash of each password (bcrypt, as `htpasswd -B` makes it), and the API shows the user names, never the hashes.
+
+**WordPress.** To add a password before the WordPress dashboard, protect `/wp-admin/`. The dialog then ticks **Leave /wp-admin/admin-ajax.php open (WordPress plugins call it from public pages)**: contact forms, carts and many other plugins call it from the public site, and stop working without it. The sign-in page, `wp-login.php`, isn't in `/wp-admin/`: the [website jails](./security#website-jails) block the addresses that guess its passwords.
+
+- Let's Encrypt validation and Git webhooks still reach the website: folders under `/.well-known/` and `/.panel/` are refused.
+- The password is asked before the page cache, PHP, the app or the upstream answer: a protected page is never served from the cache without it. Country blocking, blocked addresses, the rate limit, the web firewall and [Behind Cloudflare's proxy](#behind-cloudflare-s-proxy) apply as to the rest of the website.
+- A suspended website answers 503 whatever the password. With **Redirect every request to another address** on, every address goes to the new one.
+- Wrong passwords count for the [Password protection jail](./security#website-jails).
+- The visitor's browser sends the folder's user name and password with each request, so the website's code (PHP, the app or the upstream) can read them, as before 0.28: don't use a password that is also used elsewhere.
+- Nginx and Apache compare the folder's name without regard to capital letters: `/Admin/` asks for the password of `/admin/`.
+- Folders inside folders: a folder inside another asks for its own users. When the website passes a request to a file of the outer folder (WordPress' permalinks pass every address to `/index.php`), the outer folder's password is asked too.
+- The whole-site password of versions before 0.28 is now the folder `/`, with the same user and password. A password set before 0.28 is checked more slowly on Nginx and Apache: set it again, even to the same one, to make it faster.
+
+On OpenLiteSpeed:
+
+- Type the folder's name with its exact capital letters: other spellings, such as `/Admin/` for `/admin/`, are refused (403).
+- Inside a protected folder, the rewrite rules of `.htaccess` files don't apply, so an address that only exists through rewrite rules answers 404 there.
+- **Addresses left open in this folder** work on PHP and static websites, for files that exist.
+- A folder created after it was protected asks for the password at once, but shows its pages after the next check of the website's files, within 2 minutes (or right away when you save the folders again).
 
 ## Behind Cloudflare's proxy {#behind-cloudflare-s-proxy}
 
@@ -403,6 +450,7 @@ The tab shows the state and the last check, the uptime over 24 hours and 7 days,
 The copy gets:
 
 - a new website of the same type (the same PHP version, static, or a reverse proxy to the same address with the same options) with its own Linux user, the same app, PHP settings, rewrite rules and own directives. In your directives, the old website's folder is replaced with the new one;
+- the same [password-protected folders](#password-protected-folders), with the same users and passwords, and the same [redirect rules](#redirect-rules), except those for an alias (the copy has none). A target that is a full address on the old website's domain or one of its aliases now leads to the copy's domain, with the same path and query string, and the task's log lists each change; other targets stay as they are;
 - a copy of the website's folder `/var/www/example.com`, owned by the new user, without `logs`, `tmp` and the Git deploy key (`.ssh`). Symbolic links are copied as links; a link to a place inside the old website's folder now leads to the same place in the new one. In `public/.user.ini` the old folder is replaced with the new one;
 - for each linked database, MariaDB, MySQL or PostgreSQL, a new database and user of the same kind with a copy of its data, linked to the new website;
 - the website's background programs, stopped (see below).
@@ -427,7 +475,8 @@ The copy of a Docker app's website is a new website with a new installation of t
 - the same version and images as the original (also when the App store has a newer one), with its own containers, ports and the same memory limits;
 - a copy of the app's data from `/var/lib/panel-apps/<name>`, made while the original is stopped: Nefo stops it, copies the data, and starts it again right away. Files of the original website's user belong to the new website's user in the copy;
 - the same accounts and passwords as the original (the copied data was made with them), shown under **App store** → **Installed** as for any app;
-- the app's address set to the new domain, for apps that take it from the panel (`url`, `DOMAIN` and similar settings of the app). If the app keeps its own address in its own settings, change it there.
+- the app's address set to the new domain, for apps that take it from the panel (`url`, `DOMAIN` and similar settings of the app). If the app keeps its own address in its own settings, change it there;
+- the same password-protected folders and redirect rules, as for the other websites.
 
 Nefo checks the memory and disk the copy needs first (about the size of the app's data, plus 512 MB).
 
@@ -443,11 +492,11 @@ A copy of a monitoring app such as Uptime Kuma checks the same websites and send
 
 ### WordPress
 
-A WordPress site is copied like a [staging copy](./wordpress#make-a-staging-copy): its database is always copied, `wp-config.php` is pointed at the copy and the site's address is replaced everywhere, so the copy works right away. Search engines are asked not to index it; if the copy is a website of its own, change that in WordPress under **Settings → Reading**. Unlike a staging copy, a clone can't be pushed back to the website it came from.
+A WordPress site is copied like a [staging copy](./wordpress#make-a-staging-copy): its database is always copied, `wp-config.php` is pointed at the copy and the site's address is replaced everywhere, so the copy works right away. Search engines are asked not to index it; if the copy is a website of its own, change that in WordPress under **Settings → Reading**. Unlike a staging copy, a clone can't be pushed back to the website it came from. The password-protected folders and redirect rules are copied as for the other websites.
 
 ### Not copied
 
-Aliases, the certificate, password protection, redirects and firewall settings, country blocking, the file lock, the Cloudflare proxy setting, cron jobs, Git deploy settings, SFTP access, monitoring and backup schedules.
+Aliases, the certificate, the redirect of the whole website, firewall settings, country blocking, the file lock, the Cloudflare proxy setting, cron jobs, Git deploy settings, SFTP access, monitoring and backup schedules.
 
 If a step fails, Nefo removes everything it created for the copy: the website, its Linux user, the new databases, the copied background programs and, for a Docker app, the new containers and their data. The original keeps running.
 
@@ -477,7 +526,7 @@ Without the backup, the website's files (and its databases, if you tick **Also d
 
 Yes, with the backup made before the deletion (or any other backup of the website). On the **Backups** page, restore the `…_before-delete_…` backup and type the domain to confirm. The restore creates the website again with its domain, aliases, PHP version, rewrite rules, files and databases. A database that was deleted comes back with the password it had, which the restored files name; a database you kept is linked to the website again.
 
-Not created again: the certificate (get a new one on the **SSL / HTTPS** tab), cron jobs, SFTP access, background programs, redirects and password protection. See [Restore on a new server](./restore-new-server#restoring-a-website-that-doesn-t-exist-here) for what the restore creates.
+Not created again: the certificate (get a new one on the **SSL / HTTPS** tab), cron jobs, SFTP access, background programs and the redirect of the whole website. Backups made by Nefo 0.28 or later bring back the website's password-protected folders and redirect rules; restoring a backup into a website that exists leaves its folders and rules as they are. See [Restore on a new server](./restore-new-server#restoring-a-website-that-doesn-t-exist-here) for what the restore creates.
 
 Backups made by Nefo 0.24.1 or later record the website's type, so an app website (Node.js, Python, Java) comes back with its runtime, start command, port and memory limit, and a reverse proxy website with its address and options; install the app's runtime on the **Software** page first. Backups made by older versions record only the PHP version, so such a website comes back as a static website: create it again with the same domain and type first, then restore. For a Docker app, install the app again on the same domain from the **App store**, then restore its backup of the kind **App**.
 
@@ -487,7 +536,7 @@ Nefo removes:
 
 - the website folder `/var/www/example.com` with all its files, including a Git repository and its deploy key
 - the Linux user and group, and the SFTP access
-- the web server configuration, the password file and your own directives
+- the web server configuration, the password files and your own directives
 - the PHP-FPM pool, the app service or the Docker app with its containers, data and unused images
 - the certificate, the page cache and the web server logs of the site
 - the website's background programs, the cron jobs that run as its user, its backup schedules, its monitoring and its Git deploy settings

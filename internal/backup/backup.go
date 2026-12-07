@@ -115,6 +115,10 @@ type manifest struct {
 	// configuration (wp-config.php…) still works. The archive holds that
 	// configuration, and the data, anyway.
 	DBPasswords map[string]string `json:"db_passwords,omitempty"`
+	// The website's password-protected folders (with their users' bcrypt
+	// hashes) and redirect rules (0.28), for a website created again.
+	Protect   []store.ProtectedPath `json:"protect,omitempty"`
+	Redirects []store.RedirectRule  `json:"redirects,omitempty"`
 }
 
 // LabelBeforeDelete marks the backup made before a website is deleted.
@@ -231,6 +235,9 @@ func (m *Manager) backupSite(ctx context.Context, domain string, scheduleID int6
 		return nil, nil, err
 	}
 	man := siteManifest(site, label)
+	if r, err := m.store.SiteRules(ctx, site.ID); err == nil {
+		man.Protect, man.Redirects = r.Protect, r.Redirects
+	}
 	ex := NewExcluder(exclude)
 	if ex != nil {
 		man.Exclude = exclude
@@ -696,6 +703,7 @@ func (m *Manager) RestoreWith(ctx context.Context, id int64, opt RestoreOptions,
 	var x *files.Extractor
 	var root *os.Root
 	var start *appStart // the program of an app website created again, started once its files are back
+	recreated := false
 	if b.Kind == KindSite {
 		if site == nil {
 			// Not on this server (a new server, or the site was deleted):
@@ -703,6 +711,7 @@ func (m *Manager) RestoreWith(ctx context.Context, id int64, opt RestoreOptions,
 			if site, start, err = m.recreateSite(ctx, man, fr, lg); err != nil {
 				return err
 			}
+			recreated = true
 		}
 		uid, gid, err := hosting.LookupIDs(site.SysUser)
 		if err != nil {
@@ -766,6 +775,19 @@ func (m *Manager) RestoreWith(ctx context.Context, id int64, opt RestoreOptions,
 	}
 	if start != nil {
 		m.startApp(ctx, site, start, lg)
+	}
+	// A website created again gets its protected folders and redirect
+	// rules once its files are back (OpenLiteSpeed's contexts follow its
+	// folders).
+	if recreated && (len(man.Protect) > 0 || len(man.Redirects) > 0) {
+		lg.Logf("Putting back %d password-protected folders and %d redirect rules", len(man.Protect), len(man.Redirects))
+		notes, err := m.hosting.ImportRules(ctx, site.ID, store.SiteRules{Protect: man.Protect, Redirects: man.Redirects}, nil)
+		for _, n := range notes {
+			lg.Logf("Warning: %s", n)
+		}
+		if err != nil {
+			lg.Logf("Warning: the password-protected folders and redirect rules were not put back: %v", err)
+		}
 	}
 
 	// wp-config.php from the backup may hold an older database password.

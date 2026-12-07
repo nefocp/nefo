@@ -11,6 +11,9 @@ import Modal from '../components/Modal.vue'
 import Icon from '../components/Icon.vue'
 import DockerCompose from '../components/DockerCompose.vue'
 import DockerImages from '../components/DockerImages.vue'
+import DockerNetworks from '../components/DockerNetworks.vue'
+import DockerVolumes from '../components/DockerVolumes.vue'
+import DockerRegistries from '../components/DockerRegistries.vue'
 import { useJob } from '../composables/useJob.js'
 import AppLogo from '../components/AppLogo.vue'
 import { logoURL } from '../logos.js'
@@ -32,11 +35,15 @@ const { job, running: jobRunning, watch: watchJob, resume, clear: clearJob } = u
   await load()
 })
 
-const TABS = ['containers', 'compose', 'images']
+const TABS = ['containers', 'compose', 'images', 'networks', 'volumes', 'registries']
+const TAB_ICONS = { containers: 'box', compose: 'layers', images: 'archive', networks: 'link', volumes: 'disk', registries: 'key' }
 const tab = ref(TABS.includes(route.query.tab) ? route.query.tab : 'containers')
 watch(tab, (v) => router.replace({ query: { ...route.query, tab: v === 'containers' ? undefined : v } }))
 const compose = ref(null)
 const images = ref(null)
+const networks = ref(null)
+const volumes = ref(null)
+const registries = ref(null)
 
 async function load() {
   try {
@@ -92,7 +99,7 @@ usePageMeta(() => ({ sub: data.value?.installed ? t('pg.dk_running', { n: String
 onMounted(async () => {
   await load()
   resume(['docker_run', 'image_prune', 'compose_create', 'compose_save', 'compose_start', 'compose_stop',
-    'compose_restart', 'compose_down', 'compose_update', 'compose_delete'])
+    'compose_restart', 'compose_down', 'compose_update', 'compose_delete', 'image_pull', 'volume_prune'])
 })
 </script>
 
@@ -103,7 +110,16 @@ onMounted(async () => {
       <template v-if="data?.installed">
         <button v-if="tab === 'containers'" class="btn btn-primary" @click="showRun = true"><Icon name="plus" :size="15" />{{ t('docker.run') }}</button>
         <button v-else-if="tab === 'compose'" class="btn btn-primary" @click="compose?.create()"><Icon name="plus" :size="15" />{{ t('docker.compose_new') }}</button>
-        <button v-else class="btn" :disabled="jobRunning" @click="images?.prune()"><Icon name="trash" :size="15" />{{ t('docker.prune') }}</button>
+        <template v-else-if="tab === 'images'">
+          <button class="btn" :disabled="jobRunning" @click="images?.prune()"><Icon name="trash" :size="15" />{{ t('docker.prune') }}</button>
+          <button class="btn btn-primary" :disabled="jobRunning" @click="images?.pull()"><Icon name="download" :size="15" />{{ t('docker.image_pull') }}</button>
+        </template>
+        <button v-else-if="tab === 'networks'" class="btn btn-primary" @click="networks?.create()"><Icon name="plus" :size="15" />{{ t('docker.net_new') }}</button>
+        <template v-else-if="tab === 'volumes'">
+          <button class="btn" :disabled="jobRunning" @click="volumes?.prune()"><Icon name="trash" :size="15" />{{ t('docker.vol_prune') }}</button>
+          <button class="btn btn-primary" @click="volumes?.create()"><Icon name="plus" :size="15" />{{ t('docker.vol_new') }}</button>
+        </template>
+        <button v-else class="btn btn-primary" @click="registries?.add()"><Icon name="plus" :size="15" />{{ t('docker.reg_add') }}</button>
       </template>
     </Teleport>
     <p v-if="error" class="alert alert-crit pre-wrap" role="alert">{{ error }}</p>
@@ -143,7 +159,7 @@ onMounted(async () => {
           :aria-controls="`docker-panel-${x}`"
           @click="tab = x"
         >
-          <Icon :name="{ containers: 'box', compose: 'layers', images: 'archive' }[x]" :size="16" />{{ t(`docker.tab_${x}`) }}
+          <Icon :name="TAB_ICONS[x]" :size="16" />{{ t(`docker.tab_${x}`) }}
           <span v-if="x === 'containers'" class="n">{{ containers.length }}</span>
           <span v-else-if="x === 'images'" class="n">{{ (data.images || []).length }}</span>
         </button>
@@ -162,6 +178,7 @@ onMounted(async () => {
                 <th>{{ t('docker.name') }}</th>
                 <th>{{ t('pg.dk_state') }}</th>
                 <th>{{ t('pg.dk_ports') }}</th>
+                <th>{{ t('docker.col_networks') }}</th>
                 <th class="actions"><span class="sr-only">{{ t('databases.actions') }}</span></th>
               </tr>
             </thead>
@@ -181,6 +198,12 @@ onMounted(async () => {
                   <div class="name-ico-sub">{{ c.status }}</div>
                 </td>
                 <td class="mono small dk-ports">{{ c.ports || '—' }}</td>
+                <td class="small">
+                  <div class="dk-nets">
+                    <span v-for="n in c.networks || []" :key="n" class="tag mono">{{ n }}</span>
+                    <span v-if="!(c.networks || []).length" class="muted">—</span>
+                  </div>
+                </td>
                 <td class="actions">
                   <RowActions :actions="[
                     c.state !== 'running'
@@ -202,8 +225,20 @@ onMounted(async () => {
         <DockerCompose ref="compose" :version="version" :busy="jobRunning" @job="watchJob" />
       </div>
 
-      <div v-else id="docker-panel-images" role="tabpanel" aria-labelledby="docker-tab-images">
+      <div v-else-if="tab === 'images'" id="docker-panel-images" role="tabpanel" aria-labelledby="docker-tab-images">
         <DockerImages ref="images" :version="version" :busy="jobRunning" @job="watchJob" @changed="load" />
+      </div>
+
+      <div v-else-if="tab === 'networks'" id="docker-panel-networks" role="tabpanel" aria-labelledby="docker-tab-networks">
+        <DockerNetworks ref="networks" :version="version" :containers="containers" @changed="load" />
+      </div>
+
+      <div v-else-if="tab === 'volumes'" id="docker-panel-volumes" role="tabpanel" aria-labelledby="docker-tab-volumes">
+        <DockerVolumes ref="volumes" :version="version" :busy="jobRunning" @job="watchJob" />
+      </div>
+
+      <div v-else id="docker-panel-registries" role="tabpanel" aria-labelledby="docker-tab-registries">
+        <DockerRegistries ref="registries" />
       </div>
 
       <Modal v-if="showRun" :title="t('docker.run_title')" @close="showRun = false">
@@ -244,4 +279,5 @@ onMounted(async () => {
 <style scoped>
 .dk-name { font-weight: 700; }
 .dk-ports { max-width: 260px; overflow-wrap: anywhere; }
+.dk-nets { display: flex; flex-wrap: wrap; gap: 4px; max-width: 240px; }
 </style>

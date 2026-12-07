@@ -100,6 +100,10 @@ type PanelEnv struct {
 	Remotes   map[string]bool
 	// DNSAccounts are the DNS provider accounts here, to skip copies.
 	DNSAccounts []PanelDNSAccount
+	// DockerNetworks are the subnets of each Docker network here (by
+	// name), DockerRegistries the hosts of the registries with credentials.
+	DockerNetworks   map[string][]string
+	DockerRegistries map[string]bool
 	// MetricsRetention and DBTrashDays are this server's own choices, 0
 	// when it keeps the default.
 	MetricsRetention int
@@ -136,6 +140,7 @@ func PlanPanel(st *PanelState, env *PanelEnv) []PanelItem {
 	p.daemons()
 	p.firewall()
 	p.services()
+	p.docker() // paneldocker.go
 	p.schedules()
 	return p.items
 }
@@ -335,8 +340,18 @@ func describeSettings(s *PanelSiteSettings) string {
 	if s.RedirectURL != "" {
 		l = append(l, "redirect → "+s.RedirectURL)
 	}
-	if s.AuthUser != "" {
+	if s.AuthUser != "" && len(s.Protect) == 0 {
 		l = append(l, "password protection: "+s.AuthUser)
+	}
+	for _, p := range s.Protect {
+		names := make([]string, len(p.Users))
+		for i, u := range p.Users {
+			names[i] = u.Name
+		}
+		l = append(l, "password-protected folder "+p.Path+": "+strings.Join(names, ", "))
+	}
+	if n := len(s.Redirects); n > 0 {
+		l = append(l, fmt.Sprintf("%d redirect rules", n))
 	}
 	var https []string
 	if s.ForceHTTPS {

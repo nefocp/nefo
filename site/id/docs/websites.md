@@ -282,11 +282,58 @@ Di OpenLiteSpeed, tab ini menyatakan bahwa LSCache, cache halaman milik OpenLite
 
 **Menangguhkan.** Matikan sakelar di kolom **Berjalan** pada daftar, atau **Situs web berjalan** di tab **Ringkasan**. Pengunjung lalu mendapat HTTP 503 dengan "This website is temporarily unavailable." File dan pengaturan tetap ada, dan sertifikat tetap diperpanjang. Untuk menangguhkan beberapa situs, centang situs-situs itu, pilih **Tangguhkan** di bawah **Tindakan massal**, lalu klik **Terapkan**; **Jalankan lagi** mengaktifkannya kembali.
 
-**Mengalihkan.** Di tab **Pengalihan**, centang **Alihkan setiap permintaan ke alamat lain** dan masukkan **Alamat**, seperti `https://example.org`. Ini pengalihan permanen (301) yang mempertahankan path: `/page` diarahkan ke alamat baru diikuti `/page`. Pengalihan hanya berfungsi selama situs web berjalan.
+**Mengalihkan.** Di tab **Pengalihan**, centang **Alihkan setiap permintaan ke alamat lain** dan masukkan **Alamat**, seperti `https://example.org`. Ini pengalihan permanen (301) yang mempertahankan path: `/page` diarahkan ke alamat baru diikuti `/page`. Pengalihan hanya berfungsi selama situs web berjalan. Selama aktif, pengalihan ini didahulukan dari [aturan pengalihan](#redirect-rules) di bawahnya.
 
-**Kata sandi.** Di tab **Blokir akses**, di bawah **Perlindungan kata sandi**, centang **Lindungi dengan kata sandi** lalu masukkan **Nama pengguna** dan **Kata sandi** sepanjang 8 sampai 72 karakter. Browser lalu memintanya sebelum menampilkan situs. Saat mengubah pengaturan ini nanti, kosongkan kata sandi untuk mempertahankan kata sandi yang sekarang. Validasi Let's Encrypt dan webhook Git tetap bisa menjangkau situs.
+**Kata sandi.** Di tab **Blokir akses**, **Perlindungan kata sandi** mencantumkan folder yang meminta nama pengguna dan kata sandi sebelum terbuka; `/` adalah seluruh situs web: lihat [Folder yang dilindungi kata sandi](#password-protected-folders).
 
 Tab yang sama memblokir alamat IP dan, di Nginx, membatasi permintaan per pengunjung: lihat [Keamanan](./security#rate-limit-and-blocked-addresses). Untuk menolak seluruh negara, lihat [Pemblokiran negara](./website-protection#block-or-allow-countries). Untuk situs web di balik proxy Cloudflare, lihat bagian berikutnya.
+
+### Aturan pengalihan {#redirect-rules}
+
+Di bawah pengalihan seluruh situs web, tab **Pengalihan** punya **Aturan pengalihan**: aturan ini mengarahkan beberapa alamat situs web ke tempat lain, misalnya halaman lama ke alamat barunya, bagian yang pindah ke situs lain, atau alias ke domain utama. Klik **Tambah aturan**:
+
+- **Alamat di situs web ini**: path yang diawali `/`, seperti `/old-page`. Boleh memakai huruf, angka, `. _ ~ - /`, dan `%XX` (cara browser mengirim karakter lain: `/café` menjadi `/caf%C3%A9`), dan huruf besar-kecil dibedakan. Pilih **Hanya alamat ini**, atau **Alamat ini dan semua yang ada di bawahnya**: `/blog` lalu berarti `/blog`, `/blog/`, dan `/blog/post`, tetapi bukan `/blogroll`.
+- **Domain**, jika situs web punya alias: **Semua domain situs web ini**, atau salah satunya, misalnya untuk mengarahkan semua yang ada di `old-alias.com` ke `https://example.com`.
+- **Arahkan ke**: alamat lengkap, seperti `https://example.org/page`, atau path di situs web ini, seperti `/new-page`, yang mempertahankan domain yang dipakai pengunjung. Dengan **Alamat ini dan semua yang ada di bawahnya**, centang **Tambahkan sisa alamat ke tujuan (/blog/post menuju …/post)** untuk mempertahankan bagian sesudahnya: `/blog/2024/post` yang diarahkan ke `https://news.example.org` menuju `https://news.example.org/2024/post`. Bila diarahkan ke `/`, garis miring berlebih di awal sisanya dibuang: `/go//x` menuju `/x`, di situs web ini.
+- **Jenis pengalihan**: **301 · pindah permanen** (bawaan), **302 · pindah sementara**, serta **307 · pindah sementara, metode sama** dan **308 · pindah permanen, metode sama**, yang membuat `POST` dari formulir tetap `POST`.
+- **Pertahankan query string (?page=2)**, aktif secara bawaan, menambahkan query string pengunjung ke tujuan, sesudah query string milik tujuan sendiri dengan `&` jika ada.
+
+Aturan pertama yang cocok yang dipakai: naikkan atau turunkan aturan dengan panahnya. Ikon panah keluar membuka alamat aturan di tab baru, untuk mencobanya. Satu situs web bisa punya sampai 100 aturan.
+
+- Aturan berlaku di semua jenis situs web, termasuk situs web reverse proxy dan aplikasi. Server web sendiri yang menjawabnya, sebelum PHP, aplikasi, atau upstream, dan sebelum kata sandi [folder yang dilindungi](#password-protected-folders).
+- Di Nginx dan Apache, aturan menjawab sebelum alamat yang diblokir situs web diperiksa: alamat yang diblokir yang membuka alamat sebuah aturan menerima pengalihan, tidak pernah halaman situs web. Di OpenLiteSpeed, alamat itu menerima 403. Negara yang diblokir menerima 403 di Nginx dan OpenLiteSpeed, dan pengalihan di Apache.
+- Validasi Let's Encrypt (`/.well-known/acme-challenge/`) dan [webhook Git](./git-deploy) tidak pernah dialihkan: aturan untuk keduanya ditolak, dan aturan untuk `/` beserta semua yang ada di bawahnya mengecualikan keduanya.
+- Aturan yang akan mengirim pengunjung kembali ke alamatnya sendiri di situs web ini, terus-menerus, ditolak.
+- Aturan tidak berlaku selama situs web ditangguhkan atau selama **Alihkan setiap permintaan ke alamat lain** aktif.
+- Biayanya: tidak ada selama situs web belum punya aturan. Dengan aturan, server web membandingkan setiap permintaan dengan aturan-aturan itu satu per satu: dengan 100 aturan, permintaan hanya lebih lama kurang dari 0,1 milidetik dalam pengujian kami, di setiap server web. Menyimpan daftar memuat ulang server web, sekitar satu detik, seperti pengaturan situs web lainnya.
+
+### Folder yang dilindungi kata sandi {#password-protected-folders}
+
+Di tab **Blokir akses**, **Perlindungan kata sandi** mencantumkan folder yang meminta nama pengguna dan kata sandi sebelum terbuka. Klik **Lindungi folder**:
+
+- **Folder**: path seperti `/admin/`, atau `/` untuk seluruh situs web. Boleh memakai huruf, angka, dan `. _ ~ - /`, tanpa `..`, `//`, atau folder tersembunyi seperti `/.well-known`; `/admin` dan `/admin/` adalah folder yang sama, dan folder itu belum harus ada. Semua yang ada di bawahnya meminta kata sandi: `/admin`, `/admin/`, `/admin/sub/file.txt`, file PHP seperti `/admin/index.php`, dan permintaan ke aplikasi atau upstream di situs web aplikasi dan reverse proxy.
+- **Pengguna**: sampai 20, masing-masing dengan **Nama pengguna** dan **Kata sandi** 8 sampai 72 karakter. **Tambah pengguna** menambahkan satu, ikon tempat sampah menghapus satu. Untuk memberi pengguna kata sandi baru, ketikkan kata sandinya: kata sandi yang dibiarkan kosong (**Tidak diubah**) tetap seperti semula, jadi pengguna lain tidak perlu diketik ulang.
+- **Alamat yang dibiarkan terbuka di folder ini** (opsional): sampai 5 alamat di dalam folder yang terbuka tanpa kata sandi, satu per baris.
+
+Satu situs web bisa melindungi sampai 20 folder. Daftar menampilkan setiap folder beserta penggunanya: ikon pensil untuk mengubahnya, ikon tempat sampah untuk berhenti melindunginya. Panel hanya menyimpan hash dari setiap kata sandi (bcrypt, seperti yang dibuat `htpasswd -B`), dan API menampilkan nama pengguna, tidak pernah hash-nya.
+
+**WordPress.** Untuk menambahkan kata sandi sebelum dasbor WordPress, lindungi `/wp-admin/`. Dialog lalu mencentang **Biarkan /wp-admin/admin-ajax.php terbuka (plugin WordPress memanggilnya dari halaman publik)**: formulir kontak, keranjang belanja, dan banyak plugin lain memanggilnya dari situs publik, dan berhenti bekerja tanpanya. Halaman masuk, `wp-login.php`, tidak ada di `/wp-admin/`: [jail situs web](./security#website-jails) memblokir alamat yang menebak kata sandinya.
+
+- Validasi Let's Encrypt dan webhook Git tetap sampai ke situs web: folder di bawah `/.well-known/` dan `/.panel/` ditolak.
+- Kata sandi diminta sebelum cache halaman, PHP, aplikasi, atau upstream menjawab: halaman yang dilindungi tidak pernah diberikan dari cache tanpa kata sandi. Pemblokiran negara, alamat yang diblokir, batas permintaan, firewall web, dan [Di balik proxy Cloudflare](#behind-cloudflare-s-proxy) berlaku seperti di bagian lain situs web.
+- Situs web yang ditangguhkan menjawab 503 dengan atau tanpa kata sandi. Saat **Alihkan setiap permintaan ke alamat lain** aktif, semua alamat menuju alamat baru.
+- Kata sandi yang salah dihitung oleh [jail Perlindungan kata sandi](./security#website-jails).
+- Browser pengunjung mengirim nama pengguna dan kata sandi folder di setiap permintaan, jadi kode situs web (PHP, aplikasi, atau upstream) dapat membacanya, seperti sebelum 0.28: jangan memakai kata sandi yang juga dipakai di tempat lain.
+- Nginx dan Apache membandingkan nama folder tanpa membedakan huruf besar-kecil: `/Admin/` juga meminta kata sandi `/admin/`.
+- Folder di dalam folder: folder di dalam folder lain meminta penggunanya sendiri. Saat situs web meneruskan permintaan ke file di folder luar (permalink WordPress meneruskan semua alamat ke `/index.php`), kata sandi folder luar juga diminta.
+- Kata sandi seluruh situs dari versi sebelum 0.28 sekarang menjadi folder `/`, dengan pengguna dan kata sandi yang sama. Kata sandi yang diatur sebelum 0.28 diperiksa lebih lambat di Nginx dan Apache: atur lagi, meskipun dengan kata sandi yang sama, agar lebih cepat.
+
+Di OpenLiteSpeed:
+
+- Ketik nama folder dengan huruf besar-kecil yang persis: penulisan lain, seperti `/Admin/` untuk `/admin/`, ditolak (403).
+- Di dalam folder yang dilindungi, aturan rewrite dari file `.htaccess` tidak berlaku, jadi alamat yang hanya ada berkat aturan rewrite menjawab 404 di sana.
+- **Alamat yang dibiarkan terbuka di folder ini** berfungsi di situs web PHP dan statis, untuk file yang ada.
+- Folder yang dibuat sesudah dilindungi langsung meminta kata sandi, tetapi baru menampilkan halamannya setelah pemeriksaan file situs web berikutnya, paling lama 2 menit (atau langsung, jika Anda menyimpan lagi daftar folder).
 
 ## Di balik proxy Cloudflare {#behind-cloudflare-s-proxy}
 
@@ -403,6 +450,7 @@ Tab ini menampilkan status dan pemeriksaan terakhir, uptime selama 24 jam dan 7 
 Salinan mendapatkan:
 
 - situs web baru dengan jenis yang sama (versi PHP yang sama, statis, atau reverse proxy ke alamat yang sama dengan opsi yang sama) dengan pengguna Linux sendiri, aplikasi yang sama, pengaturan PHP, aturan rewrite, dan direktif sendiri. Di direktif Anda, folder situs web lama diganti dengan folder yang baru;
+- [folder yang dilindungi kata sandi](#password-protected-folders) yang sama, dengan pengguna dan kata sandi yang sama, dan [aturan pengalihan](#redirect-rules) yang sama, kecuali aturan untuk alias (salinannya tidak punya alias). Tujuan berupa alamat lengkap di domain situs web lama atau salah satu aliasnya kini menuju domain salinan, dengan path dan query string yang sama, dan log tugas mencatat setiap perubahan; tujuan lain tetap seperti semula;
 - salinan folder situs web `/var/www/example.com`, yang dimiliki pengguna baru, tanpa `logs`, `tmp`, dan kunci deploy Git (`.ssh`). Tautan simbolik disalin sebagai tautan; tautan ke tempat di dalam folder situs web lama kini mengarah ke tempat yang sama di folder baru. Di `public/.user.ini` folder lama diganti dengan folder yang baru;
 - untuk setiap basis data yang tertaut, baik MariaDB, MySQL, maupun PostgreSQL, basis data dan pengguna baru dari jenis yang sama dengan salinan datanya, yang tertaut ke situs web baru;
 - program latar belakang situs web, dalam keadaan berhenti (lihat di bawah).
@@ -427,7 +475,8 @@ Salinan situs web aplikasi Docker adalah situs web baru dengan instalasi baru ap
 - versi dan image yang sama dengan aslinya (juga jika Toko aplikasi punya versi yang lebih baru), dengan kontainer dan port sendiri serta batas memori yang sama;
 - salinan data aplikasi dari `/var/lib/panel-apps/<name>`, yang dibuat selama aslinya dihentikan: Nefo menghentikannya, menyalin data, lalu langsung menjalankannya lagi. Di salinan, file milik pengguna situs web asli menjadi milik pengguna situs web baru;
 - akun dan kata sandi yang sama dengan aslinya (data yang disalin dibuat dengan akun itu), yang ditampilkan di **Toko aplikasi** → **Terinstal** seperti untuk aplikasi lain;
-- alamat aplikasi diatur ke domain baru, untuk aplikasi yang mengambilnya dari panel (`url`, `DOMAIN`, dan pengaturan serupa milik aplikasi). Jika aplikasi menyimpan alamatnya sendiri di pengaturannya sendiri, ubah di sana.
+- alamat aplikasi diatur ke domain baru, untuk aplikasi yang mengambilnya dari panel (`url`, `DOMAIN`, dan pengaturan serupa milik aplikasi). Jika aplikasi menyimpan alamatnya sendiri di pengaturannya sendiri, ubah di sana;
+- folder yang dilindungi kata sandi dan aturan pengalihan yang sama, seperti di situs web lain.
 
 Nefo terlebih dahulu memeriksa memori dan disk yang dibutuhkan salinan (sekitar ukuran data aplikasi, ditambah 512 MB).
 
@@ -443,11 +492,11 @@ Salinan aplikasi pemantauan seperti Uptime Kuma memeriksa situs web yang sama da
 
 ### WordPress {#wordpress}
 
-Situs WordPress disalin seperti [salinan staging](./wordpress#make-a-staging-copy): basis datanya selalu disalin, `wp-config.php` diarahkan ke salinan, dan alamat situs diganti di semua tempat, jadi salinan langsung berfungsi. Mesin pencari diminta untuk tidak mengindeksnya; jika salinan itu menjadi situs web tersendiri, ubah hal itu di WordPress di bawah **Settings → Reading**. Tidak seperti salinan staging, hasil kloning tidak bisa didorong kembali ke situs web asalnya.
+Situs WordPress disalin seperti [salinan staging](./wordpress#make-a-staging-copy): basis datanya selalu disalin, `wp-config.php` diarahkan ke salinan, dan alamat situs diganti di semua tempat, jadi salinan langsung berfungsi. Mesin pencari diminta untuk tidak mengindeksnya; jika salinan itu menjadi situs web tersendiri, ubah hal itu di WordPress di bawah **Settings → Reading**. Tidak seperti salinan staging, hasil kloning tidak bisa didorong kembali ke situs web asalnya. Folder yang dilindungi kata sandi dan aturan pengalihan disalin seperti di situs web lain.
 
 ### Yang tidak disalin {#not-copied}
 
-Alias, sertifikat, perlindungan kata sandi, pengalihan dan pengaturan firewall, pemblokiran negara, penguncian file, pengaturan proxy Cloudflare, tugas cron, pengaturan deploy Git, akses SFTP, pemantauan, dan jadwal pencadangan.
+Alias, sertifikat, pengalihan seluruh situs web, pengaturan firewall, pemblokiran negara, penguncian file, pengaturan proxy Cloudflare, tugas cron, pengaturan deploy Git, akses SFTP, pemantauan, dan jadwal pencadangan.
 
 Jika satu langkah gagal, Nefo menghapus semua yang dibuatnya untuk salinan itu: situs web, pengguna Linux-nya, basis data baru, program latar belakang yang disalin, dan, untuk aplikasi Docker, kontainer baru beserta datanya. Situs asli tetap berjalan.
 
@@ -477,7 +526,7 @@ Tanpa cadangan, file situs web (dan basis datanya, jika Anda mencentang **Hapus 
 
 Bisa, dengan cadangan yang dibuat sebelum penghapusan (atau cadangan lain dari situs web tersebut). Di halaman **Pencadangan**, pulihkan cadangan `…_before-delete_…` dan ketik domainnya untuk konfirmasi. Pemulihan membuat ulang situs web dengan domain, alias, versi PHP, aturan rewrite, file, dan basis datanya. Basis data yang sudah dihapus kembali dengan kata sandi yang dimilikinya dulu, yang disebut di file yang dipulihkan; basis data yang Anda pertahankan ditautkan lagi ke situs web.
 
-Yang tidak dibuat ulang: sertifikat (dapatkan yang baru di tab **SSL / HTTPS**), tugas cron, akses SFTP, program latar belakang, pengalihan, dan perlindungan kata sandi. Lihat [Memulihkan di server baru](./restore-new-server#restoring-a-website-that-doesn-t-exist-here) untuk apa saja yang dibuat oleh pemulihan.
+Yang tidak dibuat ulang: sertifikat (dapatkan yang baru di tab **SSL / HTTPS**), tugas cron, akses SFTP, program latar belakang, dan pengalihan seluruh situs web. Cadangan yang dibuat Nefo 0.28 atau lebih baru membawa kembali folder yang dilindungi kata sandi dan aturan pengalihan situs web; memulihkan cadangan ke situs web yang sudah ada membiarkan folder dan aturannya seperti semula. Lihat [Memulihkan di server baru](./restore-new-server#restoring-a-website-that-doesn-t-exist-here) untuk apa saja yang dibuat oleh pemulihan.
 
 Cadangan yang dibuat oleh Nefo 0.24.1 atau sesudahnya mencatat jenis situs web, jadi situs web aplikasi (Node.js, Python, Java) kembali dengan runtime, perintah mulai, port, dan batas memorinya, serta situs web reverse proxy dengan alamat dan opsinya; instal dulu runtime aplikasinya di halaman **Perangkat lunak**. Cadangan yang dibuat oleh versi yang lebih lama hanya mencatat versi PHP, jadi situs web seperti itu kembali sebagai situs web statis: buat ulang dulu situs web itu dengan domain dan jenis yang sama, lalu pulihkan. Untuk aplikasi Docker, instal ulang aplikasinya di domain yang sama dari **Toko aplikasi**, lalu pulihkan cadangannya yang berjenis **Aplikasi**.
 
@@ -487,7 +536,7 @@ Nefo menghapus:
 
 - folder situs web `/var/www/example.com` beserta semua filenya, termasuk repositori Git dan kunci deploy-nya
 - pengguna dan grup Linux, serta akses SFTP
-- konfigurasi server web, file kata sandi, dan direktif Anda sendiri
+- konfigurasi server web, file-file kata sandi, dan direktif Anda sendiri
 - pool PHP-FPM, layanan aplikasi, atau aplikasi Docker beserta kontainer, data, dan image yang tidak terpakai
 - sertifikat, cache halaman, dan log server web situs tersebut
 - program latar belakang situs web, tugas cron yang berjalan sebagai penggunanya, jadwal pencadangannya, pemantauannya, dan pengaturan deploy Git-nya

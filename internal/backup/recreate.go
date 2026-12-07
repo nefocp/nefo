@@ -135,7 +135,8 @@ func (m *Manager) recreateSite(ctx context.Context, man manifest, fr foundRestor
 	}
 	lg.Logf("Website %s created (%s)", site.Domain, kind)
 	lg.Logf("Not in the backup, so not created: the SSL certificate (get one under the website's SSL), " +
-		"cron jobs, SFTP accounts, background programs, redirects, password protection and the website's other settings")
+		"cron jobs, SFTP accounts, background programs, the redirect of the whole website and the website's other settings " +
+		"(its password-protected folders and redirect rules are, in backups made since 0.28)")
 	site, err = m.store.SiteByID(ctx, site.ID)
 	return site, start, err
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Nefo installer.
 #
-#   curl -fsSL https://github.com/nefocp/nefo/releases/latest/download/install.sh | sudo bash
+#   curl -fsSL https://nefo.io/install.sh | sudo bash
 #
 # Environment variables:
 #   NEFO_REPO     GitHub repository to download from (default: nefocp/nefo)

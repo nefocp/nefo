@@ -227,6 +227,7 @@ module mod_security {
 var olsVhostTmpl = func() *template.Template {
 	t := mustOLSTemplate("ols-vhost", olsVhostText)
 	template.Must(t.New("auth").Parse(olsAuth))
+	template.Must(t.New("protect").Parse(olsProtectText))
 	template.Must(t.New("hsts").Parse(olsHSTS))
 	template.Must(t.New("geo").Parse(olsGeo))
 	template.Must(t.New("upstream").Parse(olsUpstream))
@@ -266,6 +267,80 @@ const olsAuth = `
     realm                 site
     authName              Restricted
     required              valid-user
+{{- end}}`
+
+// olsProtectText are the contexts of the password-protected folders other
+// than "/" and of the exceptions (see webrules.go). In a folder that
+// serves files no rewrite rule runs: one could hand the request to a
+// script outside the folder, which OpenLiteSpeed would serve with that
+// script's context, without the folder's password.
+const olsProtectText = `
+{{- range .OLSProtect}}
+
+  # Password-protected folder {{.Path}} (Websites → Block access).
+  context {{.URI}} {
+    location              {{.Location}}
+    allowBrowse           1
+    realm                 {{.Realm}}
+    authName              {{.AuthName}}
+    required              valid-user
+{{- if eq .Proxy "app"}}
+    extraHeaders          <<<END_extraHeaders
+RequestHeader unset X-Real-IP
+RequestHeader unset X-Forwarded-For
+{{- template "proxyheaders" $}}
+{{- if $.HSTS}}
+Strict-Transport-Security: {{$.HSTS}}
+{{- end}}
+END_extraHeaders
+    rewrite {
+      enable              1
+      rules               <<<END_rules
+RewriteRule ^ http://app_{{$.User}}%{REQUEST_URI} [P,L]
+END_rules
+    }
+{{- else if eq .Proxy "upstream"}}
+    extraHeaders          <<<END_extraHeaders
+RequestHeader unset X-Real-IP
+RequestHeader unset X-Forwarded-For
+{{- template "proxyheaders" $}}
+{{- if not (and $.Upstream.WebSocket (not $.Upstream.HTTPS))}}
+RequestHeader unset Upgrade
+{{- end}}
+{{- if $.HSTS}}
+Strict-Transport-Security: {{$.HSTS}}
+{{- end}}
+END_extraHeaders
+    rewrite {
+      enable              1
+      rules               <<<END_rules
+RewriteRule ^ http://proxy_{{$.User}}{{olsrwesc $.Upstream.Path}}%{REQUEST_URI} [P,L{{with $.Upstream.OLSProxyHost}},E=Proxy-Host:{{.}}{{end}}]
+END_rules
+    }
+{{- else}}
+{{- template "hsts" $}}
+    rewrite {
+      enable              0
+    }
+{{- end}}
+  }
+{{- end}}
+{{- range .OLSExcept}}
+
+  # Exception {{.Path}}: {{if .Realm}}the password of the next folder out{{else}}open{{end}}.
+  context exp:{{.Re}} {
+    location              {{.Location}}
+    allowBrowse           1
+{{- if .Realm}}
+    realm                 {{.Realm}}
+    authName              {{.AuthName}}
+    required              valid-user
+{{- end}}
+{{- template "hsts" $}}
+    rewrite {
+      enable              0
+    }
+  }
 {{- end}}`
 
 const olsVhostText = `# Managed by {{app}}. Do not edit: the panel rewrites this file.
@@ -330,6 +405,14 @@ virtualHost {{.Domain}} {
   realm site {
     userDB {
       location            {{.AuthFile}}
+    }
+  }
+{{- end}}
+{{- range .Protect}}
+
+  realm {{.OLSRealm}} {
+    userDB {
+      location            {{.File}}
     }
   }
 {{- end}}
@@ -475,6 +558,7 @@ END_rules
   }
 {{- end}}
 {{- end}}
+{{- template "protect" .}}
 
   # The panel's rules: they run before the site's .htaccess rules, which
   # cannot undo them. The Git webhook (proxied by its context) and Let's
@@ -498,6 +582,17 @@ RewriteRule ^/?(.*)$ https://%{SERVER_NAME}/$1 [R=301,L]
 {{- if and .BodyLimit (or .Files .ProxyPort .Upstream)}}
 RewriteCond %{HTTP:Content-Length} -gt{{.BodyLimit}}
 RewriteRule ^ - [R=413,L]
+{{- end}}
+{{- range .Redirects}}
+{{- if .HostRe}}
+RewriteCond %{HTTP_HOST} ^{{.HostRe}}(?::[0-9]+)?$ [NC]
+{{- end}}
+RewriteCond %{THE_REQUEST} ^\S+\s+{{.PathRe}}
+RewriteRule ^ {{.OLSTarget}} [R={{.Code}},L,NE{{if .QSA}},QSA{{end}}]
+{{- end}}
+{{- range .OLSCaseGuard}}
+RewriteCond %{REQUEST_URI} !^{{.}}(?:/|$)
+RewriteRule ^{{.}}(?:/|$) - [NC,F]
 {{- end}}
 {{- if .Disabled}}
 RewriteRule ^/\.panel-error/ - [L]
@@ -547,6 +642,12 @@ type olsVhost struct {
 	vhostData
 	ErrorDir string
 	Htaccess olsHtaccess
+	// The contexts of the protected folders and exceptions (see
+	// webrules.go), and the folders whose paths in other capitals are
+	// refused.
+	OLSProtect   []olsProtect
+	OLSExcept    []olsExcept
+	OLSCaseGuard []string
 
 	Root         string // the site's folder, above public
 	Files        bool   // the site serves its public folder (static or PHP)
@@ -598,12 +699,22 @@ func renderOLSVhost(v olsVhost, rewrite string) ([]byte, error) {
 	v.BodyLimit = int64(v.UploadMB) << 20
 	rules := olsRewriteRules(rewrite, v.PHPSocket != "")
 	v.ServerRules = rules.Server
+	if err := v.checkOLSRules(); err != nil {
+		return nil, err
+	}
+	if !v.Disabled && v.RedirectURL == "" && len(v.OLSProtect) != len(v.Protect) {
+		return nil, fmt.Errorf("refusing to render the protected folders of %q without their contexts", v.Domain)
+	}
 	if v.Files {
 		v.RootRules = joinRules(v.Htaccess.Root, rules.Dir)
 		for _, c := range v.Htaccess.Contexts {
 			if !olsContextURIRe.MatchString(c.URI) || c.URI == "/" || c.Location != v.Public+c.URI ||
 				!safePath(c.Location) || !safeRules(c.Rules) {
 				return nil, fmt.Errorf("refusing to render the .htaccess context %q", c.URI)
+			}
+			// No rewrite rule runs in a protected folder.
+			if olsUnderProtected(c.URI, v.Protect) {
+				continue
 			}
 			if rules.Nested {
 				c.Rules = joinRules(c.Rules, rules.Dir)

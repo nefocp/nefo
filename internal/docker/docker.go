@@ -11,8 +11,10 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/nefocp/nefo/internal/run"
 	"github.com/nefocp/nefo/internal/usererr"
@@ -20,12 +22,13 @@ import (
 
 // Container is one Docker container.
 type Container struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Image  string `json:"image"`
-	State  string `json:"state"`
-	Status string `json:"status"`
-	Ports  string `json:"ports"`
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Image    string   `json:"image"`
+	State    string   `json:"state"`
+	Status   string   `json:"status"`
+	Ports    string   `json:"ports"`
+	Networks []string `json:"networks"` // the networks it is connected to
 }
 
 // Manager runs docker commands.
@@ -33,6 +36,12 @@ type Manager struct {
 	run        run.Runner
 	composeDir string      // one folder per Compose project
 	repo       composeRepo // Docker's repository, for Compose on Debian 12
+	// registries returns the saved credentials of private registries
+	// (registry.go); nil for none.
+	registries func(ctx context.Context) ([]RegistryAuth, error)
+	// sizing is held while volumes are measured (volumes.go): one walk at
+	// a time.
+	sizing sync.Mutex
 }
 
 // New returns a Manager.
@@ -44,10 +53,29 @@ func New(r run.Runner) *Manager {
 func (m *Manager) Installed() bool { _, err := os.Stat("/usr/bin/docker"); return err == nil }
 
 var (
-	idRe    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
-	imageRe = regexp.MustCompile(`^[a-z0-9]+([._/-][a-z0-9]+)*(:[A-Za-z0-9._-]{1,128})?$`)
-	envRe   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}=[^\x00\n\r]{0,1000}$`)
+	idRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+	// imageRe is an image name as Docker reads it: an optional registry
+	// host with an optional port ("ghcr.io/", "localhost:5000/"), the
+	// lowercase path, then an optional tag and digest. It never starts with
+	// "-", so it cannot be read as an option.
+	imageRe = regexp.MustCompile(`^(` + hostPart + `(:[0-9]{1,5})?/)?` + pathPart + `(/` + pathPart + `)*` +
+		`(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(@sha256:[a-f0-9]{64})?$`)
+	envRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}=[^\x00\n\r]{0,1000}$`)
 )
+
+const (
+	hostPart = `[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*`
+	pathPart = `[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*`
+)
+
+// ValidImage checks an image name, such as "nginx:alpine",
+// "ghcr.io/org/app:1.2" or "localhost:5000/team/app@sha256:…".
+func ValidImage(image string) error {
+	if !imageRe.MatchString(image) || len(image) > 255 {
+		return usererr.New("invalid_image", truncate(image, 80))
+	}
+	return nil
+}
 
 func eachLine(out string, fn func([]byte) error) error {
 	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
@@ -69,11 +97,19 @@ func (m *Manager) Containers(ctx context.Context) ([]Container, error) {
 	}
 	list := []Container{}
 	err = eachLine(out, func(b []byte) error {
-		var c struct{ ID, Names, Image, State, Status, Ports string }
+		var c struct{ ID, Names, Image, State, Status, Ports, Networks string }
 		if err := json.Unmarshal(b, &c); err != nil {
 			return err
 		}
-		list = append(list, Container{ID: c.ID[:min(12, len(c.ID))], Name: c.Names, Image: c.Image, State: c.State, Status: c.Status, Ports: c.Ports})
+		nets := []string{}
+		for _, n := range strings.Split(c.Networks, ",") {
+			if n = strings.TrimSpace(n); n != "" {
+				nets = append(nets, n)
+			}
+		}
+		slices.Sort(nets)
+		list = append(list, Container{ID: c.ID[:min(12, len(c.ID))], Name: c.Names, Image: c.Image, State: c.State, Status: c.Status,
+			Ports: c.Ports, Networks: nets})
 		return nil
 	})
 	return list, err
@@ -121,8 +157,8 @@ type RunRequest struct {
 
 // Check validates a request, so mistakes are reported before a job starts.
 func (r *RunRequest) Check() error {
-	if !imageRe.MatchString(r.Image) || len(r.Image) > 255 {
-		return usererr.New("invalid_image", r.Image)
+	if err := ValidImage(r.Image); err != nil {
+		return err
 	}
 	if !idRe.MatchString(r.Name) {
 		return usererr.New("invalid_container", r.Name)
@@ -140,8 +176,9 @@ func (r *RunRequest) Check() error {
 	return nil
 }
 
-// Run pulls an image if needed and starts a container that restarts with
-// the server. Output goes to w.
+// Run pulls an image if needed, with the saved credentials of its
+// registry, and starts a container that restarts with the server. Output
+// goes to w.
 func (m *Manager) Run(ctx context.Context, r RunRequest, w io.Writer) error {
 	if err := r.Check(); err != nil {
 		return err
@@ -154,5 +191,7 @@ func (m *Manager) Run(ctx context.Context, r RunRequest, w io.Writer) error {
 		args = append(args, "-e", e)
 	}
 	args = append(args, r.Image)
-	return m.run.Stream(ctx, w, "docker", args...)
+	return m.withAuth(ctx, []string{r.Image}, w, func(global []string) error {
+		return m.run.Stream(ctx, w, "docker", append(global, args...)...)
+	})
 }

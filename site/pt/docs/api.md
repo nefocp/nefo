@@ -40,14 +40,14 @@ Uma chave somente leitura pode ler estas rotas, e só elas. Qualquer outra rota 
 | Servidor | `/api/system/info`, `/api/system/stats`, `/api/system/history`, `/api/system/addresses`, `/api/system/ports`, `/api/system/updates`, `/api/system/swap`, `/api/system/time`, `/api/system/timezones`, `/api/system/network`, `/api/system/cleanup`, `/api/services`, `/api/features`, `/api/software`, `/api/setup` |
 | Painel | `/api/panel`, `/api/panel/update`, `/api/alerts`, `/api/mail-relay`, `/api/settings/cloudflare` |
 | Firewall e SSH | `/api/security`, `/api/security/ssh/keys`, `/api/security/check` |
-| Sites | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
+| Sites | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/protect`, `/api/sites/{id}/redirects`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
 | WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
 | DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
-| Apps e Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
+| Apps e Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose`, `/api/docker/networks`, `/api/docker/volumes`, `/api/docker/volumes/sizes`, `/api/docker/registries` |
 | Bancos de dados | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Backups | `/api/backups`, `/api/backups/remote-scan` |
 
-Essas respostas escondem os segredos, como as próprias páginas do painel: os tokens e senhas dos alertas, a senha do relay de e-mail, as credenciais dos provedores de DNS e as credenciais do armazenamento remoto.
+Essas respostas escondem os segredos, como as próprias páginas do painel: os tokens e senhas dos alertas, a senha do relay de e-mail, as credenciais dos provedores de DNS, as credenciais do armazenamento remoto, as credenciais dos registros privados do Docker (uma chave somente leitura vê só os endereços deles) e os hashes das senhas das pastas protegidas (só os nomes de usuário aparecem).
 
 São recusados a uma chave somente leitura, entre outros: os logs de tarefas (`/api/jobs`), o log de atividades (`/api/audit`), os logs de serviços, sites, apps, contêineres, daemons e tarefas cron, o log de consultas lentas, os logins SSH, os processos em execução, as tarefas cron e os daemons (os comandos deles), os arquivos do Compose, o gerenciador de arquivos, a visão **Uso do disco**, a configuração do Nginx, os resultados da verificação de malware, as chaves e valores do Redis, as senhas do Redis, os administradores do WordPress, as configurações de deploy pelo Git, as importações, as senhas de bancos de dados e de apps, as exportações de bancos de dados e os downloads de backups.
 

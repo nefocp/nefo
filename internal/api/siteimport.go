@@ -766,7 +766,9 @@ func (s *Server) importHost(user, ip string) siteimport.Host {
 			return site, err
 		},
 		DeleteSite: func(ctx context.Context, site *store.Site) error {
+			s.cron.StopUser(ctx, site.SysUser) // timers of jobs every few seconds: userdel refuses while they run
 			if _, err := s.hosting.DeleteSite(ctx, site.ID, site.Domain); err != nil {
+				s.cron.Sync(ctx)
 				return err
 			}
 			s.audit(ctx, user, "site_deleted", ip, site.Domain)
@@ -788,7 +790,7 @@ func (s *Server) importHost(user, ip string) siteimport.Host {
 			if cur.Disabled == on {
 				return nil
 			}
-			_, err = s.hosting.SetAccess(ctx, site.ID, hosting.Access{Disabled: on, RedirectURL: cur.RedirectURL, AuthUser: cur.AuthUser})
+			_, err = s.hosting.SetAccess(ctx, site.ID, hosting.Access{Disabled: on, RedirectURL: cur.RedirectURL})
 			return err
 		},
 		SetNote: func(ctx context.Context, site *store.Site, note string) error {

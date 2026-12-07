@@ -86,7 +86,7 @@ systemctl daemon-reload
 rm -rf /sys/fs/bpf/nefo
 ```
 
-Los servicios en ejecución conservan el filtro hasta que se reinician. Las unidades de los sitios web de aplicaciones y de los programas en segundo plano todavía tienen una línea `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: sin el programa, systemd la omite, y se inician sin el filtro.
+Los servicios en ejecución conservan el filtro hasta que se reinician. Las unidades de los sitios web de aplicaciones, de los programas en segundo plano y de las tareas cron que se ejecutan cada pocos segundos todavía tienen una línea `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: sin el programa, systemd la omite, y se inician sin el filtro.
 
 ## 6. Cierra el puerto del panel {#_6-close-the-panel-s-port}
 
@@ -143,6 +143,7 @@ Mientras lo usabas, Nefo también creó archivos fuera de sus propias carpetas. 
 |---|---|
 | `/var/backups/panel` | Las copias de seguridad guardadas en este servidor |
 | `/etc/cron.d/panel` y `/var/log/panel-cron` | Las tareas cron creadas en el panel y sus registros. Las tareas siguen ejecutándose hasta que eliminas el archivo. |
+| `/etc/systemd/system/panel-cron-*.timer` y `.service`, y `/usr/local/lib/panel-cron` | Las tareas cron que se ejecutan cada pocos segundos. Siguen ejecutándose hasta que las eliminas con los comandos de abajo. |
 | `/var/lib/panel-trash` | Los archivos eliminados en el administrador de archivos, que se conservan durante 30 días |
 | `/var/lib/panel-quarantine` | Los archivos que el escáner de malware apartó |
 | `/var/lib/panel-geoip` | La base de datos de países del bloqueo por país, y la lista de direcciones de Cloudflare |
@@ -151,6 +152,15 @@ Mientras lo usabas, Nefo también creó archivos fuera de sus propias carpetas. 
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | Las reglas de SSH para las cuentas de los sitios web y SFTP |
 | `/etc/fail2ban/jail.d/panel.conf` y `/etc/fail2ban/filter.d/panel.conf` | Las reglas de fail2ban para SSH y el panel, si instalaste fail2ban desde el panel |
 | `/etc/ssh/sshd_config.d/00-panel.conf` | Los ajustes de SSH que guardaste en el panel |
+
+Para detener y eliminar las tareas cron que se ejecutan cada pocos segundos:
+
+```sh
+systemctl stop 'panel-cron-*.timer' 'panel-cron-*.service' system-panelcron.slice
+rm -f /etc/systemd/system/panel-cron-*.timer /etc/systemd/system/panel-cron-*.service /etc/systemd/system/timers.target.wants/panel-cron-*.timer
+rm -rf /usr/local/lib/panel-cron
+systemctl daemon-reload
+```
 
 ::: warning Ajustes de SSH
 Si cambiaste el puerto SSH o desactivaste el inicio de sesión con contraseña en el panel, esos ajustes están en `/etc/ssh/sshd_config.d/00-panel.conf`. Eliminar el archivo cambia la forma en que inicias sesión por SSH cuando SSH se reinicie. Conserva el archivo salvo que sepas que quieres volver a los ajustes predeterminados, y prueba una sesión SSH nueva antes de cerrar la actual.

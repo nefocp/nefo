@@ -97,15 +97,17 @@ func TestDatabaseEngineMigration(t *testing.T) {
 	// The later migrations run again below: app_memory, proxy_url,
 	// cf_real_ip, the monitoring columns, the schedules' every_hours and
 	// the daemons' ports are undone here with it, and the site_protect,
-	// redis_users, dns_accounts and site_php tables are created IF NOT
-	// EXISTS.
-	if i != len(migrations)-11 || migrationIndex(t, "ADD COLUMN app_memory") != i+1 ||
+	// redis_users, dns_accounts, site_php, docker_registries and site_rules
+	// tables are created IF NOT EXISTS.
+	if i != len(migrations)-13 || migrationIndex(t, "ADD COLUMN app_memory") != i+1 ||
 		!strings.Contains(migrations[i+2], "IF NOT EXISTS site_protect") ||
 		migrationIndex(t, "ADD COLUMN proxy_url") != i+3 || migrationIndex(t, "ADD COLUMN cf_real_ip") != i+4 ||
 		!strings.Contains(migrations[i+5], "IF NOT EXISTS redis_users") || migrationIndex(t, "ADD COLUMN disk_rd") != i+6 ||
 		!strings.Contains(migrations[i+7], "IF NOT EXISTS dns_accounts") || migrationIndex(t, "ADD COLUMN every_hours") != i+8 ||
-		!strings.Contains(migrations[i+9], "IF NOT EXISTS site_php") || migrationIndex(t, "daemons ADD COLUMN ports") != i+10 {
-		t.Fatalf("migration %d is not the last but ten: undo the later ones in this test", i+1)
+		!strings.Contains(migrations[i+9], "IF NOT EXISTS site_php") || migrationIndex(t, "daemons ADD COLUMN ports") != i+10 ||
+		!strings.Contains(migrations[i+11], "IF NOT EXISTS docker_registries") ||
+		!strings.Contains(migrations[i+12], "IF NOT EXISTS site_rules") {
+		t.Fatalf("migration %d is not the last but twelve: undo the later ones in this test", i+1)
 	}
 	if _, err := st.db.Exec(`ALTER TABLE databases DROP COLUMN engine; ALTER TABLE sites DROP COLUMN app_memory;
 		ALTER TABLE sites DROP COLUMN proxy_url; ALTER TABLE sites DROP COLUMN proxy_opts;

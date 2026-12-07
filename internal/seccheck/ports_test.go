@@ -54,6 +54,25 @@ func TestSitePorts(t *testing.T) {
 		t.Fatal("hash did not change with the units")
 	}
 
+	// The slice of website users' cron jobs every few seconds is reported
+	// with the units (the same finding, the check count stays).
+	f = goodFacts(dir)
+	f.BindFilter = &BindFilter{Working: true, Unfiltered: []string{"system-panelcron.slice"}}
+	rep = Run(context.Background(), f, env)
+	if u := findingsOf(rep, "bind_filter_units"); len(u) != 1 || u[0].Extra["units"] != "system-panelcron.slice" || u[0].Params["n"] != "1" {
+		t.Fatalf("slice: %+v", rep.Findings)
+	}
+
+	// A website without PHP or an app whose user has cron jobs every few
+	// seconds: still looked at.
+	f = goodFacts(dir)
+	f.Sites[0].PHP = false
+	f.BindFilter = &BindFilter{Working: true, CronJobs: true, Unfiltered: []string{"system-panelcron.slice"}}
+	rep = Run(context.Background(), f, env)
+	if u := findingsOf(rep, "bind_filter_units"); len(u) != 1 || slices.Contains(rep.Skipped, "site_ports") {
+		t.Fatalf("static site with jobs: %+v, skipped %v", rep.Findings, rep.Skipped)
+	}
+
 	// No website runs code: nothing to keep apart.
 	f = goodFacts(dir)
 	f.BindFilter = &BindFilter{Reason: "systemd"}

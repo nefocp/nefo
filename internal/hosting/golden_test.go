@@ -220,6 +220,37 @@ func nginxVhostCases() map[string]vhostData {
 	} {
 		cases[n] = d
 	}
+	// Password-protected folders and redirect rules (webrules.go).
+	rules := func(d vhostData, r store.SiteRules) vhostData {
+		buildRules(func(p string) string {
+			if p == "/" {
+				return "/etc/nginx/panel/auth/example.com.htpasswd"
+			}
+			return "/etc/nginx/panel/auth/example.com.d/" + authPathName(p)
+		}, &store.Site{Domain: d.Domain, Disabled: d.Disabled, RedirectURL: d.RedirectURL}, &r, &d)
+		return d
+	}
+	folders, rootExcept, redirects := goldenFolders(), goldenRootExcept(), goldenRedirects()
+	both := store.SiteRules{Protect: folders.Protect, Redirects: redirects.Redirects}
+	// With the whole site too: the exception falls back to its password.
+	bothRoot := store.SiteRules{Protect: append([]store.ProtectedPath{{ID: "r1", Path: "/", Users: goldenUser}}, folders.Protect...),
+		Redirects: redirects.Redirects}
+	for n, d := range map[string]vhostData{
+		"rules-folders-php":     rules(php(base), folders),
+		"rules-folders-static":  rules(base, folders),
+		"rules-root-except-php": rules(php(base), rootExcept),
+		"rules-redirects-php":   rules(php(base), redirects),
+		"rules-redirects-force": rules(force(base), redirects),
+		"rules-both-cache":      cache(rules(force(php(base)), both)),
+		"rules-both-app":        rules(app(base), both),
+		"rules-both-proxy":      rules(proxyGoldenCases(base, ssl, force)["proxy-ssl"], both),
+		"rules-both-everything": rules(everythingVhost(php(force(base))), bothRoot),
+		"rules-both-country":    geo(rules(php(base), both), GeoBlock, "CN"),
+		"rules-suspended":       rules(func() vhostData { d := php(base); d.Disabled = true; return d }(), both),
+		"rules-redirected":      rules(func() vhostData { d := base; d.RedirectURL = "https://new.example.org"; return d }(), both),
+	} {
+		cases[n] = d
+	}
 	// Reverse proxy sites (proxysite.go): an IP upstream with the defaults,
 	// a host name over HTTPS with a path and the upstream's Host header,
 	// and a self-signed upstream without WebSocket or X-Forwarded-*.
@@ -238,6 +269,45 @@ func nginxVhostCases() map[string]vhostData {
 		cases["preset-"+p.ID+"-options"] = h
 	}
 	return cases
+}
+
+// goldenUser is a protected folder's user (the hash is only written to
+// the password file).
+var goldenUser = []store.AuthUser{{Name: "editor", Hash: "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"}}
+
+// goldenFolders are folders with an exception, nested ones, and one that
+// does not exist (on OpenLiteSpeed, see olsGoldenKind).
+func goldenFolders() store.SiteRules {
+	return store.SiteRules{Protect: []store.ProtectedPath{
+		{ID: "a1", Path: "/wp-admin", Except: []string{"/wp-admin/admin-ajax.php"}, Users: goldenUser},
+		{ID: "a2", Path: "/members", Users: goldenUser},
+		{ID: "a3", Path: "/members/vip.zone", Users: goldenUser},
+		{ID: "a4", Path: "/report.pdf", Users: goldenUser},
+	}}
+}
+
+// goldenRootExcept protects the whole site but two paths, and a folder
+// whose exception falls back to the whole site's password.
+func goldenRootExcept() store.SiteRules {
+	return store.SiteRules{Protect: []store.ProtectedPath{
+		{ID: "b1", Path: "/", Except: []string{"/wp-login.php", "/feed.xml"}, Users: goldenUser},
+		{ID: "b2", Path: "/wp-admin", Except: []string{"/wp-admin/admin-ajax.php"}, Users: goldenUser},
+	}}
+}
+
+// goldenRedirects are redirect rules of every shape.
+func goldenRedirects() store.SiteRules {
+	return store.SiteRules{Redirects: []store.RedirectRule{
+		{From: "/old-page.html", To: "/new-page", Code: 301, KeepQuery: true},
+		{From: "/blog", Prefix: true, Rest: true, To: "https://blog.example.org/posts", Code: 308, KeepQuery: true},
+		{From: "/shop", Prefix: true, To: "https://shop.example.org/?ref=old", Code: 302, KeepQuery: true},
+		{From: "/promo", To: "/sale?utm_source=promo&x=1", Code: 307},
+		{From: "/caf%C3%A9", To: "/cafe", Code: 301},
+		{From: "/docs/", To: "https://docs.example.org:8443/v2/", Code: 301, KeepQuery: true},
+		// To the website's "/" with the rest: the rest's leading slashes go.
+		{From: "/go", Prefix: true, Rest: true, To: "/", Code: 302, KeepQuery: true},
+		{From: "/", Prefix: true, Rest: true, Host: "www.example.com", To: "https://example.com", Code: 301, KeepQuery: true},
+	}}
 }
 
 // httpsOff is what vhostBytes renders for a site after RemoveCertificate:
@@ -401,8 +471,10 @@ func goldenSites() []*store.Site {
 		// HSTS without the redirect, and the page cache without PHP, render nothing.
 		{ID: 4, Domain: "app.example.com", SysUser: "app_example_com", ProxyPort: 3000, AppCommand: "node server.js", SSL: true, PHPUpload: 64, PHPTime: 300,
 			HSTS: true, PageCache: true},
+		// The whole-site password of older versions: the folder "/" (see
+		// goldenRules).
 		{ID: 5, Domain: "wp.example.com", SysUser: "wp_example_com", PHPVersion: "8.3", App: AppWordPress, Rewrite: "wordpress",
-			PHPMemory: 256, PHPUpload: 64, PHPTime: 300, AuthUser: "guest", AuthHash: "$2a$10$abcdefghijklmnopqrstuuJ0.dV9W3cYyk1C1qQeYv0zZ7pZ0rH6",
+			PHPMemory: 256, PHPUpload: 64, PHPTime: 300,
 			BlockedIPs: "203.0.113.7 198.51.100.0/24", RateLimit: 10, Custom404: true, Hotlink: true, HotlinkAllow: "partner.example.org",
 			NginxCustom: "location /x/ {\n    return 204;\n}", WAF: WAFBlock, PageCache: true},
 		{ID: 6, Domain: "off.example.com", SysUser: "off_example_com", PHPVersion: "8.3", Disabled: true, PHPUpload: 64, PHPTime: 300},
@@ -416,6 +488,23 @@ func goldenSites() []*store.Site {
 		// Behind Cloudflare's proxy (see goldenProtect).
 		{ID: 12, Domain: "cf.example.com", SysUser: "cf_example_com", PHPVersion: "8.3", SSL: true, ForceHTTPS: true,
 			PHPMemory: 256, PHPUpload: 64, PHPTime: 300, BlockedIPs: "198.51.100.7", RateLimit: 10},
+		// Protected folders and redirect rules (see goldenRules).
+		{ID: 13, Domain: "rules.example.com", Aliases: []string{"www.rules.example.com"}, SysUser: "rules_example_com", PHPVersion: "8.3",
+			Rewrite: "wordpress", PHPMemory: 256, PHPUpload: 64, PHPTime: 300, PageCache: true},
+	}
+}
+
+// goldenRules are the protected folders and redirect rules of goldenSites:
+// the whole-site password of older versions (wp.example.com), redirect
+// rules a whole-site redirect wins over (moved.example.com), and folders
+// with rules (rules.example.com).
+func goldenRules() []*store.SiteRules {
+	r := goldenRedirects().Redirects
+	r[len(r)-1].Host = "www.rules.example.com"
+	return []*store.SiteRules{
+		{SiteID: 5, Protect: []store.ProtectedPath{{ID: "c1", Path: "/", Users: []store.AuthUser{{Name: "guest", Hash: goldenUser[0].Hash}}}}},
+		{SiteID: 7, Redirects: r},
+		{SiteID: 13, Protect: goldenFolders().Protect, Redirects: r},
 	}
 }
 
@@ -439,6 +528,11 @@ func TestNginxGoldenManager(t *testing.T) {
 		}
 		for _, p := range goldenProtect {
 			if err := m.store.SetSiteProtect(ctx, p); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, r := range goldenRules() {
+			if err := m.store.SetSiteRules(ctx, r); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -40,14 +40,14 @@ Khóa chỉ đọc đọc được các route dưới đây, và chỉ chúng. M
 | Máy chủ | `/api/system/info`, `/api/system/stats`, `/api/system/history`, `/api/system/addresses`, `/api/system/ports`, `/api/system/updates`, `/api/system/swap`, `/api/system/time`, `/api/system/timezones`, `/api/system/network`, `/api/system/cleanup`, `/api/services`, `/api/features`, `/api/software`, `/api/setup` |
 | Panel | `/api/panel`, `/api/panel/update`, `/api/alerts`, `/api/mail-relay`, `/api/settings/cloudflare` |
 | Tường lửa và SSH | `/api/security`, `/api/security/ssh/keys`, `/api/security/check` |
-| Website | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
+| Website | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/protect`, `/api/sites/{id}/redirects`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
 | WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
 | DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
-| Ứng dụng và Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
+| Ứng dụng và Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose`, `/api/docker/networks`, `/api/docker/volumes`, `/api/docker/volumes/sizes`, `/api/docker/registries` |
 | Database | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Sao lưu | `/api/backups`, `/api/backups/remote-scan` |
 
-Các câu trả lời này giấu bí mật, như chính các trang của panel: token và mật khẩu của cảnh báo, mật khẩu của mail relay, thông tin xác thực của các nhà cung cấp DNS và thông tin đăng nhập của kho lưu trữ từ xa.
+Các câu trả lời này giấu bí mật, như chính các trang của panel: token và mật khẩu của cảnh báo, mật khẩu của mail relay, thông tin xác thực của các nhà cung cấp DNS, thông tin đăng nhập của kho lưu trữ từ xa, thông tin đăng nhập của các registry Docker riêng (khóa chỉ đọc chỉ thấy địa chỉ của chúng) và mã băm mật khẩu của các thư mục được bảo vệ (chỉ hiện tên người dùng).
 
 Khóa chỉ đọc bị từ chối, trong số nhiều thứ khác: nhật ký tác vụ (`/api/jobs`), nhật ký hoạt động (`/api/audit`), log của dịch vụ, website, ứng dụng, container, daemon và cron job, slow query log, lịch sử đăng nhập SSH, các tiến trình đang chạy, cron job và daemon (vì có lệnh của chúng), file Compose, trình quản lý file, mục **Dung lượng đĩa**, cấu hình Nginx, kết quả quét mã độc, key và giá trị Redis, mật khẩu Redis, quản trị viên WordPress, thiết lập triển khai từ Git, các lần nhập, mật khẩu database và ứng dụng, bản xuất database và tải bản sao lưu về.
 

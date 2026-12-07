@@ -10,7 +10,7 @@ import Modal from '../components/Modal.vue'
 import Icon from '../components/Icon.vue'
 import { useJob } from '../composables/useJob.js'
 import { usePageMeta } from '../page.js'
-import { cronText } from '../cronText.js'
+import { cronText, everySeconds, secondIntervals } from '../cronText.js'
 
 const { t, locale } = useI18n()
 const data = ref(null)
@@ -38,18 +38,23 @@ const presets = computed(() => [
 const editing = ref(null) // form, with id for an existing job
 const busy = ref(false)
 
+// A job has a cron schedule, or runs every few seconds ("@every 10s"): the
+// form keeps both, so switching back and forth loses nothing.
 function openForm(job) {
   error.value = ''
   notice.value = ''
-  editing.value = job
+  const f = job
     ? { ...job }
     : { id: 0, name: '', schedule: '*/5 * * * *', command: '', run_as: 'root', enabled: true }
+  const n = everySeconds(f.schedule)
+  editing.value = { ...f, kind: n ? 'seconds' : 'cron', seconds: n || 10, schedule: n ? '*/5 * * * *' : f.schedule }
 }
 
 function useWordPressTemplate() {
   const u = (data.value.users || []).find((x) => x.user === editing.value.run_as && x.site)
   if (!u) return
   editing.value.name = editing.value.name || `WordPress cron: ${u.site}`
+  editing.value.kind = 'cron'
   editing.value.schedule = '*/5 * * * *'
   editing.value.command = `php${u.php || ''} /var/www/${u.site}/public/wp-cron.php`
 }
@@ -58,7 +63,8 @@ async function save() {
   busy.value = true
   error.value = ''
   const f = editing.value
-  const body = { name: f.name, schedule: f.schedule, command: f.command, run_as: f.run_as, enabled: f.enabled }
+  const schedule = f.kind === 'seconds' ? `@every ${f.seconds}s` : f.schedule
+  const body = { name: f.name, schedule, command: f.command, run_as: f.run_as, enabled: f.enabled }
   try {
     await api(f.id ? 'PUT' : 'POST', f.id ? `api/cron/${f.id}` : 'api/cron', body)
     editing.value = null
@@ -154,7 +160,7 @@ onMounted(load)
         </div>
         <p v-else-if="!shown.length" class="muted panel-body" style="margin: 0">{{ t('pg.no_match') }}</p>
         <div v-else class="table-wrap">
-          <table class="table">
+          <table class="table cron-table">
             <thead>
               <tr>
                 <th>{{ t('pg.cron_on') }}</th>
@@ -213,13 +219,25 @@ onMounted(load)
         </label>
         <div class="field">
           <span>{{ t('cron.schedule') }}</span>
-          <div class="cron-presets" role="group" :aria-label="t('cron.presets')">
-            <button v-for="p in presets" :key="p.value" type="button" class="chip chip-text" :aria-pressed="editing.schedule === p.value" @click="editing.schedule = p.value">{{ p.label }}</button>
+          <div class="seg cron-kind" role="group" :aria-label="t('cron.kind')">
+            <button type="button" :aria-pressed="editing.kind === 'cron'" @click="editing.kind = 'cron'">{{ t('cron.kind_cron') }}</button>
+            <button type="button" :aria-pressed="editing.kind === 'seconds'" @click="editing.kind = 'seconds'">{{ t('cron.kind_seconds') }}</button>
           </div>
-          <input v-model="editing.schedule" class="input mono" spellcheck="false" required :aria-label="t('cron.schedule')" />
-          <small class="muted">
-            <template v-if="cronText(editing.schedule, t, locale)"><strong class="text-ok">{{ cronText(editing.schedule, t, locale) }}</strong> · </template>{{ t('cron.schedule_hint') }}
-          </small>
+          <template v-if="editing.kind === 'cron'">
+            <div class="cron-presets" role="group" :aria-label="t('cron.presets')">
+              <button v-for="p in presets" :key="p.value" type="button" class="chip chip-text" :aria-pressed="editing.schedule === p.value" @click="editing.schedule = p.value">{{ p.label }}</button>
+            </div>
+            <input v-model="editing.schedule" class="input mono" spellcheck="false" required :aria-label="t('cron.schedule')" />
+            <small class="muted">
+              <template v-if="cronText(editing.schedule, t, locale)"><strong class="text-ok">{{ cronText(editing.schedule, t, locale) }}</strong> · </template>{{ t('cron.schedule_hint') }}
+            </small>
+          </template>
+          <template v-else>
+            <div class="cron-presets" role="group" :aria-label="t('cron.kind_seconds')">
+              <button v-for="n in secondIntervals" :key="n" type="button" class="chip chip-text" :aria-pressed="editing.seconds === n" @click="editing.seconds = n">{{ t('cron.n_sec', { n }, n) }}</button>
+            </div>
+            <small class="muted"><strong class="text-ok">{{ cronText(`@every ${editing.seconds}s`, t, locale) }}</strong> · {{ t('cron.seconds_hint') }}</small>
+          </template>
         </div>
         <label class="field">
           <span>{{ t('cron.command') }}</span>
@@ -247,7 +265,21 @@ onMounted(load)
 .cron-name { min-width: 220px; }
 .cron-title { font-weight: 600; }
 .row-off td { color: var(--muted); }
+.cron-kind { align-self: flex-start; margin-bottom: 6px; }
 .cron-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
 .cron-presets .chip { cursor: pointer; font-weight: 500; }
 .cron-presets .chip[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+/* On a phone each job is a small card (as the backup storages' list):
+   the switch and the name on the first line, then the schedule and the
+   user, then the buttons under the text. */
+@media (max-width: 640px) {
+  .cron-table thead { display: none; }
+  .cron-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+  .cron-table tr:last-child { border-bottom: 0; }
+  .cron-table.table td { display: block; border: 0; padding: 0; min-width: 0; }
+  .cron-table .cron-name { flex: 1 1 calc(100% - 80px); }
+  .cron-table .command-cell { min-width: 0; }
+  .cron-table td.nowrap { white-space: normal; }
+  .cron-table td.actions { flex-basis: 100%; }
+}
 </style>

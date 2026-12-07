@@ -1,11 +1,11 @@
 ---
 title: Docker
-description: Run containers and Compose projects, open a terminal in a container, manage images, and put a container on a website behind a reverse proxy.
+description: Run containers and Compose projects, open a terminal in a container, manage images, networks and volumes, pull private images, and put a container on a website behind a reverse proxy.
 ---
 
 # Docker
 
-Nefo installs Docker from your distribution and manages containers, Compose projects and images on the **Docker** page, with a terminal in each container. It publishes container ports on 127.0.0.1 only, so you reach them through a website, and refuses Compose projects that would weaken the server, such as privileged containers or ports open to the internet.
+Nefo installs Docker from your distribution and manages containers, Compose projects, images, networks and volumes on the **Docker** page, with a terminal in each container, and pulls private images with the credentials you save. It publishes container ports on 127.0.0.1 only, so you reach them through a website, and refuses Compose projects that would weaken the server, such as privileged containers or ports open to the internet.
 
 This page covers each tab, the safety checks the panel runs on Compose projects, how the App store's Docker apps fit in, and how to make a container public through a website.
 
@@ -32,7 +32,7 @@ To make a container public, put a website in front of it. See [Put a container o
 
 ## Containers
 
-The **Containers** tab lists every container on the server, running or not, with its image, state and ports. Containers of Compose projects and of App store apps appear here too.
+The **Containers** tab lists every container on the server, running or not, with its image, state, ports and networks. Containers of Compose projects and of App store apps appear here too.
 
 Each container's row has a **Start** or **Stop** button, and the other actions are in its menu:
 
@@ -132,10 +132,115 @@ When a check fails, the editor shows which service and setting were refused. Not
 
 The **Images** tab lists the local images with their size, creation date, and the containers that use them (**Used by**).
 
+- **Pull image** downloads an image, such as `nginx:alpine` or `ghcr.io/acme/api:1.4`, or its newer version when its tag has moved, in a task with a log. For a registry saved on the **Registries** tab, the panel signs in with its credentials (see [Private registries](#private-registries)).
 - **Remove** deletes an image. If containers use it, the panel names them and asks again before it removes the image anyway.
 - **Remove unused** deletes every image that no container uses. They are downloaded again when needed.
 
-There is no separate pull button. Images are downloaded when you run a container, start a Compose project, or select **Update images**.
+Images are also downloaded when you run a container, start a Compose project, or select **Update images**.
+
+## Networks
+
+Containers on the same network reach each other by name: on a network shared by containers named `api` and `db`, `api` connects to `db` at the address `db`.
+
+The **Networks** tab lists Docker's networks: Docker's own (`bridge`, `host` and `none`), those of Compose projects and App store apps, and yours. Each shows its driver, subnet and gateway, whether it is **Internal**, the Compose project or app it belongs to, and the containers on it, running or stopped, with their address and aliases. The **Networks** column of the **Containers** tab shows the networks of each container.
+
+### Create a network
+
+1. Go to **Docker** → **Networks** and select **New network**.
+2. Enter a **Network name**: 2 to 64 letters, digits, dots, dashes or underscores. `bridge`, `host`, `none` and names that start with `panel-` or `panelapp-` are kept for Docker and for the panel's projects and apps.
+3. Optional: enter a **Subnet (optional)** from `/8` to `/29`, such as `172.30.0.0/24`, and a **Gateway (optional)** in it. Leave the subnet empty and Docker picks a free one; leave the gateway empty and it is the subnet's first address.
+4. Optional: tick **Internal: its containers reach each other, but not the internet**.
+5. Select **Create**.
+
+The panel refuses a subnet that overlaps another Docker network or one of the server's own addresses, and the ranges `0.0.0.0/8`, `127.0.0.0/8`, `169.254.0.0/16` and `224.0.0.0` and above.
+
+The panel creates bridge networks only, with IPv4 addresses. Overlay, macvlan and ipvlan networks need a swarm or kernel modules that a single server doesn't need.
+
+### Connect a container
+
+On a network's row, select **Connect a container**, choose the **Container** and, if you like, an **Alias (optional)**: another name by which the network's other containers reach it. The container joins the network at once, even while it runs, and keeps its other networks. The **×** next to a container on the network disconnects it.
+
+Containers of a Compose project get the networks of their `compose.yaml` again when Compose recreates them (**Save and apply**, **Update images**): to keep a project's container on a network, write the network in its `compose.yaml` as an external network.
+
+### Delete a network
+
+**Delete** removes a network that no container uses, running or stopped: disconnect them first. Docker's own networks can't be deleted, and the networks of Compose projects and apps go away with their project or app.
+
+## Volumes
+
+A volume keeps a container's data outside the container, so it survives when the container is removed or recreated.
+
+The **Volumes** tab lists Docker's volumes with the containers that use them, running or stopped, and the Compose project or app they belong to. A volume that Docker made for a container without a name is **Anonymous**.
+
+### Create a volume
+
+Select **New volume**, enter a **Volume name** (2 to 64 letters, digits, dots, dashes or underscores) and select **Create**. The volume uses Docker's `local` driver: its data is in `/var/lib/docker/volumes/<name>/_data` on this server.
+
+A Compose project uses it as an external volume:
+
+```yaml
+services:
+  cache:
+    image: redis:7-alpine
+    volumes:
+      - cache-data:/data
+volumes:
+  cache-data:
+    external: true
+```
+
+### Sizes
+
+The list doesn't show sizes by itself, since measuring them reads every file of every volume. Select **Measure sizes** to measure them once: the panel walks each volume's folder at the lowest CPU and disk priority, without following symbolic links, and stops after one minute or two million files in all (a size then reads "over …"). One measurement runs at a time. Volumes of other drivers show no size.
+
+### Delete a volume
+
+**Delete** asks you to type the volume's name. The panel refuses while a container uses the volume, even a stopped one: remove the container first. A deleted volume's data can't be recovered.
+
+### Remove unused volumes
+
+**Remove unused** first lists the volumes that no container uses, running or stopped, none of them ticked. Tick the ones to remove, or select **Select all**, and confirm: the panel removes them one by one in a task with a log, and keeps a volume that a container started to use in the meantime.
+
+The unused volumes of the panel's Compose projects and apps are never in that list, only named below it: a stopped project, or one whose containers were removed with **Remove containers**, still needs its data. Delete such a volume with **Delete** if you no longer need it, or delete the project with **Also delete its volumes (the data in them is lost)**.
+
+## Private registries
+
+To pull private images, such as from GitHub's `ghcr.io`, GitLab's registry or your own registry, save the registry's credentials on the **Registries** tab:
+
+1. Select **Add registry**.
+2. Enter the **Registry address**: the host name and, if needed, the port, such as `ghcr.io`, `registry.gitlab.com` or `registry.example.com:5000`. For Docker Hub, enter `docker.io`.
+3. Enter the **User name** and the **Password or token**. When the registry offers tokens that can only read images, such as a GitHub token with `read:packages`, use one.
+4. Select **Test**: the panel signs in with them and says whether the registry refused the password, couldn't be reached, or has a certificate that isn't trusted.
+5. Select **Save**.
+
+The panel keeps up to 20 registries, one sign-in for each address. It signs in over HTTPS only; plain HTTP is accepted only for `localhost` and `127.0.0.1`. The panel never changes Docker's settings, such as its `insecure-registries`.
+
+**Edit** changes the user name or the password; leave **Password or token** empty to keep the saved one. A new address needs the password again: a saved password is only ever sent to the address it was saved for.
+
+### When the panel uses them
+
+The panel uses a registry's credentials when it downloads an image of that registry: **Pull image**, **Run a container**, when a Compose project starts, is saved, or updates its images (**Update images**), and when the [App store](./apps) installs, starts or updates an app. An image belongs to the registry at the start of its name: `ghcr.io/acme/api:1.4` to `ghcr.io`, and a name without a host, such as `nginx:alpine`, to Docker Hub (`docker.io`). The task's log names the registries whose credentials it used.
+
+Images of other registries are pulled as before, without credentials. If you save your Docker Hub account (`docker.io`), the panel pulls Docker Hub images, the App store's too, with that account, within its pull limit rather than the anonymous one.
+
+### How they are kept
+
+- In the panel's database, readable by root only. The list shows only the password's last characters, and a read-only API key sees only the registries' addresses.
+- For each command that needs them, the panel writes them into a temporary Docker configuration folder in `/run/nefo-docker`, readable by root only, gives it to Docker with `docker --config`, and deletes it when the command ends. The password is never on a command line or in a log, and `/root/.docker/config.json` is never written. **Test** works the same way, with `docker login` reading the password from its standard input.
+- No Docker credential helper (such as `docker-credential-pass` or `docker-credential-secretservice`) is used for these commands.
+
+Credentials that you saved yourself with `docker login` in `/root/.docker/config.json` still work for the registries the panel has no credentials for. But a command that uses the panel's credentials doesn't read that file: save every private registry a Compose project pulls from on the **Registries** tab.
+
+## Moving to a new server
+
+The [panel settings](./backups#panel-settings) backup holds, in the **Docker** group of [Move a whole server](./restore-new-server#move-a-whole-server):
+
+- the networks you created, with their subnet, gateway and **Internal** setting. A network made outside the panel with settings the panel doesn't set (another driver, IPv6, driver options) is **By hand**, one whose subnet overlaps a network of the new server is **Refused**, and one with the same name there is **Already here**;
+- the private registries with their credentials. One with the same address there is **Already here**.
+
+Docker must be installed on the new server, or be in the backup's software, which the move installs first.
+
+Containers you started, Compose projects, images and volumes aren't moved. App store apps come back with their app backups (see [App backups](./backups#app-backups)). To move a Compose project, copy its `compose.yaml` from `/var/lib/panel-compose/<name>/` and create the project again. To move a volume's data, stop the containers that write to it, back up its folder `/var/lib/docker/volumes/<name>/_data` with a **Folder** backup, create a volume with the same name on the new server, then restore the backup there.
 
 ## Docker apps from the App store
 

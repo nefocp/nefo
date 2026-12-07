@@ -8,8 +8,46 @@ description: Mỗi bản phát hành của Nefo thay đổi những gì, từ m�
 Mọi bản phát hành của Nefo, bản mới nhất ở trên cùng, kèm những gì mới, những gì thay đổi, những gì đã sửa, và những điều cần biết trước khi cập nhật. Mỗi bản có liên kết tới trang của nó trên GitHub, nơi có chương trình cho amd64 và arm64, trình cài đặt, danh sách checksum và chữ ký. Cách cập nhật xem ở trang [Cập nhật](./docs/update).
 
 ::: warning Quay về bản cũ sau khi cập nhật
-v0.21.0, v0.22.0, v0.23.0, v0.24.0, v0.25.0, v0.26.0 và v0.27.0 đều đổi định dạng cơ sở dữ liệu của panel ở lần chạy đầu tiên. Sau đó, bản cũ hơn sẽ không chịu chạy với dữ liệu này nữa. Nếu muốn giữ đường lui, hãy chép thư mục `/var/lib/nefo` trước khi cập nhật, như hướng dẫn ở trang [Cập nhật](./docs/update#if-an-update-fails).
+v0.21.0, v0.22.0, v0.23.0, v0.24.0, v0.25.0, v0.26.0, v0.27.0 và v0.28.0 đều đổi định dạng cơ sở dữ liệu của panel ở lần chạy đầu tiên. Sau đó, bản cũ hơn sẽ không chịu chạy với dữ liệu này nữa. Nếu muốn giữ đường lui, hãy chép thư mục `/var/lib/nefo` trước khi cập nhật, như hướng dẫn ở trang [Cập nhật](./docs/update#if-an-update-fails).
 :::
+
+## v0.28.0
+
+Ngày 7/12/2026 · [Bản phát hành trên GitHub](https://github.com/nefocp/nefo/releases/tag/v0.28.0)
+
+Thư mục được bảo vệ bằng mật khẩu và luật chuyển hướng cho từng website, mạng, volume và registry riêng của Docker, cùng cron job chạy vài giây một lần. File chứa các cron job giờ chỉ root đọc được. Hãy đọc phần **Trước khi cập nhật** trước.
+
+**Mới**
+
+- **Thư mục được bảo vệ bằng mật khẩu:** bảo vệ tối đa 20 thư mục của một website, như `/wp-admin/`, hoặc `/` cho cả website, mỗi thư mục tối đa 20 người dùng, trên Nginx, Apache và OpenLiteSpeed, với mọi loại website, kể cả website ứng dụng và reverse proxy. Tối đa 5 địa chỉ trong một thư mục có thể để mở: với `/wp-admin/`, panel đề nghị để mở `admin-ajax.php` của WordPress. Mật khẩu được hỏi trước khi bộ nhớ đệm trang, PHP, ứng dụng hay upstream trả lời. Xem [Thư mục được bảo vệ bằng mật khẩu](./docs/websites#password-protected-folders).
+- **Luật chuyển hướng:** tối đa 100 luật cho mỗi website, chuyển một địa chỉ, hoặc một địa chỉ và mọi thứ bên dưới nó, sang một địa chỉ đầy đủ hoặc một đường dẫn của website, bằng mã 301, 302, 307 hoặc 308, trên mọi tên miền của website hoặc chỉ một tên miền, có hoặc không kèm chuỗi truy vấn. Web server tự trả lời các luật này, trước PHP, ứng dụng hay upstream, và trước mật khẩu của thư mục. Luật tạo vòng lặp, và luật cho bước xác thực Let's Encrypt hay webhook Git, đều bị từ chối. Xem [Luật chuyển hướng](./docs/websites#redirect-rules).
+- Thư mục và luật đi theo khi bạn nhân bản website (luật nào đưa khách tới tên miền của website cũ thì sẽ đưa tới tên miền của bản sao), trong bản sao lưu của chính website từ bản này trở đi, và trong bản sao lưu **Thiết lập panel**.
+- **Mạng Docker:** tạo mạng bridge, có thể kèm subnet và gateway của riêng bạn, hoặc mạng nội bộ mà container trong đó không ra được internet. Nối một container vào mạng, kèm alias, ngay khi nó đang chạy, ngắt nó ra, và xóa mạng không còn container nào dùng. Thẻ **Container** hiện các mạng của từng container. Xem [Mạng](./docs/docker#networks).
+- **Volume Docker:** tạo và xóa volume, xem các container đang dùng chúng, đo dung lượng khi bạn yêu cầu (với mức ưu tiên thấp nhất), và xóa những volume không dùng mà bạn đánh dấu, trong một tác vụ. Volume của các dự án Compose và ứng dụng của panel không bao giờ nằm trong danh sách đó. Xem [Volume](./docs/docker#volumes).
+- **Registry Docker riêng:** lưu và thử thông tin đăng nhập của tối đa 20 registry, như `ghcr.io`, registry của GitLab, registry của riêng bạn hay tài khoản Docker Hub của bạn. Panel dùng chúng mỗi khi tải image của registry đó: **Tải image**, **Chạy container**, các dự án Compose và **Kho ứng dụng**. Với mỗi lệnh, panel ghi chúng vào một thư mục tạm chỉ root đọc được rồi xóa đi sau đó: không bao giờ ghi vào `/root/.docker/config.json`, lên dòng lệnh hay vào log. Xem [Registry riêng](./docs/docker#private-registries).
+- **Chuyển cả một máy chủ** giờ mang theo cả các mạng Docker bạn đã tạo và các registry riêng kèm thông tin đăng nhập. Xem [Chuyển cả một máy chủ](./docs/restore-new-server#move-a-whole-server).
+- **Cron job vài giây một lần:** một job có thể chạy mỗi 5, 10, 15, 20 hoặc 30 giây, bằng một timer systemd của riêng nó. Hai lần chạy không bao giờ chồng lên nhau. Job chạy dưới user của nó, ghi vào cùng log như các job khác, và job của website cũng có bộ lọc cổng. Giữa hai lần chạy, không có gì chạy cho nó. Xem [Vài giây một lần](./docs/system#every-few-seconds).
+
+**Bảo mật**
+
+- `/etc/cron.d/panel` giờ chỉ root đọc được. Trước đây, user của một website đọc được lệnh của mọi cron job, kể cả token hay mật khẩu viết trong đó. Ở lần chạy đầu tiên, panel đổi quyền của file mà không ghi lại nội dung.
+- **Kiểm tra bảo mật:** mục kiểm tra bộ lọc cổng giờ xét cả các cron job chạy vài giây một lần. Vẫn là 28 mục kiểm tra. Xem [Mã website và cổng của chương trình khác](./docs/security-check#bind-filter).
+
+**Thay đổi**
+
+- Mật khẩu website ở tab **Chặn truy cập** giờ là thư mục `/` trong **Bảo vệ bằng mật khẩu**, với cùng tên đăng nhập và mật khẩu.
+- Mật khẩu mới của các thư mục được bảo vệ, và mật khẩu đặt trước một số ứng dụng trong Kho ứng dụng (như Stirling-PDF), được băm bằng bcrypt với cost 5, như `htpasswd -B`, thay vì 10. Trên Nginx và Apache, một request tới thư mục được bảo vệ mất khoảng 2 ms trong thử nghiệm của chúng tôi, thay vì khoảng 45 ms.
+- `PUT /api/sites/{id}/access` để nguyên mật khẩu của website khi request không có `auth_user`. Trước đây, request thiếu trường này, như `{}`, sẽ xóa mật khẩu. Hãy gửi `"auth_user": ""` để xóa, hoặc dùng `/api/sites/{id}/protect`.
+- Khôi phục bản sao lưu website tạo bởi bản này trở đi sẽ mang lại các thư mục được bảo vệ bằng mật khẩu và luật chuyển hướng của nó. Khôi phục vào một website đang có thì giữ nguyên thư mục và luật của chính website đó.
+- Trên điện thoại, trang **Cron job** hiện mỗi job thành một thẻ thay vì một bảng phải cuộn ngang.
+
+**Trước khi cập nhật**
+
+- v0.28.0 đổi định dạng cơ sở dữ liệu của panel (xem cảnh báo ở trên).
+- Mật khẩu của mỗi website trở thành thư mục `/` của nó, với cùng tên đăng nhập và mật khẩu. Bản cập nhật không thay đổi file nào của web server.
+- Mật khẩu đặt trước bản này giữ mã băm cũ, chậm hơn: trên Nginx và Apache, mỗi request tới thư mục của nó tốn khoảng 45 ms CPU. Hãy đặt lại, kể cả đặt đúng mật khẩu cũ, để nó nhanh hơn.
+- Script nào xóa mật khẩu website bằng `PUT /api/sites/{id}/access` giờ phải gửi `"auth_user": ""`.
+- Ở lần chạy đầu tiên, `/etc/cron.d/panel` trở thành chỉ root đọc được: script của bạn mà đọc file này dưới user khác sẽ không đọc được nữa.
 
 ## v0.27.0
 

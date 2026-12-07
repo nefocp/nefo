@@ -83,7 +83,7 @@ Từ 0.27.0, bộ lọc cổng của Nefo giữ mã website tránh xa các cổn
 - Root không bao giờ bị lọc: tiến trình chính của PHP-FPM mở socket của các pool bằng root, cron job của root được phép khởi động máy chủ, còn panel, terminal của panel và shell của chính root vẫn hoạt động như trước.
 - Phía client không bị ảnh hưởng: kết nối đi ra (tới cơ sở dữ liệu, Redis, API, email), DNS và ping vẫn hoạt động như trước.
 
-Các unit này được thêm một drop-in, `/etc/systemd/system/<unit>.d/nefo-bind.conf` (website ứng dụng và chương trình nền có dòng này ngay trong unit của chúng), để gắn bộ lọc khi unit khởi động. Khi panel khởi động, nó gắn bộ lọc vào các unit đang chạy mà không khởi động lại chúng. Mỗi giờ panel lại xem một lần, ví dụ để thấy `at` vừa được cài bằng apt. Bộ lọc không tốn gì khi không có tiến trình nào xin cổng, và không có chương trình nào phải chạy riêng cho nó.
+Các unit này được thêm một drop-in, `/etc/systemd/system/<unit>.d/nefo-bind.conf` (website ứng dụng và chương trình nền có dòng này ngay trong unit của chúng), để gắn bộ lọc khi unit khởi động. Khi panel khởi động, nó gắn bộ lọc vào các unit đang chạy mà không khởi động lại chúng. Mỗi giờ panel lại xem một lần, ví dụ để thấy `at` vừa được cài bằng apt. Cron job chạy [vài giây một lần](./system#every-few-seconds) chạy trong một slice riêng, `system-panelcron.slice`, được `panel-cron-filter.service` gắn bộ lọc một lần. Nếu slice đó chạy mà không có bộ lọc, bước kiểm tra liệt kê nó cùng các unit thiếu bộ lọc, và khởi động lại panel sẽ gắn lại bộ lọc. Bộ lọc không tốn gì khi không có tiến trình nào xin cổng, và không có chương trình nào phải chạy riêng cho nó.
 
 **Khi bộ lọc không hoạt động trên máy chủ này**, việc kiểm tra hiện một cảnh báo kèm lý do:
 

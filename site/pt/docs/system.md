@@ -66,7 +66,9 @@ As tarefas cron rodam comandos com um agendamento. Vá até **Tarefas cron** no 
 1. Selecione **Adicionar tarefa cron**.
 2. Informe um **Nome**, com até 100 caracteres.
 3. Escolha com quem **Executar como**: o root, ou o usuário de um site (mostrado com o domínio dele). Rode as tarefas de um site com o próprio usuário dele, e use o root só para tarefas do servidor.
-4. Defina o **Agendamento**. Escolha um agendamento comum (**A cada 5 minutos**, **A cada hora**, **Todo dia às 03:00**, **Todo domingo às 04:00**, **Quando o servidor inicia**) ou digite o seu. Embaixo do campo, o painel descreve o agendamento em palavras.
+4. Defina o **Agendamento**: um **Agendamento cron** ou **A cada poucos segundos**.
+   - Para um **Agendamento cron**, escolha um comum (**A cada 5 minutos**, **A cada hora**, **Todo dia às 03:00**, **Todo domingo às 04:00**, **Quando o servidor inicia**) ou digite o seu. Embaixo do campo, o painel descreve o agendamento em palavras.
+   - Para **A cada poucos segundos**, escolha **5 segundos**, **10 segundos**, **15 segundos**, **20 segundos** ou **30 segundos**. Veja [A cada poucos segundos](#every-few-seconds).
 5. Informe o **Comando**: um comando de shell em uma linha, com até 2000 caracteres, rodado com `/bin/sh`.
 6. Deixe **Ativada** marcado e selecione **Salvar**.
 
@@ -95,11 +97,27 @@ Em cada campo, use `*` para todos os valores, uma lista como `1,15`, um interval
 
 ### Como as tarefas cron rodam {#how-cron-jobs-run}
 
-- O painel grava as tarefas em `/etc/cron.d/panel`, por isso o cron do sistema as roda mesmo quando o painel está parado. Não edite esse arquivo: o painel o reescreve.
+- O painel grava as tarefas em `/etc/cron.d/panel`, por isso o cron do sistema as roda mesmo quando o painel está parado. Só o root pode ler esse arquivo. Não o edite: o painel o reescreve. As tarefas que rodam a cada poucos segundos não ficam nele: veja abaixo.
 - A saída e os erros do comando são acrescentados ao log da tarefa, `/var/log/panel-cron/<id>.log`, que pertence ao usuário da tarefa.
-- Um `%` no comando funciona como foi digitado: o painel o escapa para o cron.
+- Um `%` no comando funciona como foi digitado: o painel o escapa para o cron. O próprio cron ainda interpreta um `\` seguido de `\` ou de `%`, então um comando assim pode se comportar de outro jeito numa tarefa por minuto do que com **Executar agora** ou numa tarefa [a cada poucos segundos](#every-few-seconds).
 - Uma tarefa para de rodar quando o usuário dela deixa de existir, por exemplo depois que você exclui o site.
 - Uma tarefa do usuário de um site não pode escutar em uma porta (ela ainda pode se conectar a qualquer lugar): veja o [filtro de portas](./security-check#bind-filter). As tarefas que rodam como root não são filtradas. Um programa que precisa continuar escutando deve ficar em [Programas em segundo plano](#background-programs), com as suas portas.
+
+### A cada poucos segundos {#every-few-seconds}
+
+O cron roda uma tarefa no máximo uma vez por minuto. Uma tarefa com **A cada poucos segundos** roda a cada 5, 10, 15, 20 ou 30 segundos. Na lista, o agendamento dela aparece como `@every 10s`.
+
+- Quem a roda é o systemd, com um timer próprio: `panel-cron-<id>.timer` inicia `panel-cron-<id>.service`. Como as outras tarefas, ela roda mesmo com o painel parado e depois de uma reinicialização.
+- Ela roda nos mesmos segundos de cada minuto: a cada 10 segundos significa aos :00, :10, :20, :30, :40 e :50. O intervalo não se desloca, não importa quanto tempo cada execução leve.
+- Duas execuções de uma tarefa nunca se sobrepõem. Quando uma execução leva mais que o intervalo, a próxima começa assim que ela termina.
+- Ela roda como as outras tarefas: com o usuário dela, com `/bin/sh`, na pasta pessoal do usuário, com o mesmo `PATH`, e a saída vai para o mesmo log. A tarefa de um site também tem o filtro de portas.
+- O comando fica guardado do jeito que você digitou em `/usr/local/lib/panel-cron/<id>.sh`, que só o root e o usuário da tarefa podem ler. Um `%` não precisa de escape.
+- Os programas que o comando deixa rodando em segundo plano são parados quando a execução termina.
+- **Executar agora** inicia o serviço da tarefa: se houver uma execução em andamento, ele espera por ela e mostra a saída, então duas execuções continuam sem se sobrepor.
+- Uma tarefa desativada não tem timer. Quando você exclui um site, as tarefas dele, com os timers, também são excluídas.
+- Entre duas execuções, a tarefa não gasta nada. Cada execução custa ao systemd uns 10 a 25 milissegundos de CPU para iniciá-la (uma tarefa a cada 5 segundos: bem menos de 1% de um núcleo) e não grava nenhuma linha no journal do sistema.
+
+Um programa que precisa rodar o tempo todo, ou com mais frequência que a cada 5 segundos, deve ficar em [Programas em segundo plano](#background-programs).
 
 ### Rodar, conferir e alterar uma tarefa {#run-check-and-change-a-job}
 

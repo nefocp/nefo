@@ -236,7 +236,7 @@ Kartu **Jail situs web**, di bawah tabel, menambahkan tiga jail yang membaca log
 |---|---|---|
 | **Login WordPress** (`nefo-wordpress`) | Permintaan POST ke `wp-login.php` dan `xmlrpc.php` yang dijawab dengan 200. WordPress menampilkan formulir lagi (200) setelah kata sandi salah, dan mengalihkan (302) setelah kata sandi benar, yang tidak dihitung. Satu permintaan `xmlrpc.php` bisa mencoba ratusan kata sandi. | 10 percobaan dalam 10 menit, diblokir selama 60 menit |
 | **Pemindai kerentanan** (`nefo-scan`) | Permintaan file yang hanya dicari penyerang, apa pun jawabannya: `.env`, `.git/`, `.svn/`, `.hg/`, `.DS_Store`, `.aws/`, `.ssh/`, `.htpasswd`, salinan `wp-config.php`, arsip cadangan seperti `backup.zip` atau `database.sql`, `eval-stdin.php`, dan `phpunit/`. Juga permintaan file PHP yang tidak ada (404). 404 lainnya, seperti gambar yang hilang, tidak dihitung. | 8 dalam 10 menit, 60 menit |
-| **Perlindungan kata sandi** (`nefo-auth`) | Nama pengguna atau kata sandi salah di situs web dengan [perlindungan kata sandi](./websites#suspend-redirect-or-password-protect-a-website), atau di folder yang dilindungi file `.htaccess` (HTTP 401 dengan nama pengguna). Permintaan pertama browser belum membawa nama pengguna dan tidak dihitung. | 10 dalam 10 menit, 60 menit |
+| **Perlindungan kata sandi** (`nefo-auth`) | Nama pengguna atau kata sandi salah di situs web dengan [perlindungan kata sandi](./websites#password-protected-folders), atau di folder yang dilindungi file `.htaccess` (HTTP 401 dengan nama pengguna). Permintaan pertama browser belum membawa nama pengguna dan tidak dihitung. | 10 dalam 10 menit, 60 menit |
 
 Untuk mengaktifkannya:
 
@@ -464,7 +464,7 @@ Buka **Situs web** → (situs) → **Blokir akses**.
 - **Batas laju (permintaan per detik per pengunjung, 0 = nonaktif)**: hanya menghitung permintaan PHP dan aplikasi, bukan gambar, CSS, atau skrip. Lonjakan hingga lima kali batas diizinkan; di atas itu, pengunjung mendapat HTTP 429. 10 cocok untuk sebagian besar situs web, dan nilai tertingginya 1000. Hanya Nginx yang punya pengaturan ini: di Apache dan OpenLiteSpeed pengaturan ini tidak ditampilkan.
 - **Alamat IP yang diblokir**: satu alamat atau rentang IPv4 atau IPv6 per baris, seperti `203.0.113.7` atau `198.51.100.0/24`, hingga 200 per situs web. Pengunjung yang diblokir mendapat HTTP 403.
 
-Pilih **Simpan**. Keduanya bekerja sendiri, tanpa firewall aplikasi web, dan di setiap jenis situs web, termasuk situs web reverse proxy. Tab yang sama punya **Perlindungan kata sandi**, yang dijelaskan di [Situs web](./websites#suspend-redirect-or-password-protect-a-website).
+Pilih **Simpan**. Keduanya bekerja sendiri, tanpa firewall aplikasi web, dan di setiap jenis situs web, termasuk situs web reverse proxy. Tab yang sama punya **Perlindungan kata sandi**, yang dijelaskan di [Situs web](./websites#password-protected-folders).
 
 Di balik proxy Cloudflare, setiap permintaan datang dari alamat Cloudflare, sehingga alamat pengunjung yang diblokir tidak pernah cocok dan batas laju menghitung semua pengunjung bersama-sama. Aktifkan **Pengunjung datang lewat proxy Cloudflare** di tab yang sama: lihat [Di balik proxy Cloudflare](./websites#behind-cloudflare-s-proxy).
 

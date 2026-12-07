@@ -66,7 +66,9 @@ Las tareas cron ejecutan comandos según una programación. Ve a **Tareas cron**
 1. Selecciona **Agregar tarea cron**.
 2. Escribe un **Nombre**, de hasta 100 caracteres.
 3. En **Ejecutar como**, elige como quién se ejecuta: root, o el usuario de un sitio web (que aparece con su dominio). Ejecuta las tareas de un sitio web como su propio usuario, y usa root solo para las tareas del servidor.
-4. Define la **Programación**. Elige una programación habitual (**Cada 5 minutos**, **Cada hora**, **Todos los días a las 03:00**, **Todos los domingos a las 04:00**, **Al iniciarse el servidor**) o escribe la tuya. Debajo del campo, el panel describe la programación con palabras.
+4. Define la **Programación**: una **Programación cron** o **Cada pocos segundos**.
+   - Para una **Programación cron**, elige una habitual (**Cada 5 minutos**, **Cada hora**, **Todos los días a las 03:00**, **Todos los domingos a las 04:00**, **Al iniciarse el servidor**) o escribe la tuya. Debajo del campo, el panel describe la programación con palabras.
+   - Para **Cada pocos segundos**, elige **5 segundos**, **10 segundos**, **15 segundos**, **20 segundos** o **30 segundos**. Consulta [Cada pocos segundos](#every-few-seconds).
 5. Escribe el **Comando**: un comando de shell en una línea, de hasta 2000 caracteres, que se ejecuta con `/bin/sh`.
 6. Deja **Activada** activado y selecciona **Guardar**.
 
@@ -95,11 +97,27 @@ En cada campo, usa `*` para todos los valores, una lista como `1,15`, un rango c
 
 ### Cómo se ejecutan las tareas cron {#how-cron-jobs-run}
 
-- El panel escribe las tareas en `/etc/cron.d/panel`, así que el cron del sistema las ejecuta aunque el panel esté detenido. No edites ese archivo: el panel lo reescribe.
+- El panel escribe las tareas en `/etc/cron.d/panel`, así que el cron del sistema las ejecuta aunque el panel esté detenido. Solo root puede leer ese archivo. No lo edites: el panel lo reescribe. Las tareas que se ejecutan cada pocos segundos no están en él: consulta más abajo.
 - La salida y los errores del comando se agregan al registro de la tarea, `/var/log/panel-cron/<id>.log`, que pertenece al usuario de la tarea.
-- Un `%` en el comando funciona tal como lo escribes: el panel lo escapa para cron.
+- Un `%` en el comando funciona tal como lo escribes: el panel lo escapa para cron. Cron, por su parte, sigue interpretando un `\` seguido de `\` o de `%`, así que un comando así puede comportarse de otra forma en una tarea por minutos que con **Ejecutar ahora** o en una tarea [cada pocos segundos](#every-few-seconds).
 - Una tarea deja de ejecutarse cuando su usuario ya no existe, por ejemplo después de eliminar el sitio web.
 - Una tarea del usuario de un sitio web no puede escuchar en un puerto (sí puede conectarse a cualquier lugar): consulta el [filtro de puertos](./security-check#bind-filter). Las tareas que se ejecutan como root no se filtran. Un programa que debe seguir escuchando va en [Programas en segundo plano](#background-programs), con sus puertos.
+
+### Cada pocos segundos {#every-few-seconds}
+
+Cron ejecuta una tarea como mucho una vez por minuto. Una tarea con **Cada pocos segundos** se ejecuta, en cambio, cada 5, 10, 15, 20 o 30 segundos. En la lista, su programación aparece como `@every 10s`.
+
+- La ejecuta systemd, con un temporizador propio: `panel-cron-<id>.timer` inicia `panel-cron-<id>.service`. Como las demás tareas, se ejecuta aunque el panel esté detenido y después de un reinicio.
+- Se ejecuta en los mismos segundos de cada minuto: cada 10 segundos significa a los :00, :10, :20, :30, :40 y :50. El intervalo no se desplaza, dure lo que dure cada ejecución.
+- Dos ejecuciones de una tarea nunca se solapan. Si una ejecución dura más que el intervalo, la siguiente empieza en cuanto termina.
+- Se ejecuta como las demás tareas: con su usuario, con `/bin/sh`, en la carpeta personal del usuario, con el mismo `PATH`, y su salida va al mismo registro. La tarea de un sitio web también tiene el filtro de puertos.
+- El comando se guarda tal como lo escribiste en `/usr/local/lib/panel-cron/<id>.sh`, que solo pueden leer root y el usuario de la tarea. Un `%` no necesita escaparse.
+- Los programas que el comando deja ejecutándose en segundo plano se detienen cuando termina la ejecución.
+- **Ejecutar ahora** inicia el servicio de la tarea: si hay una ejecución en curso, espera a que termine y muestra su salida, así que dos ejecuciones siguen sin solaparse nunca.
+- Una tarea desactivada no tiene temporizador. Cuando eliminas un sitio web, sus tareas, temporizadores incluidos, se eliminan también.
+- Entre dos ejecuciones, la tarea no gasta nada. Cada ejecución le cuesta a systemd unos 10 a 25 milisegundos de CPU para iniciarla (una tarea cada 5 segundos: muy por debajo del 1 % de un núcleo), y no escribe ninguna línea en el diario del sistema.
+
+Un programa que debe ejecutarse todo el tiempo, o más a menudo que cada 5 segundos, va en [Programas en segundo plano](#background-programs).
 
 ### Ejecutar, revisar y cambiar una tarea {#run-check-and-change-a-job}
 

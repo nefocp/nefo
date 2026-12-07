@@ -50,11 +50,10 @@ type Site struct {
 	ProxyURL  string
 	ProxyOpts ProxyOptions
 	// Access: a suspended site answers 503; a redirect sends every request
-	// to RedirectURL; AuthUser/AuthHash (bcrypt) ask for a password.
+	// to RedirectURL. Password-protected folders and redirect rules are
+	// SiteRules (webrules.go).
 	Disabled    bool
 	RedirectURL string
-	AuthUser    string
-	AuthHash    string
 	// SFTP lets the site's Linux user sign in with SFTP, locked in the site's folder.
 	SFTP bool
 	// Rewrite is the rewrite preset ("" for the default rules) and
@@ -124,7 +123,7 @@ func proxyOptsJSON(o ProxyOptions, url string) string {
 }
 
 const siteCols = `id, domain, aliases, sys_user, php_version, ssl, force_https,
-	cert_not_before, cert_not_after, ssl_error, ssl_attempt_at, app, php_memory, php_upload, php_time, proxy_port, app_command, disabled, redirect_url, auth_user, auth_hash, sftp, rewrite, nginx_custom, ssl_source, ssl_dns, waf, rate_limit, blocked_ips, php_workers, php_pm, php_allow, custom_404, hotlink, hotlink_allow, expires_at, app_runtime, app_memory, note, hsts, hsts_subdomains, page_cache, created_at, proxy_url, proxy_opts`
+	cert_not_before, cert_not_after, ssl_error, ssl_attempt_at, app, php_memory, php_upload, php_time, proxy_port, app_command, disabled, redirect_url, sftp, rewrite, nginx_custom, ssl_source, ssl_dns, waf, rate_limit, blocked_ips, php_workers, php_pm, php_allow, custom_404, hotlink, hotlink_allow, expires_at, app_runtime, app_memory, note, hsts, hsts_subdomains, page_cache, created_at, proxy_url, proxy_opts`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -133,7 +132,7 @@ func scanSite(row scanner) (*Site, error) {
 	var aliases, proxyOpts string
 	var notBefore, notAfter, attempt, created, expires int64
 	err := row.Scan(&s.ID, &s.Domain, &aliases, &s.SysUser, &s.PHPVersion, &s.SSL, &s.ForceHTTPS,
-		&notBefore, &notAfter, &s.SSLError, &attempt, &s.App, &s.PHPMemory, &s.PHPUpload, &s.PHPTime, &s.ProxyPort, &s.AppCommand, &s.Disabled, &s.RedirectURL, &s.AuthUser, &s.AuthHash, &s.SFTP, &s.Rewrite, &s.NginxCustom, &s.SSLSource, &s.SSLDNS, &s.WAF, &s.RateLimit, &s.BlockedIPs, &s.PHPWorkers, &s.PHPPM, &s.PHPAllow, &s.Custom404, &s.Hotlink, &s.HotlinkAllow, &expires, &s.AppRuntime, &s.AppMemory, &s.Note, &s.HSTS, &s.HSTSSubdomains, &s.PageCache, &created, &s.ProxyURL, &proxyOpts)
+		&notBefore, &notAfter, &s.SSLError, &attempt, &s.App, &s.PHPMemory, &s.PHPUpload, &s.PHPTime, &s.ProxyPort, &s.AppCommand, &s.Disabled, &s.RedirectURL, &s.SFTP, &s.Rewrite, &s.NginxCustom, &s.SSLSource, &s.SSLDNS, &s.WAF, &s.RateLimit, &s.BlockedIPs, &s.PHPWorkers, &s.PHPPM, &s.PHPAllow, &s.Custom404, &s.Hotlink, &s.HotlinkAllow, &expires, &s.AppRuntime, &s.AppMemory, &s.Note, &s.HSTS, &s.HSTSSubdomains, &s.PageCache, &created, &s.ProxyURL, &proxyOpts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -228,7 +227,7 @@ func (s *Store) UpdateSite(ctx context.Context, site *Site) error {
 		`UPDATE sites SET aliases = ?, php_version = ?, ssl = ?, force_https = ?,
 			cert_not_before = ?, cert_not_after = ?, ssl_error = ?, ssl_attempt_at = ?, app = ?,
 			php_memory = ?, php_upload = ?, php_time = ?, proxy_port = ?, app_command = ?,
-			disabled = ?, redirect_url = ?, auth_user = ?, auth_hash = ?, sftp = ?,
+			disabled = ?, redirect_url = ?, sftp = ?,
 			rewrite = ?, nginx_custom = ?, ssl_source = ?, ssl_dns = ?,
 			waf = ?, rate_limit = ?, blocked_ips = ?, php_workers = ?, php_pm = ?, php_allow = ?,
 			custom_404 = ?, hotlink = ?, hotlink_allow = ?, expires_at = ?, app_runtime = ?, app_memory = ?,
@@ -237,7 +236,7 @@ func (s *Store) UpdateSite(ctx context.Context, site *Site) error {
 		strings.Join(site.Aliases, " "), site.PHPVersion, boolInt(site.SSL), boolInt(site.ForceHTTPS),
 		zeroOrUnix(site.CertNotBefore), zeroOrUnix(site.CertNotAfter), site.SSLError, zeroOrUnix(site.SSLAttemptAt), site.App,
 		site.PHPMemory, site.PHPUpload, site.PHPTime, site.ProxyPort, site.AppCommand,
-		boolInt(site.Disabled), site.RedirectURL, site.AuthUser, site.AuthHash, boolInt(site.SFTP),
+		boolInt(site.Disabled), site.RedirectURL, boolInt(site.SFTP),
 		site.Rewrite, site.NginxCustom, site.SSLSource, boolInt(site.SSLDNS),
 		site.WAF, site.RateLimit, site.BlockedIPs, site.PHPWorkers, site.PHPPM, site.PHPAllow,
 		boolInt(site.Custom404), boolInt(site.Hotlink), site.HotlinkAllow, zeroOrUnix(site.ExpiresAt), site.AppRuntime, site.AppMemory,

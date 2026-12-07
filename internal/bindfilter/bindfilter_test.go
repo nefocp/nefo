@@ -400,3 +400,23 @@ func TestProbeResult(t *testing.T) {
 		}
 	}
 }
+
+func TestSliceOf(t *testing.T) {
+	for cg, want := range map[string]string{
+		"/system.slice/system-panelcron.slice/panel-cron-filter.service": "/system.slice/system-panelcron.slice",
+		"/system.slice/system-a.slice/x.service":                         "/system.slice/system-a.slice",
+		"/system.slice/panel-cron-filter.service":                        "",
+		"/system.slice/system-.slice/x.service":                          "",
+		"/system.slice/system-a.slice/b.slice/x.service":                 "",
+		"/user.slice/system-a.slice/x.service":                           "",
+		"/system-a.slice/x.service":                                      "",
+		"/init.scope":                                                    "",
+		"/":                                                              "",
+		"/system.slice/system-a.service/x.service":                       "",
+	} {
+		got, err := sliceOf(cg)
+		if got != want || (err == nil) != (want != "") {
+			t.Errorf("sliceOf(%q) = %q, %v; want %q", cg, got, err, want)
+		}
+	}
+}

@@ -282,11 +282,58 @@ En OpenLiteSpeed, la pestaña indica que LSCache, su propia caché de páginas, 
 
 **Suspender.** Desactiva el interruptor de la columna **En ejecución** de la lista, o **Sitio web en ejecución** en la pestaña **Resumen**. Los visitantes reciben entonces HTTP 503 con "This website is temporarily unavailable." Los archivos y los ajustes se conservan, y el certificado se sigue renovando. Para suspender varios sitios, márcalos, elige **Suspender** en **Acción masiva** y haz clic en **Aplicar**; **Reactivar** los vuelve a activar.
 
-**Redirigir.** En la pestaña **Redirección**, marca **Redirigir todas las solicitudes a otra dirección** y escribe la **Dirección**, como `https://example.org`. Es una redirección permanente (301) que conserva la ruta: `/page` va a la dirección nueva seguida de `/page`. Una redirección solo funciona mientras el sitio web está en ejecución.
+**Redirigir.** En la pestaña **Redirección**, marca **Redirigir todas las solicitudes a otra dirección** y escribe la **Dirección**, como `https://example.org`. Es una redirección permanente (301) que conserva la ruta: `/page` va a la dirección nueva seguida de `/page`. Una redirección solo funciona mientras el sitio web está en ejecución. Mientras está activa, tiene prioridad sobre las [reglas de redirección](#redirect-rules) de debajo.
 
-**Contraseña.** En la pestaña **Bloquear acceso**, en **Protección con contraseña**, marca **Proteger con contraseña** y escribe un **Nombre de usuario** y una **Contraseña** de 8 a 72 caracteres. El navegador los pide entonces antes de mostrar el sitio. Más adelante, deja la contraseña vacía para conservar la actual. La validación de Let's Encrypt y los webhooks de Git siguen llegando al sitio.
+**Contraseña.** En la pestaña **Bloquear acceso**, **Protección con contraseña** lista las carpetas que piden un nombre de usuario y una contraseña antes de abrirse; `/` es todo el sitio web: consulta [Carpetas protegidas con contraseña](#password-protected-folders).
 
 La misma pestaña bloquea direcciones IP y, en Nginx, limita las solicitudes por visitante: consulta [Seguridad](./security#rate-limit-and-blocked-addresses). Para dejar fuera países enteros, consulta [Bloqueo por país](./website-protection#block-or-allow-countries). Para un sitio web detrás del proxy de Cloudflare, consulta la sección siguiente.
+
+### Reglas de redirección {#redirect-rules}
+
+Debajo de la redirección de todo el sitio web, la pestaña **Redirección** tiene **Reglas de redirección**: envían algunas direcciones del sitio web a otro lugar, por ejemplo una página antigua a su dirección nueva, una sección que se mudó a otro sitio o un alias al dominio principal. Haz clic en **Añadir una regla**:
+
+- **Dirección de este sitio web**: una ruta que empieza por `/`, como `/old-page`. Puede usar letras, números, `. _ ~ - /` y `%XX` (la forma en que los navegadores envían otros caracteres: `/café` es `/caf%C3%A9`), y distingue mayúsculas de minúsculas. Elige **Solo esta dirección**, o **Esta dirección y todo lo que hay debajo**: `/blog` es entonces `/blog`, `/blog/` y `/blog/post`, pero no `/blogroll`.
+- **Dominio**, cuando el sitio web tiene alias: **Todos los dominios de este sitio web**, o uno de ellos, por ejemplo para enviar todo lo de `old-alias.com` a `https://example.com`.
+- **Enviar a**: una dirección completa, como `https://example.org/page`, o una ruta de este sitio web, como `/new-page`, que conserva el dominio que usó el visitante. Con **Esta dirección y todo lo que hay debajo**, marca **Añadir el resto de la dirección al destino (/blog/post va a …/post)** para conservar lo que sigue: `/blog/2024/post` enviado a `https://news.example.org` va a `https://news.example.org/2024/post`. Enviado a `/`, el resto pierde las barras de más del principio: `/go//x` va a `/x`, en este sitio web.
+- **Tipo de redirección**: **301 · movida para siempre** (la predeterminada), **302 · movida por ahora**, y **307 · movida por ahora, mismo método** y **308 · movida para siempre, mismo método**, que mantienen el `POST` de un formulario como `POST`.
+- **Conservar la cadena de consulta (?page=2)**, activada de forma predeterminada, añade la cadena de consulta del visitante al destino, detrás de la del propio destino con `&` cuando tiene una.
+
+Se usa la primera regla que coincide: sube o baja una regla con sus flechas. El icono de la flecha hacia fuera abre la dirección de la regla en una pestaña nueva, para probarla. Un sitio web puede tener hasta 100 reglas.
+
+- Las reglas funcionan en todos los tipos de sitio web, incluidos los de proxy inverso y los de aplicación. Las responde el propio servidor web, antes que PHP, la aplicación o el upstream, y antes que la contraseña de una [carpeta protegida](#password-protected-folders).
+- En Nginx y Apache, una regla responde antes de que se comprueben las direcciones bloqueadas del sitio web: una dirección bloqueada que abre la dirección de una regla recibe la redirección, nunca una página del sitio web. En OpenLiteSpeed recibe 403. Un país bloqueado recibe 403 en Nginx y OpenLiteSpeed, y la redirección en Apache.
+- La validación de Let's Encrypt (`/.well-known/acme-challenge/`) y el [webhook de Git](./git-deploy) nunca se redirigen: una regla para ellos se rechaza, y una regla para `/` y todo lo que hay debajo los deja fuera.
+- Se rechaza una regla que enviaría a los visitantes de vuelta a su propia dirección en este sitio web, una y otra vez.
+- Las reglas no se aplican mientras el sitio web está suspendido o mientras **Redirigir todas las solicitudes a otra dirección** está activo.
+- Lo que cuestan: nada mientras el sitio web no tiene ninguna. Con reglas, el servidor web compara cada solicitud con ellas por orden: con 100 reglas, una solicitud tardó menos de 0,1 ms más en nuestras pruebas, en cada servidor web. Guardar la lista recarga el servidor web, en un segundo más o menos, como los demás ajustes del sitio web.
+
+### Carpetas protegidas con contraseña {#password-protected-folders}
+
+En la pestaña **Bloquear acceso**, **Protección con contraseña** lista las carpetas que piden un nombre de usuario y una contraseña antes de abrirse. Haz clic en **Proteger una carpeta**:
+
+- **Carpeta**: una ruta como `/admin/`, o `/` para todo el sitio web. Puede usar letras, números y `. _ ~ - /`, sin `..`, `//` ni una carpeta oculta como `/.well-known`; `/admin` y `/admin/` son la misma carpeta, que no tiene por qué existir todavía. Todo lo que hay debajo pide la contraseña: `/admin`, `/admin/`, `/admin/sub/file.txt`, los archivos PHP como `/admin/index.php`, y las solicitudes a la aplicación o al upstream de los sitios web de aplicación y de proxy inverso.
+- **Usuarios**: hasta 20, cada uno con un **Nombre de usuario** y una **Contraseña** de 8 a 72 caracteres. **Añadir un usuario** añade uno y el icono de la papelera quita uno. Para dar a un usuario una contraseña nueva, escríbela: una contraseña vacía (**Sin cambios**) se queda como está, así que no hace falta volver a escribir a los demás usuarios.
+- **Direcciones abiertas dentro de esta carpeta** (opcional): hasta 5 direcciones dentro de la carpeta que se abren sin la contraseña, una por línea.
+
+Un sitio web puede proteger hasta 20 carpetas. La lista muestra cada carpeta con sus usuarios: el lápiz la edita y el icono de la papelera deja de protegerla. El panel solo guarda un hash de cada contraseña (bcrypt, como lo hace `htpasswd -B`), y la API muestra los nombres de usuario, nunca los hashes.
+
+**WordPress.** Para poner una contraseña antes del escritorio de WordPress, protege `/wp-admin/`. El diálogo marca entonces **Dejar abierto /wp-admin/admin-ajax.php (los plugins de WordPress lo llaman desde las páginas públicas)**: los formularios de contacto, los carritos y muchos otros plugins lo llaman desde el sitio público y dejan de funcionar sin él. La página de acceso, `wp-login.php`, no está en `/wp-admin/`: las [jails de los sitios web](./security#website-jails) bloquean las direcciones que intentan adivinar sus contraseñas.
+
+- La validación de Let's Encrypt y los webhooks de Git siguen llegando al sitio web: se rechazan las carpetas bajo `/.well-known/` y `/.panel/`.
+- La contraseña se pide antes de que respondan la caché de páginas, PHP, la aplicación o el upstream: una página protegida nunca sale de la caché sin ella. El bloqueo por país, las direcciones bloqueadas, el límite de solicitudes, el firewall web y [Detrás del proxy de Cloudflare](#behind-cloudflare-s-proxy) se aplican como al resto del sitio web.
+- Un sitio web suspendido responde 503 con o sin contraseña. Con **Redirigir todas las solicitudes a otra dirección** activo, todas las direcciones van a la nueva.
+- Las contraseñas incorrectas cuentan para la [jail de Protección con contraseña](./security#website-jails).
+- El navegador del visitante envía el usuario y la contraseña de la carpeta con cada solicitud, así que el código del sitio web (PHP, la aplicación o el upstream) puede leerlos, como antes de 0.28: no uses una contraseña que también uses en otro lugar.
+- Nginx y Apache comparan el nombre de la carpeta sin distinguir mayúsculas de minúsculas: `/Admin/` pide la contraseña de `/admin/`.
+- Carpetas dentro de carpetas: una carpeta dentro de otra pide sus propios usuarios. Cuando el sitio web pasa una solicitud a un archivo de la carpeta exterior (los enlaces permanentes de WordPress pasan todas las direcciones a `/index.php`), también se pide la contraseña de la carpeta exterior.
+- La contraseña de todo el sitio de las versiones anteriores a 0.28 es ahora la carpeta `/`, con el mismo usuario y la misma contraseña. Una contraseña puesta antes de 0.28 se comprueba más despacio en Nginx y Apache: vuelve a ponerla, aunque sea la misma, para que vaya más rápido.
+
+En OpenLiteSpeed:
+
+- Escribe el nombre de la carpeta con sus mayúsculas y minúsculas exactas: las otras formas, como `/Admin/` en lugar de `/admin/`, se rechazan (403).
+- Dentro de una carpeta protegida no se aplican las reglas de reescritura de los archivos `.htaccess`, así que una dirección que solo existe gracias a ellas responde 404 allí.
+- **Direcciones abiertas dentro de esta carpeta** funciona en los sitios web PHP y estáticos, para archivos que existen.
+- Una carpeta creada después de protegerla pide la contraseña al momento, pero muestra sus páginas tras la siguiente revisión de los archivos del sitio web, en 2 minutos como máximo (o enseguida si vuelves a guardar las carpetas).
 
 ## Detrás del proxy de Cloudflare {#behind-cloudflare-s-proxy}
 
@@ -403,6 +450,7 @@ La pestaña muestra el estado y la última comprobación, la disponibilidad en 2
 La copia recibe:
 
 - un sitio web nuevo del mismo tipo (la misma versión de PHP, estático, o un proxy inverso a la misma dirección con las mismas opciones) con su propio usuario de Linux, la misma aplicación, los mismos ajustes de PHP, reglas de reescritura y directivas propias. En tus directivas, la carpeta del sitio web anterior se reemplaza por la nueva;
+- las mismas [carpetas protegidas con contraseña](#password-protected-folders), con los mismos usuarios y contraseñas, y las mismas [reglas de redirección](#redirect-rules), salvo las de un alias (la copia no tiene ninguno). Un destino que es una dirección completa en el dominio del sitio web antiguo o en uno de sus alias lleva ahora al dominio de la copia, con la misma ruta y la misma cadena de consulta, y el registro de la tarea anota cada cambio; los demás destinos se quedan como están;
 - una copia de la carpeta del sitio web `/var/www/example.com`, propiedad del usuario nuevo, sin `logs`, `tmp` ni la clave de despliegue de Git (`.ssh`). Los enlaces simbólicos se copian como enlaces; un enlace a un lugar dentro de la carpeta del sitio web anterior lleva ahora al mismo lugar en la nueva. En `public/.user.ini` la carpeta anterior se reemplaza por la nueva;
 - por cada base de datos vinculada, MariaDB, MySQL o PostgreSQL, una base de datos y un usuario nuevos del mismo tipo con una copia de sus datos, vinculados al sitio web nuevo;
 - los programas en segundo plano del sitio web, detenidos (consulta más abajo).
@@ -427,7 +475,8 @@ La copia del sitio web de una aplicación Docker es un sitio web nuevo con una i
 - la misma versión e imágenes que el original (también cuando la Tienda de aplicaciones tiene una más reciente), con sus propios contenedores y puertos, y los mismos límites de memoria;
 - una copia de los datos de la aplicación desde `/var/lib/panel-apps/<name>`, hecha con el original detenido: Nefo lo detiene, copia los datos y lo vuelve a iniciar enseguida. En la copia, los archivos del usuario del sitio web original pertenecen al usuario del sitio web nuevo;
 - las mismas cuentas y contraseñas que el original (los datos copiados se crearon con ellas), que aparecen en **Tienda de aplicaciones** → **Instaladas** como en cualquier aplicación;
-- la dirección de la aplicación cambiada al dominio nuevo, en las aplicaciones que la toman del panel (`url`, `DOMAIN` y ajustes similares de la aplicación). Si la aplicación guarda su dirección en sus propios ajustes, cámbiala allí.
+- la dirección de la aplicación cambiada al dominio nuevo, en las aplicaciones que la toman del panel (`url`, `DOMAIN` y ajustes similares de la aplicación). Si la aplicación guarda su dirección en sus propios ajustes, cámbiala allí;
+- las mismas carpetas protegidas con contraseña y reglas de redirección, como en los demás sitios web.
 
 Primero, Nefo comprueba la memoria y el disco que necesita la copia (más o menos el tamaño de los datos de la aplicación, más 512 MB).
 
@@ -443,11 +492,11 @@ Una copia de una aplicación de monitoreo como Uptime Kuma comprueba los mismos 
 
 ### WordPress {#wordpress}
 
-Un sitio WordPress se copia como una [copia de staging](./wordpress#make-a-staging-copy): su base de datos siempre se copia, `wp-config.php` apunta a la copia y la dirección del sitio se reemplaza en todas partes, así que la copia funciona de inmediato. Se pide a los buscadores que no la indexen; si la copia es un sitio web independiente, cámbialo en WordPress en **Settings → Reading**. A diferencia de una copia de staging, un clon no se puede pasar de vuelta al sitio web del que salió.
+Un sitio WordPress se copia como una [copia de staging](./wordpress#make-a-staging-copy): su base de datos siempre se copia, `wp-config.php` apunta a la copia y la dirección del sitio se reemplaza en todas partes, así que la copia funciona de inmediato. Se pide a los buscadores que no la indexen; si la copia es un sitio web independiente, cámbialo en WordPress en **Settings → Reading**. A diferencia de una copia de staging, un clon no se puede pasar de vuelta al sitio web del que salió. Las carpetas protegidas con contraseña y las reglas de redirección se copian como en los demás sitios web.
 
 ### Lo que no se copia {#not-copied}
 
-Los alias, el certificado, la protección con contraseña, las redirecciones y los ajustes del firewall, el bloqueo por país, el bloqueo de archivos, el ajuste del proxy de Cloudflare, las tareas cron, los ajustes de despliegue con Git, el acceso SFTP, el monitoreo y las programaciones de copias de seguridad.
+Los alias, el certificado, la redirección de todo el sitio web, los ajustes del firewall, el bloqueo por país, el bloqueo de archivos, el ajuste del proxy de Cloudflare, las tareas cron, los ajustes de despliegue con Git, el acceso SFTP, el monitoreo y las programaciones de copias de seguridad.
 
 Si un paso falla, Nefo quita todo lo que creó para la copia: el sitio web, su usuario de Linux, las bases de datos nuevas, los programas en segundo plano copiados y, en una aplicación Docker, los contenedores nuevos y sus datos. El original sigue funcionando.
 
@@ -477,7 +526,7 @@ Sin la copia de seguridad, los archivos del sitio web (y sus bases de datos, si 
 
 Sí, con la copia de seguridad hecha antes de la eliminación (o con cualquier otra copia de seguridad del sitio web). En la página **Copias de seguridad**, restaura la copia `…_before-delete_…` y escribe el dominio para confirmar. La restauración vuelve a crear el sitio web con su dominio, sus alias, su versión de PHP, sus reglas de reescritura, sus archivos y sus bases de datos. Una base de datos que se eliminó vuelve con la contraseña que tenía, que nombran los archivos restaurados; una base de datos que conservaste se vuelve a vincular al sitio web.
 
-No se vuelven a crear: el certificado (obtén uno nuevo en la pestaña **SSL / HTTPS**), las tareas cron, el acceso SFTP, los programas en segundo plano, las redirecciones y la protección con contraseña. Consulta [Restaurar en un servidor nuevo](./restore-new-server#restoring-a-website-that-doesn-t-exist-here) para ver lo que crea la restauración.
+No se vuelven a crear: el certificado (obtén uno nuevo en la pestaña **SSL / HTTPS**), las tareas cron, el acceso SFTP, los programas en segundo plano y la redirección de todo el sitio web. Las copias hechas por Nefo 0.28 o posterior traen de vuelta las carpetas protegidas con contraseña y las reglas de redirección del sitio web; restaurar una copia en un sitio web que existe deja sus carpetas y reglas como están. Consulta [Restaurar en un servidor nuevo](./restore-new-server#restoring-a-website-that-doesn-t-exist-here) para ver lo que crea la restauración.
 
 Las copias de seguridad hechas con Nefo 0.24.1 o posterior registran el tipo del sitio web, así que un sitio web de aplicación (Node.js, Python, Java) vuelve con su entorno de ejecución, su comando de inicio, su puerto y su límite de memoria, y un sitio web de proxy inverso, con su dirección y sus opciones; primero instala el entorno de ejecución de la aplicación en la página **Software**. Las copias hechas con versiones anteriores solo registran la versión de PHP, así que un sitio web así vuelve como sitio web estático: primero vuelve a crearlo con el mismo dominio y el mismo tipo, y luego restaura. En una aplicación Docker, vuelve a instalar la aplicación en el mismo dominio desde la **Tienda de aplicaciones** y luego restaura su copia de seguridad del tipo **Aplicación**.
 
@@ -487,7 +536,7 @@ Nefo quita:
 
 - la carpeta del sitio web `/var/www/example.com` con todos sus archivos, incluidos un repositorio Git y su clave de despliegue
 - el usuario y el grupo de Linux, y el acceso SFTP
-- la configuración del servidor web, el archivo de contraseñas y tus propias directivas
+- la configuración del servidor web, los archivos de contraseñas y tus propias directivas
 - el pool de PHP-FPM, el servicio de la aplicación o la aplicación Docker con sus contenedores, datos e imágenes sin usar
 - el certificado, la caché de páginas y los registros del servidor web del sitio
 - los programas en segundo plano del sitio web, las tareas cron que se ejecutan como su usuario, sus programaciones de copias de seguridad, su monitoreo y sus ajustes de despliegue con Git

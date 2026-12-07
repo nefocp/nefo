@@ -137,15 +137,15 @@ Bản sao lưu của một website mang lại file và database của nó. Nhữ
 Nó chứa:
 
 - phần mềm đã cài: web server, các phiên bản PHP, MariaDB hoặc MySQL, PostgreSQL, Redis, các phiên bản Node.js, Docker, fail2ban;
-- danh sách website, database và ứng dụng, và với mỗi website, những thiết lập mà bản sao lưu riêng của nó không mang theo: giới hạn PHP, bảo vệ bằng mật khẩu, chuyển hướng, HTTPS và HSTS, bộ nhớ đệm trang, các lớp bảo vệ và địa chỉ bị chặn, chứng chỉ kèm khóa riêng tư, khóa SFTP, triển khai Git kèm secret webhook, giám sát hoạt động, quyền truy cập Redis, PHP slow log và giới hạn thời gian chạy, và việc kiểm tra hạn tên miền có bỏ qua website hay không;
-- cron job, chương trình chạy nền, các quy tắc tường lửa, chuyển tiếp cổng và việc tường lửa có đang bật hay không, jail cho website, chặn quốc gia và lịch quét định kỳ mọi website, các kênh cảnh báo và báo cáo hằng ngày, các kho lưu trữ từ xa kèm khóa của chúng, các lịch sao lưu, các tài khoản nhà cung cấp DNS kèm thông tin xác thực, mail relay, và thời gian giữ lịch sử giám sát và database đã xóa.
+- danh sách website, database và ứng dụng, và với mỗi website, những thiết lập mà bản sao lưu riêng của nó không mang theo: giới hạn PHP, chuyển hướng cả website, các thư mục được bảo vệ bằng mật khẩu và luật chuyển hướng (từ 0.28, bản sao lưu riêng của website cũng mang theo chúng), HTTPS và HSTS, bộ nhớ đệm trang, các lớp bảo vệ và địa chỉ bị chặn, chứng chỉ kèm khóa riêng tư, khóa SFTP, triển khai Git kèm secret webhook, giám sát hoạt động, quyền truy cập Redis, PHP slow log và giới hạn thời gian chạy, và việc kiểm tra hạn tên miền có bỏ qua website hay không;
+- cron job, chương trình chạy nền, các quy tắc tường lửa, chuyển tiếp cổng và việc tường lửa có đang bật hay không, jail cho website, chặn quốc gia và lịch quét định kỳ mọi website, các kênh cảnh báo và báo cáo hằng ngày, các kho lưu trữ từ xa kèm khóa của chúng, các lịch sao lưu, các tài khoản nhà cung cấp DNS kèm thông tin xác thực, mail relay, các mạng Docker bạn đã tạo và các registry Docker riêng kèm thông tin đăng nhập, và thời gian giữ lịch sử giám sát và database đã xóa.
 
 Nó không bao giờ chứa tài khoản quản trị của panel (mật khẩu và khóa xác thực hai lớp), các phiên đăng nhập, API key, hay `/etc/nefo/config.json` với cổng, đường dẫn bí mật, TLS của panel và các khóa dùng để ký phiên đăng nhập: máy chủ mới giữ những thứ của riêng nó. Mật khẩu SFTP và khóa triển khai (deploy key) của Git cũng không có trong đó.
 
 Sao lưu nó như mọi loại khác: **Sao lưu ngay** → **Thiết lập panel**, hoặc một lịch. Một lịch sao lưu thiết lập panel hằng ngày, tải lên kho cùng chỗ với một lịch cho **Tất cả website**, sẽ giữ trên kho mọi thứ mà một máy chủ mới cần. File sao lưu này nhỏ, phần lớn là chứng chỉ: vài kilobyte cho mỗi website, tạo xong trong một hai giây.
 
 ::: warning
-Thiết lập panel chứa các bí mật: khóa riêng tư của chứng chỉ, khóa của các kho lưu trữ, token của các kênh cảnh báo, thông tin xác thực của các nhà cung cấp DNS. Như các bản sao lưu khác, trên máy chủ này chỉ root đọc được chúng. Hãy mã hóa các bản sao từ xa (xem [Mã hóa các bản sao](#encrypt-the-copies)).
+Thiết lập panel chứa các bí mật: khóa riêng tư của chứng chỉ, khóa của các kho lưu trữ, token của các kênh cảnh báo, thông tin xác thực của các nhà cung cấp DNS, mật khẩu của các registry Docker riêng. Như các bản sao lưu khác, trên máy chủ này chỉ root đọc được chúng. Hãy mã hóa các bản sao từ xa (xem [Mã hóa các bản sao](#encrypt-the-copies)).
 :::
 
 **Khôi phục trên máy chủ này** trên một bản sao lưu thiết lập panel không ghi đè thứ gì: nó liệt kê những gì bản sao lưu sẽ thiết lập ở đây, và chỉ áp dụng những gì bạn đánh dấu. Xem [Chuyển cả một máy chủ](./restore-new-server#move-a-whole-server).

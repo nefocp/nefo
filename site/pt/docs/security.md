@@ -236,7 +236,7 @@ O cartão **Jails dos sites**, embaixo da tabela, acrescenta três jails que lee
 |---|---|---|
 | **Login do WordPress** (`nefo-wordpress`) | Requisições POST a `wp-login.php` e `xmlrpc.php` respondidas com 200. O WordPress mostra o formulário de novo (200) depois de uma senha errada e redireciona (302) depois de uma certa, que não é contada. Uma única requisição ao `xmlrpc.php` pode testar centenas de senhas. | 10 tentativas em 10 minutos, bloqueio por 60 minutos |
 | **Scanners de vulnerabilidades** (`nefo-scan`) | Requisições de arquivos que só um atacante procura, seja qual for a resposta: `.env`, `.git/`, `.svn/`, `.hg/`, `.DS_Store`, `.aws/`, `.ssh/`, `.htpasswd`, cópias do `wp-config.php`, arquivos de backup como `backup.zip` ou `database.sql`, `eval-stdin.php` e `phpunit/`. Também requisições de arquivos PHP que não existem (404). Os outros 404, como uma imagem que falta, não são contados. | 8 em 10 minutos, 60 minutos |
-| **Proteção por senha** (`nefo-auth`) | Nomes de usuário ou senhas errados em um site com [proteção por senha](./websites#suspend-redirect-or-password-protect-a-website), ou em uma pasta que um arquivo `.htaccess` protege (HTTP 401 com um nome de usuário). A primeira requisição do navegador não leva nome de usuário e não é contada. | 10 em 10 minutos, 60 minutos |
+| **Proteção por senha** (`nefo-auth`) | Nomes de usuário ou senhas errados em um site com [proteção por senha](./websites#password-protected-folders), ou em uma pasta que um arquivo `.htaccess` protege (HTTP 401 com um nome de usuário). A primeira requisição do navegador não leva nome de usuário e não é contada. | 10 em 10 minutos, 60 minutos |
 
 Para ativá-las:
 
@@ -464,7 +464,7 @@ Vá até **Sites** → (site) → **Bloquear acesso**.
 - **Limite de requisições (por segundo, por visitante, 0 = desativado)**: conta só as requisições de PHP e de app, não as imagens, o CSS ou os scripts. Rajadas de até cinco vezes o limite são permitidas; acima disso, os visitantes recebem HTTP 429. 10 serve para a maioria dos sites, e o valor mais alto é 1000. Só o Nginx tem essa configuração: no Apache e no OpenLiteSpeed ela não aparece.
 - **Endereços IP bloqueados**: um endereço ou faixa IPv4 ou IPv6 por linha, como `203.0.113.7` ou `198.51.100.0/24`, até 200 por site. Os visitantes bloqueados recebem HTTP 403.
 
-Selecione **Salvar**. Os dois funcionam sozinhos, sem o firewall de aplicação web, e em todos os tipos de site, inclusive os de proxy reverso. A mesma aba tem a **Proteção por senha**, descrita em [Sites](./websites#suspend-redirect-or-password-protect-a-website).
+Selecione **Salvar**. Os dois funcionam sozinhos, sem o firewall de aplicação web, e em todos os tipos de site, inclusive os de proxy reverso. A mesma aba tem a **Proteção por senha**, descrita em [Sites](./websites#password-protected-folders).
 
 Atrás do proxy do Cloudflare, toda requisição vem dos endereços do Cloudflare, então o endereço de um visitante bloqueado nunca coincide e o limite de requisições conta todos os visitantes juntos. Ative **Os visitantes chegam pelo proxy do Cloudflare** na mesma aba: veja [Atrás do proxy do Cloudflare](./websites#behind-cloudflare-s-proxy).
 

@@ -278,17 +278,17 @@ const apacheBody = `
         ProxyFCGISetEnvIf "{{if .PHPSocket}}note('uds_path') != '{{.PHPSocket}}'{{else}}true{{end}}" SCRIPT_FILENAME /nonexistent
         ProxyFCGISetEnvIf "true" !PHP_VALUE
         ProxyFCGISetEnvIf "true" !PHP_ADMIN_VALUE
-{{- if or .AuthFile .BlockedIPs .GeoMode}}
-{{- if .AuthFile}}
+{{- if or .RootAuth .BlockedIPs .GeoMode}}
+{{- if .RootAuth}}
         AuthType Basic
         AuthName "Restricted"
         AuthBasicProvider file
-        AuthUserFile {{.AuthFile}}
+        AuthUserFile {{.RootAuth}}
 {{- end}}
         AuthMerging And
         Satisfy All
         <RequireAll>
-            Require {{if .AuthFile}}valid-user{{else}}all granted{{end}}
+            Require {{if .RootAuth}}valid-user{{else}}all granted{{end}}
 {{- if .BlockedIPs}}
             Require not ip {{join .BlockedIPs " "}}
 {{- end}}
@@ -296,6 +296,20 @@ const apacheBody = `
         </RequireAll>
 {{- end}}
     </Location>
+{{- range .ApacheProtect}}
+
+    # Password-protected folder {{.Path}} (Websites → Block access), with
+    # the blocked addresses and countries above (AuthMerging And).
+    <LocationMatch "{{.Regex}}">
+        AuthType Basic
+        AuthName "{{.Realm}}"
+        AuthBasicProvider file
+        AuthUserFile {{.File}}
+        AuthMerging And
+        Satisfy All
+        Require valid-user
+    </LocationMatch>
+{{- end}}
 {{- if .Files}}
 
     # Hide .git, .env and other dot files.
@@ -322,6 +336,18 @@ const apacheBody = `
 {{- if and .BodyLimit (or .Files .ProxyPort .Upstream)}}
     RewriteCond expr "%{HTTP:Content-Length} -gt {{.BodyLimit}}"
     RewriteRule ^ - [R=413,L]
+{{- end}}
+{{- if .Redirects}}
+
+    # Redirect rules (Websites → Redirect), on the path as sent: the first
+    # that matches wins.
+{{- range .Redirects}}
+{{- if .HostRe}}
+    RewriteCond %{HTTP_HOST} ^{{.HostRe}}(?::[0-9]+)?$ [NC]
+{{- end}}
+    RewriteCond %{THE_REQUEST} ^\S+\s+{{.PathRe}}
+    RewriteRule ^ {{.ApacheTarget}} [R={{.Code}},L,NE{{if .QSA}},QSA{{end}}]
+{{- end}}
 {{- end}}
 {{- if .Disabled}}
     ErrorDocument 503 "This website is temporarily unavailable."

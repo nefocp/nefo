@@ -236,7 +236,7 @@ La tarjeta **Jails de los sitios web**, debajo de la tabla, agrega tres jails qu
 |---|---|---|
 | **Inicio de sesión de WordPress** (`nefo-wordpress`) | Las solicitudes POST a `wp-login.php` y `xmlrpc.php` respondidas con 200. WordPress vuelve a mostrar el formulario (200) tras una contraseña incorrecta y redirige (302) tras una correcta, que no se cuenta. Una sola solicitud a `xmlrpc.php` puede probar cientos de contraseñas. | 10 intentos en 10 minutos, bloqueo de 60 minutos |
 | **Escáneres de vulnerabilidades** (`nefo-scan`) | Las solicitudes de archivos que solo busca un atacante, sea cual sea la respuesta: `.env`, `.git/`, `.svn/`, `.hg/`, `.DS_Store`, `.aws/`, `.ssh/`, `.htpasswd`, copias de `wp-config.php`, archivos de copia de seguridad como `backup.zip` o `database.sql`, `eval-stdin.php` y `phpunit/`. También las solicitudes de archivos PHP que no existen (404). Los demás 404, como una imagen que falta, no se cuentan. | 8 en 10 minutos, 60 minutos |
-| **Protección con contraseña** (`nefo-auth`) | Los nombres de usuario o las contraseñas incorrectos en un sitio web con [protección con contraseña](./websites#suspend-redirect-or-password-protect-a-website), o en una carpeta que protege un archivo `.htaccess` (HTTP 401 con un nombre de usuario). La primera solicitud del navegador no lleva nombre de usuario y no se cuenta. | 10 en 10 minutos, 60 minutos |
+| **Protección con contraseña** (`nefo-auth`) | Los nombres de usuario o las contraseñas incorrectos en un sitio web con [protección con contraseña](./websites#password-protected-folders), o en una carpeta que protege un archivo `.htaccess` (HTTP 401 con un nombre de usuario). La primera solicitud del navegador no lleva nombre de usuario y no se cuenta. | 10 en 10 minutos, 60 minutos |
 
 Para activarlos:
 
@@ -464,7 +464,7 @@ Ve a **Sitios web** → (sitio) → **Bloquear acceso**.
 - **Límite de solicitudes (solicitudes por segundo por visitante, 0 = desactivado)**: solo cuenta las solicitudes de PHP y de aplicaciones, no las imágenes, el CSS ni los scripts. Se permiten ráfagas de hasta cinco veces el límite; por encima, los visitantes reciben HTTP 429. 10 es adecuado para la mayoría de los sitios web, y el valor más alto es 1000. Solo Nginx tiene este ajuste: en Apache y OpenLiteSpeed no aparece.
 - **Direcciones IP bloqueadas**: una dirección o un rango IPv4 o IPv6 por línea, como `203.0.113.7` o `198.51.100.0/24`, hasta 200 por sitio web. Los visitantes bloqueados reciben HTTP 403.
 
-Selecciona **Guardar**. Ambos funcionan por sí solos, sin el firewall de aplicaciones web, y en todos los tipos de sitio web, incluidos los sitios web de proxy inverso. La misma pestaña tiene **Protección con contraseña**, que se describe en [Sitios web](./websites#suspend-redirect-or-password-protect-a-website).
+Selecciona **Guardar**. Ambos funcionan por sí solos, sin el firewall de aplicaciones web, y en todos los tipos de sitio web, incluidos los sitios web de proxy inverso. La misma pestaña tiene **Protección con contraseña**, que se describe en [Sitios web](./websites#password-protected-folders).
 
 Detrás del proxy de Cloudflare, todas las solicitudes vienen de direcciones de Cloudflare, así que la dirección de un visitante bloqueado nunca coincide y el límite de solicitudes cuenta a todos los visitantes juntos. Activa **Los visitantes llegan a través del proxy de Cloudflare** en la misma pestaña: consulta [Detrás del proxy de Cloudflare](./websites#behind-cloudflare-s-proxy).
 

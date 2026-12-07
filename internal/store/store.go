@@ -427,6 +427,34 @@ var migrations = []string{
 	// panel sees them running and fills in the ports they listen on
 	// (daemons.LearnPorts), or the administrator saves them.
 	`ALTER TABLE daemons ADD COLUMN ports TEXT;`,
+	// 35: credentials of private Docker
+	// registries (see registries.go, docker/registry.go): one per host
+	// ("ghcr.io", "registry.example.com:5000", "docker.io"), with the
+	// password or token in secret. Nothing else reads it until the
+	// administrator adds one.
+	`CREATE TABLE IF NOT EXISTS docker_registries (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		host       TEXT    NOT NULL UNIQUE,
+		username   TEXT    NOT NULL,
+		secret     TEXT    NOT NULL,
+		created_at INTEGER NOT NULL
+	);`,
+	// 36: each website's
+	// password-protected folders and redirect rules, as JSON (see
+	// webrules.go and hosting/webrules.go). The whole-site password of
+	// older versions (sites.auth_user, auth_hash) becomes the folder "/"
+	// with that one user, so visitors see no change; the old columns are
+	// emptied and no longer used.
+	`CREATE TABLE IF NOT EXISTS site_rules (
+		site_id   INTEGER PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE,
+		protect   TEXT    NOT NULL DEFAULT '',
+		redirects TEXT    NOT NULL DEFAULT ''
+	);
+	INSERT OR IGNORE INTO site_rules (site_id, protect)
+		SELECT id, json_array(json_object('id', lower(hex(randomblob(4))), 'path', '/',
+			'users', json_array(json_object('name', auth_user, 'hash', auth_hash))))
+		FROM sites WHERE auth_user <> '' AND auth_hash <> '';
+	UPDATE sites SET auth_user = '', auth_hash = '' WHERE auth_user <> '' OR auth_hash <> '';`,
 }
 
 // Open opens (and creates or upgrades) the database in dataDir.

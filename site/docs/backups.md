@@ -137,15 +137,15 @@ A website's backup brings back its files and databases. What the panel set up ar
 It holds:
 
 - the software that was installed: the web server, PHP versions, MariaDB or MySQL, PostgreSQL, Redis, Node.js versions, Docker, fail2ban;
-- the list of websites, databases and apps, and for each website the settings its own backup doesn't carry: PHP limits, password protection, redirects, HTTPS and HSTS, page cache, protection and blocked addresses, its certificate with the private key, its SFTP keys, its Git deploy with the webhook secret, its uptime monitoring, its Redis access, its PHP slow log and time limit, and whether the domain expiry check leaves it out;
-- cron jobs, background programs, the firewall's rules and port forwards and whether it was on, the website jails, country blocking and the malware scan schedule, the alert channels and the daily report, the remote storages with their keys, the backup schedules, the DNS provider accounts with their credentials, the mail relay, and how long the monitoring history and deleted databases are kept.
+- the list of websites, databases and apps, and for each website the settings its own backup doesn't carry: PHP limits, the redirect of the whole website, its password-protected folders and redirect rules (its own backup carries them too since 0.28), HTTPS and HSTS, page cache, protection and blocked addresses, its certificate with the private key, its SFTP keys, its Git deploy with the webhook secret, its uptime monitoring, its Redis access, its PHP slow log and time limit, and whether the domain expiry check leaves it out;
+- cron jobs, background programs, the firewall's rules and port forwards and whether it was on, the website jails, country blocking and the malware scan schedule, the alert channels and the daily report, the remote storages with their keys, the backup schedules, the DNS provider accounts with their credentials, the mail relay, the Docker networks you created and the private Docker registries with their credentials, and how long the monitoring history and deleted databases are kept.
 
 It never holds the panel's administrator account (its password and two-factor key), its sessions, its API keys, or `/etc/nefo/config.json` with the panel's port, entrance, TLS and the keys that sign sessions: a new server keeps its own. SFTP passwords and Git deploy keys aren't in it either.
 
 Back it up like any other kind: **Back up now** → **Panel settings**, or a schedule. A schedule for the panel settings every day, uploaded to the storage next to a schedule for **All websites**, keeps everything a new server needs on the storage. The archive is small, mostly the certificates: a few kilobytes for each website, made in a second or two.
 
 ::: warning
-The panel settings hold secrets: the certificates' private keys, the storages' keys, the alert channels' tokens, the DNS providers' credentials. Like the other backups, they are readable by root only on this server. Encrypt the remote copies (see [Encrypt the copies](#encrypt-the-copies)).
+The panel settings hold secrets: the certificates' private keys, the storages' keys, the alert channels' tokens, the DNS providers' credentials, the private Docker registries' passwords. Like the other backups, they are readable by root only on this server. Encrypt the remote copies (see [Encrypt the copies](#encrypt-the-copies)).
 :::
 
 **Restore on this server** on a panel settings backup doesn't overwrite anything: it lists what the backup would set up here, and applies only what you tick. See [Move a whole server](./restore-new-server#move-a-whole-server).

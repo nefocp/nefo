@@ -86,7 +86,7 @@ systemctl daemon-reload
 rm -rf /sys/fs/bpf/nefo
 ```
 
-The running services keep the filter until they restart. The units of app websites and background programs still have a line `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: once the panel's program is deleted, systemd skips that line, and they start without the filter.
+The running services keep the filter until they restart. The units of app websites, background programs and cron jobs that run every few seconds still have a line `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: once the panel's program is deleted, systemd skips that line, and they start without the filter.
 
 ## 6. Close the panel's port
 
@@ -143,6 +143,7 @@ While you used it, Nefo also created files outside its own folders. Remove only 
 |---|---|
 | `/var/backups/panel` | Backups kept on this server |
 | `/etc/cron.d/panel` and `/var/log/panel-cron` | Cron jobs created in the panel, and their logs. The jobs keep running until you delete the file. |
+| `/etc/systemd/system/panel-cron-*.timer` and `.service`, and `/usr/local/lib/panel-cron` | Cron jobs that run every few seconds. They keep running until you remove them with the commands below. |
 | `/var/lib/panel-trash` | Files deleted in the file manager, kept for 30 days |
 | `/var/lib/panel-quarantine` | Files moved aside by the malware scanner |
 | `/var/lib/panel-geoip` | The country database for country blocking, and Cloudflare's address list |
@@ -151,6 +152,15 @@ While you used it, Nefo also created files outside its own folders. Remove only 
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | SSH rules for the websites' accounts and SFTP |
 | `/etc/fail2ban/jail.d/panel.conf` and `/etc/fail2ban/filter.d/panel.conf` | fail2ban rules for SSH and the panel, if you installed fail2ban from the panel |
 | `/etc/ssh/sshd_config.d/00-panel.conf` | The SSH settings you saved in the panel |
+
+To stop and remove the cron jobs that run every few seconds:
+
+```sh
+systemctl stop 'panel-cron-*.timer' 'panel-cron-*.service' system-panelcron.slice
+rm -f /etc/systemd/system/panel-cron-*.timer /etc/systemd/system/panel-cron-*.service /etc/systemd/system/timers.target.wants/panel-cron-*.timer
+rm -rf /usr/local/lib/panel-cron
+systemctl daemon-reload
+```
 
 ::: warning SSH settings
 If you changed the SSH port or turned off password sign-in in the panel, those settings are in `/etc/ssh/sshd_config.d/00-panel.conf`. Deleting the file changes how you sign in over SSH once SSH restarts. Keep the file unless you know you want the default settings back, and test a new SSH session before you close the current one.

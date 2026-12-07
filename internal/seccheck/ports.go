@@ -24,8 +24,12 @@ type BindFilter struct {
 	Reason string
 	Detail string
 	// Unfiltered are the units that run website code without the filter
-	// now (PHP-FPM, cron, an app website, a background program).
+	// now (PHP-FPM, cron, an app website, a background program, the slice
+	// of the cron jobs every few seconds).
 	Unfiltered []string
+	// CronJobs: websites' users have cron jobs every few seconds, website
+	// code that runs even when no website has PHP or an app.
+	CronJobs bool
 	// Pending are the background programs that run without the filter
 	// until the panel has seen them running and knows their ports
 	// (programs made before the panel had the filter).
@@ -45,7 +49,7 @@ func init() {
 
 func checkSitePorts(c *runner) ([]Finding, bool) {
 	b := c.f.BindFilter
-	if b == nil || codeSites(c.f.Sites) == 0 {
+	if b == nil || (codeSites(c.f.Sites) == 0 && !b.CronJobs) {
 		return nil, false
 	}
 	if !b.Working {

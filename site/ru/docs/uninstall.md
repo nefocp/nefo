@@ -86,7 +86,7 @@ systemctl daemon-reload
 rm -rf /sys/fs/bpf/nefo
 ```
 
-Работающие службы сохраняют фильтр до своего перезапуска. В юнитах сайтов-приложений и фоновых программ остаётся строка `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: без программы systemd её пропускает, и они запускаются без фильтра.
+Работающие службы сохраняют фильтр до своего перезапуска. В юнитах сайтов-приложений, фоновых программ и заданий cron, которые выполняются каждые несколько секунд, остаётся строка `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: без программы systemd её пропускает, и они запускаются без фильтра.
 
 ## 6. Закройте порт панели {#_6-close-the-panel-s-port}
 
@@ -143,6 +143,7 @@ find /var/lib/nefo -mindepth 1 -maxdepth 1 ! -name certs -exec rm -rf {} +
 |---|---|
 | `/var/backups/panel` | Резервные копии, которые хранятся на этом сервере |
 | `/etc/cron.d/panel` и `/var/log/panel-cron` | Задания cron, созданные в панели, и их журналы. Задания продолжают выполняться, пока вы не удалите файл. |
+| `/etc/systemd/system/panel-cron-*.timer` и `.service`, а также `/usr/local/lib/panel-cron` | Задания cron, которые выполняются каждые несколько секунд. Они продолжают выполняться, пока вы не удалите их командами ниже. |
 | `/var/lib/panel-trash` | Файлы, удалённые в файловом менеджере; хранятся 30 дней |
 | `/var/lib/panel-quarantine` | Файлы, которые антивирусный сканер убрал в карантин |
 | `/var/lib/panel-geoip` | База данных стран для блокировки по странам и список адресов Cloudflare |
@@ -151,6 +152,15 @@ find /var/lib/nefo -mindepth 1 -maxdepth 1 ! -name certs -exec rm -rf {} +
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | Правила SSH для учётных записей сайтов и SFTP |
 | `/etc/fail2ban/jail.d/panel.conf` и `/etc/fail2ban/filter.d/panel.conf` | Правила fail2ban для SSH и панели, если вы установили fail2ban из панели |
 | `/etc/ssh/sshd_config.d/00-panel.conf` | Настройки SSH, которые вы сохранили в панели |
+
+Чтобы остановить и удалить задания cron, которые выполняются каждые несколько секунд:
+
+```sh
+systemctl stop 'panel-cron-*.timer' 'panel-cron-*.service' system-panelcron.slice
+rm -f /etc/systemd/system/panel-cron-*.timer /etc/systemd/system/panel-cron-*.service /etc/systemd/system/timers.target.wants/panel-cron-*.timer
+rm -rf /usr/local/lib/panel-cron
+systemctl daemon-reload
+```
 
 ::: warning Настройки SSH
 Если вы меняли порт SSH или выключали вход по паролю в панели, эти настройки находятся в `/etc/ssh/sshd_config.d/00-panel.conf`. Удаление файла изменит способ входа по SSH после перезапуска SSH. Оставьте файл, если не уверены, что хотите вернуть настройки по умолчанию, и проверьте новый сеанс SSH, прежде чем закрывать текущий.

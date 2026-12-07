@@ -45,10 +45,10 @@ type Host struct {
 	// removes it with its files and background programs.
 	CreateSite func(ctx context.Context, from *store.Site, domain string) (*store.Site, error)
 	DeleteSite func(ctx context.Context, site *store.Site) error
-	// CopySettings gives the new site the app, PHP settings and rewrite
-	// preset of from, and the directives given (from's own, with its folder
-	// replaced by the new one). Its errors are warnings: the copy works
-	// without them.
+	// CopySettings gives the new site the app, PHP settings, rewrite
+	// preset, password-protected folders and redirect rules of from, and the
+	// directives given (from's own, with its folder replaced by the new
+	// one). Its errors are warnings: the copy works without them.
 	CopySettings func(ctx context.Context, from, to *store.Site, directives string, lg Logger) error
 	// StartApp gives an app website's copy the runtime of from and its
 	// start command (command, with from's folder replaced by the new one),

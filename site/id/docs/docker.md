@@ -1,11 +1,11 @@
 ---
 title: Docker
-description: Jalankan kontainer dan proyek Compose, buka terminal di dalam kontainer, kelola image, dan tempatkan kontainer di situs web di balik reverse proxy.
+description: Jalankan kontainer dan proyek Compose, buka terminal di dalam kontainer, kelola image, jaringan, dan volume, unduh image privat, dan tempatkan kontainer di situs web di balik reverse proxy.
 ---
 
 # Docker
 
-Nefo menginstal Docker dari distribusi Anda dan mengelola kontainer, proyek Compose, dan image di halaman **Docker**, dengan terminal di setiap kontainer. Nefo memublikasikan port kontainer hanya di 127.0.0.1, jadi Anda menjangkaunya lewat situs web, dan menolak proyek Compose yang akan melemahkan server, seperti kontainer privileged atau port yang terbuka ke internet.
+Nefo menginstal Docker dari distribusi Anda dan mengelola kontainer, proyek Compose, image, jaringan, dan volume di halaman **Docker**, dengan terminal di setiap kontainer, serta mengunduh image privat dengan kredensial yang Anda simpan. Nefo memublikasikan port kontainer hanya di 127.0.0.1, jadi Anda menjangkaunya lewat situs web, dan menolak proyek Compose yang akan melemahkan server, seperti kontainer privileged atau port yang terbuka ke internet.
 
 Halaman ini membahas setiap tab, pemeriksaan keamanan yang dijalankan panel pada proyek Compose, bagaimana aplikasi Docker dari Toko aplikasi masuk ke dalamnya, dan cara membuat kontainer bisa diakses publik melalui situs web.
 
@@ -32,7 +32,7 @@ Untuk membuat kontainer bisa diakses publik, letakkan situs web di depannya. Lih
 
 ## Kontainer {#containers}
 
-Tab **Kontainer** menampilkan setiap kontainer di server, berjalan atau tidak, beserta image, status, dan port-nya. Kontainer dari proyek Compose dan dari aplikasi Toko aplikasi juga muncul di sini.
+Tab **Kontainer** menampilkan setiap kontainer di server, berjalan atau tidak, beserta image, status, port, dan jaringannya. Kontainer dari proyek Compose dan dari aplikasi Toko aplikasi juga muncul di sini.
 
 Baris setiap kontainer punya tombol **Jalankan** atau **Hentikan**, dan tindakan lain ada di menunya:
 
@@ -132,10 +132,115 @@ Jika pemeriksaan gagal, editor menunjukkan layanan dan pengaturan mana yang dito
 
 Tab **Image** menampilkan image lokal beserta ukuran, tanggal pembuatan, dan kontainer yang memakainya (**Dipakai oleh**).
 
+- **Unduh image** mengunduh sebuah image, seperti `nginx:alpine` atau `ghcr.io/acme/api:1.4`, atau versi barunya bila tag-nya sudah berpindah, dalam tugas dengan log. Untuk registry yang disimpan di tab **Registry**, panel masuk dengan kredensialnya (lihat [Registry privat](#private-registries)).
 - **Hapus** menghapus image. Jika ada kontainer yang memakainya, panel menyebutkan kontainer-kontainer itu dan bertanya lagi sebelum tetap menghapus image tersebut.
 - **Hapus yang tidak terpakai** menghapus setiap image yang tidak dipakai kontainer mana pun. Image itu diunduh lagi saat dibutuhkan.
 
-Tidak ada tombol pull terpisah. Image diunduh saat Anda menjalankan kontainer, menjalankan proyek Compose, atau memilih **Perbarui image**.
+Image juga diunduh saat Anda menjalankan kontainer, menjalankan proyek Compose, atau memilih **Perbarui image**.
+
+## Jaringan {#networks}
+
+Kontainer di jaringan yang sama saling menjangkau lewat nama: di jaringan dengan dua kontainer bernama `api` dan `db`, `api` terhubung ke `db` di alamat `db`.
+
+Tab **Jaringan** menampilkan jaringan Docker: jaringan bawaan Docker (`bridge`, `host`, dan `none`), jaringan proyek Compose dan aplikasi Toko aplikasi, serta jaringan Anda. Setiap jaringan menunjukkan driver, subnet, dan gateway-nya, apakah jaringan itu **Internal**, proyek Compose atau aplikasi pemiliknya, dan kontainer yang terhubung, berjalan atau berhenti, beserta alamat dan aliasnya. Kolom **Jaringan** di tab **Kontainer** menunjukkan jaringan setiap kontainer.
+
+### Membuat jaringan {#create-a-network}
+
+1. Buka **Docker** → **Jaringan** dan pilih **Jaringan baru**.
+2. Masukkan **Nama jaringan**: 2 sampai 64 huruf, angka, titik, tanda hubung, atau garis bawah. `bridge`, `host`, `none`, dan nama yang diawali `panel-` atau `panelapp-` disediakan untuk Docker serta proyek dan aplikasi panel.
+3. Opsional: masukkan **Subnet (opsional)** dari `/8` sampai `/29`, misalnya `172.30.0.0/24`, dan **Gateway (opsional)** di dalamnya. Biarkan subnet kosong agar Docker memilih yang masih bebas; biarkan gateway kosong agar gateway-nya alamat pertama subnet.
+4. Opsional: centang **Internal: kontainernya saling terhubung, tetapi tidak bisa ke internet**.
+5. Pilih **Buat**.
+
+Panel menolak subnet yang tumpang tindih dengan jaringan Docker lain atau dengan salah satu alamat server ini sendiri, serta rentang `0.0.0.0/8`, `127.0.0.0/8`, `169.254.0.0/16`, dan `224.0.0.0` ke atas.
+
+Panel hanya membuat jaringan bridge, dengan alamat IPv4. Jaringan overlay, macvlan, dan ipvlan butuh swarm atau modul kernel yang tidak diperlukan satu server.
+
+### Menghubungkan kontainer {#connect-a-container}
+
+Di baris sebuah jaringan, pilih **Hubungkan kontainer**, pilih **Kontainer** dan, jika mau, **Alias (opsional)**: nama lain yang dipakai kontainer lain di jaringan itu untuk menjangkaunya. Kontainer langsung masuk ke jaringan, meski sedang berjalan, dan tetap berada di jaringan lainnya. Tanda **×** di samping kontainer di jaringan itu memutuskannya.
+
+Kontainer proyek Compose kembali ke jaringan yang tertulis di `compose.yaml`-nya setiap kali Compose membuatnya ulang (**Simpan dan terapkan**, **Perbarui image**): agar kontainer sebuah proyek tetap di suatu jaringan, tulis jaringan itu di `compose.yaml` proyek sebagai jaringan eksternal.
+
+### Menghapus jaringan {#delete-a-network}
+
+**Hapus** menghapus jaringan yang tidak dipakai kontainer mana pun, berjalan atau berhenti: putuskan dulu kontainernya. Jaringan bawaan Docker tidak bisa dihapus, dan jaringan proyek Compose serta aplikasi dihapus bersama proyek atau aplikasinya.
+
+## Volume {#volumes}
+
+Volume menyimpan data kontainer di luar kontainer, jadi datanya tetap ada saat kontainer dihapus atau dibuat ulang.
+
+Tab **Volume** menampilkan volume Docker beserta kontainer yang memakainya, berjalan atau berhenti, dan proyek Compose atau aplikasi pemiliknya. Volume yang dibuat Docker untuk kontainer tanpa nama ditandai **Anonim**.
+
+### Membuat volume {#create-a-volume}
+
+Pilih **Volume baru**, masukkan **Nama volume** (2 sampai 64 huruf, angka, titik, tanda hubung, atau garis bawah), lalu pilih **Buat**. Volume memakai driver `local` Docker: datanya ada di `/var/lib/docker/volumes/<name>/_data` di server ini.
+
+Proyek Compose memakainya sebagai volume eksternal:
+
+```yaml
+services:
+  cache:
+    image: redis:7-alpine
+    volumes:
+      - cache-data:/data
+volumes:
+  cache-data:
+    external: true
+```
+
+### Ukuran {#sizes}
+
+Daftar tidak menampilkan ukuran dengan sendirinya, karena mengukurnya berarti membaca setiap berkas di setiap volume. Pilih **Ukur ukuran** untuk mengukurnya sekali: panel menelusuri folder setiap volume dengan prioritas CPU dan disk terendah, tanpa mengikuti tautan simbolik, dan berhenti setelah satu menit atau dua juta berkas secara total (ukurannya lalu tertulis "lebih dari …"). Hanya satu pengukuran berjalan dalam satu waktu. Volume dari driver lain tidak menampilkan ukuran.
+
+### Menghapus volume {#delete-a-volume}
+
+**Hapus** meminta Anda mengetik nama volume. Panel menolak selama ada kontainer yang memakai volume itu, meski kontainernya berhenti: hapus kontainernya dulu. Data volume yang sudah dihapus tidak bisa dipulihkan.
+
+### Menghapus volume yang tidak terpakai {#remove-unused-volumes}
+
+**Hapus yang tidak terpakai** lebih dulu menampilkan volume yang tidak dipakai kontainer mana pun, berjalan atau berhenti, belum ada yang dicentang. Centang yang ingin dihapus, atau pilih **Pilih semua**, lalu konfirmasi: panel menghapusnya satu per satu dalam tugas dengan log, dan menyimpan volume yang mulai dipakai sebuah kontainer di sela-sela itu.
+
+Volume yang tidak terpakai milik proyek Compose dan aplikasi panel tidak pernah masuk ke daftar itu, hanya disebutkan di bawahnya: proyek yang dihentikan, atau yang kontainernya dihapus dengan **Hapus kontainer**, masih membutuhkan datanya. Jika tidak diperlukan lagi, hapus volume itu dengan **Hapus**, atau hapus proyeknya dengan **Hapus juga volume-nya (datanya akan hilang)**.
+
+## Registry privat {#private-registries}
+
+Untuk mengunduh image privat, misalnya dari `ghcr.io` milik GitHub, registry GitLab, atau registry Anda sendiri, simpan kredensial registry itu di tab **Registry**:
+
+1. Pilih **Tambah registry**.
+2. Masukkan **Alamat registry**: nama host dan, jika perlu, port-nya, misalnya `ghcr.io`, `registry.gitlab.com`, atau `registry.example.com:5000`. Untuk Docker Hub, masukkan `docker.io`.
+3. Masukkan **Nama pengguna** dan **Kata sandi atau token**. Jika registry menyediakan token yang hanya bisa membaca image, seperti token GitHub dengan `read:packages`, pakailah token itu.
+4. Pilih **Uji**: panel masuk dengan kredensial itu dan memberi tahu apakah registry menolak kata sandinya, tidak bisa dijangkau, atau sertifikatnya tidak dipercaya.
+5. Pilih **Simpan**.
+
+Panel menyimpan paling banyak 20 registry, satu kredensial untuk setiap alamat. Panel hanya masuk lewat HTTPS; HTTP biasa hanya diterima untuk `localhost` dan `127.0.0.1`. Panel tidak pernah mengubah pengaturan Docker, seperti `insecure-registries`-nya.
+
+**Ubah** mengganti nama pengguna atau kata sandi; biarkan **Kata sandi atau token** kosong untuk tetap memakai yang tersimpan. Alamat baru memerlukan kata sandi lagi: kata sandi yang tersimpan hanya dikirim ke alamat tempat ia disimpan.
+
+### Kapan panel memakainya {#when-the-panel-uses-them}
+
+Panel memakai kredensial sebuah registry saat mengunduh image dari registry itu: **Unduh image**, **Jalankan kontainer**, saat proyek Compose dijalankan, disimpan, atau memperbarui image-nya (**Perbarui image**), dan saat [Toko aplikasi](./apps) memasang, menjalankan, atau memperbarui aplikasi. Sebuah image milik registry yang ada di awal namanya: `ghcr.io/acme/api:1.4` milik `ghcr.io`, dan nama tanpa host, seperti `nginx:alpine`, milik Docker Hub (`docker.io`). Log tugas menyebutkan registry yang kredensialnya dipakai.
+
+Image dari registry lain diunduh seperti sebelumnya, tanpa kredensial. Jika Anda menyimpan akun Docker Hub (`docker.io`), panel mengunduh image Docker Hub, termasuk image Toko aplikasi, dengan akun itu, dalam batas unduhan akun tersebut, bukan batas anonim.
+
+### Cara penyimpanannya {#how-they-are-kept}
+
+- Di basis data panel, yang hanya bisa dibaca root. Daftar hanya menampilkan beberapa karakter terakhir kata sandi, dan kunci API hanya-baca hanya melihat alamat registry.
+- Untuk setiap perintah yang memerlukannya, panel menuliskannya ke folder konfigurasi Docker sementara di `/run/nefo-docker` yang hanya bisa dibaca root, memberikannya ke Docker dengan `docker --config`, lalu menghapusnya saat perintah selesai. Kata sandi tidak pernah ada di baris perintah atau di log, dan `/root/.docker/config.json` tidak pernah ditulis. **Uji** bekerja dengan cara yang sama, dengan `docker login` membaca kata sandi dari input standarnya.
+- Perintah-perintah ini tidak memakai credential helper Docker apa pun (seperti `docker-credential-pass` atau `docker-credential-secretservice`).
+
+Kredensial yang Anda simpan sendiri dengan `docker login` di `/root/.docker/config.json` tetap berlaku untuk registry yang kredensialnya tidak dimiliki panel. Namun perintah yang memakai kredensial panel tidak membaca berkas itu: simpan di tab **Registry** setiap registry privat tempat sebuah proyek Compose mengunduh image.
+
+## Pindah ke server baru {#moving-to-a-new-server}
+
+Cadangan [pengaturan panel](./backups#panel-settings) memuat, di grup **Docker** pada [Memindahkan seluruh server](./restore-new-server#move-a-whole-server):
+
+- jaringan yang Anda buat, beserta subnet, gateway, dan pengaturan **Internal**-nya. Jaringan yang dibuat di luar panel dengan pengaturan yang tidak diatur panel (driver lain, IPv6, opsi driver) berstatus **Manual**, jaringan yang subnet-nya tumpang tindih dengan jaringan di server baru berstatus **Ditolak**, dan jaringan dengan nama yang sama di sana berstatus **Sudah ada**;
+- registry privat beserta kredensialnya. Registry dengan alamat yang sama di sana berstatus **Sudah ada**.
+
+Docker harus sudah terpasang di server baru, atau ada di perangkat lunak dalam cadangan, yang dipasang lebih dulu oleh proses pemindahan.
+
+Kontainer yang Anda jalankan, proyek Compose, image, dan volume tidak ikut dipindahkan. Aplikasi Toko aplikasi kembali bersama cadangan aplikasinya (lihat [Cadangan aplikasi](./backups#app-backups)). Untuk memindahkan proyek Compose, salin `compose.yaml`-nya dari `/var/lib/panel-compose/<name>/` lalu buat proyeknya lagi. Untuk memindahkan data sebuah volume, hentikan kontainer yang menulis ke volume itu, cadangkan foldernya `/var/lib/docker/volumes/<name>/_data` dengan cadangan **Folder**, buat volume dengan nama yang sama di server baru, lalu pulihkan cadangan itu ke sana.
 
 ## Aplikasi Docker dari Toko aplikasi {#docker-apps-from-the-app-store}
 

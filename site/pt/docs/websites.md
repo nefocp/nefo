@@ -282,11 +282,58 @@ No OpenLiteSpeed, a aba diz que o LSCache, o próprio cache de página dele, vem
 
 **Suspender.** Desative a chave na coluna **Rodando** da lista, ou **Site rodando** na aba **Visão geral**. Os visitantes passam a receber HTTP 503 com "This website is temporarily unavailable." (este site está temporariamente indisponível). Os arquivos e as configurações ficam, e o certificado continua sendo renovado. Para suspender vários sites, marque-os, escolha **Suspender** em **Ação em massa** e clique em **Aplicar**; **Rodar novamente** os ativa de novo.
 
-**Redirecionar.** Na aba **Redirecionamento**, marque **Redirecionar todas as requisições para outro endereço** e informe o **Endereço**, como `https://example.org`. É um redirecionamento permanente (301) que mantém o caminho: `/page` vai para o novo endereço seguido de `/page`. Um redirecionamento só funciona enquanto o site está rodando.
+**Redirecionar.** Na aba **Redirecionamento**, marque **Redirecionar todas as requisições para outro endereço** e informe o **Endereço**, como `https://example.org`. É um redirecionamento permanente (301) que mantém o caminho: `/page` vai para o novo endereço seguido de `/page`. Um redirecionamento só funciona enquanto o site está rodando. Enquanto está ligado, ele vale antes das [regras de redirecionamento](#redirect-rules) abaixo dele.
 
-**Senha.** Na aba **Bloquear acesso**, em **Proteção por senha**, marque **Proteger com uma senha** e informe um **Nome de usuário** e uma **Senha** de 8 a 72 caracteres. O navegador então os pede antes de mostrar o site. Deixe a senha vazia depois para manter a atual. A validação do Let's Encrypt e os webhooks do Git continuam chegando ao site.
+**Senha.** Na aba **Bloquear acesso**, **Proteção por senha** lista as pastas que pedem um nome de usuário e uma senha antes de abrir; `/` é o site inteiro: veja [Pastas protegidas por senha](#password-protected-folders).
 
 A mesma aba bloqueia endereços IP e, no Nginx, limita as requisições por visitante: veja [Segurança](./security#rate-limit-and-blocked-addresses). Para barrar países inteiros, veja [Bloqueio por país](./website-protection#block-or-allow-countries). Para um site atrás do proxy do Cloudflare, veja a próxima seção.
+
+### Regras de redirecionamento {#redirect-rules}
+
+Abaixo do redirecionamento do site inteiro, a aba **Redirecionamento** tem **Regras de redirecionamento**: elas mandam alguns endereços do site para outro lugar, como uma página antiga para o novo endereço, uma seção que mudou para outro site ou um alias para o domínio principal. Clique em **Adicionar uma regra**:
+
+- **Endereço neste site**: um caminho que começa com `/`, como `/old-page`. Pode usar letras, números, `. _ ~ - /` e `%XX` (o jeito como os navegadores enviam outros caracteres: `/café` é `/caf%C3%A9`), e diferencia maiúsculas de minúsculas. Escolha **Só este endereço**, ou **Este endereço e tudo abaixo dele**: `/blog` passa a ser `/blog`, `/blog/` e `/blog/post`, mas não `/blogroll`.
+- **Domínio**, quando o site tem aliases: **Todos os domínios deste site**, ou um deles, por exemplo para mandar tudo de `old-alias.com` para `https://example.com`.
+- **Mandar para**: um endereço completo, como `https://example.org/page`, ou um caminho deste site, como `/new-page`, que mantém o domínio que o visitante usou. Com **Este endereço e tudo abaixo dele**, marque **Acrescentar o resto do endereço ao destino (/blog/post vai para …/post)** para manter o que vem depois: `/blog/2024/post` mandado para `https://news.example.org` vai para `https://news.example.org/2024/post`. Mandado para `/`, o resto perde as barras a mais do início: `/go//x` vai para `/x`, neste site.
+- **Tipo de redirecionamento**: **301 · mudou de vez** (o padrão), **302 · mudou por enquanto**, e **307 · mudou por enquanto, mesmo método** e **308 · mudou de vez, mesmo método**, que mantêm o `POST` de um formulário como `POST`.
+- **Manter os parâmetros de consulta (?page=2)**, ligado por padrão, acrescenta a query string do visitante ao destino, depois da do próprio destino com `&` quando ele tem uma.
+
+Vale a primeira regra que corresponder: suba ou desça uma regra com as setas. O ícone da seta para fora abre o endereço da regra em uma nova aba, para testar. Um site pode ter até 100 regras.
+
+- As regras funcionam em todos os tipos de site, inclusive os de proxy reverso e os de aplicação. O próprio servidor web as responde, antes do PHP, da aplicação ou do upstream, e antes da senha de uma [pasta protegida](#password-protected-folders).
+- No Nginx e no Apache, uma regra responde antes de os endereços bloqueados do site serem verificados: um endereço bloqueado que abre o endereço de uma regra recebe o redirecionamento, nunca uma página do site. No OpenLiteSpeed ele recebe 403. Um país bloqueado recebe 403 no Nginx e no OpenLiteSpeed, e o redirecionamento no Apache.
+- A validação do Let's Encrypt (`/.well-known/acme-challenge/`) e o [webhook do Git](./git-deploy) nunca são redirecionados: uma regra para eles é recusada, e uma regra para `/` e tudo abaixo dele os deixa de fora.
+- Uma regra que mandaria os visitantes de volta para o próprio endereço neste site, sem parar, é recusada.
+- As regras não valem enquanto o site está suspenso ou enquanto **Redirecionar todas as requisições para outro endereço** está ligado.
+- O que custam: nada enquanto o site não tem nenhuma. Com regras, o servidor web compara cada requisição com elas, uma por uma: com 100 regras, uma requisição levou menos de 0,1 ms a mais nos nossos testes, em cada servidor web. Salvar a lista recarrega o servidor web, em cerca de um segundo, como as outras configurações do site.
+
+### Pastas protegidas por senha {#password-protected-folders}
+
+Na aba **Bloquear acesso**, **Proteção por senha** lista as pastas que pedem um nome de usuário e uma senha antes de abrir. Clique em **Proteger uma pasta**:
+
+- **Pasta**: um caminho como `/admin/`, ou `/` para o site inteiro. Pode usar letras, números e `. _ ~ - /`, sem `..`, `//` nem uma pasta oculta como `/.well-known`; `/admin` e `/admin/` são a mesma pasta, que ainda não precisa existir. Tudo abaixo dela pede a senha: `/admin`, `/admin/`, `/admin/sub/file.txt`, os arquivos PHP como `/admin/index.php`, e as requisições para a aplicação ou o upstream dos sites de aplicação e de proxy reverso.
+- **Usuários**: até 20, cada um com um **Nome de usuário** e uma **Senha** de 8 a 72 caracteres. **Adicionar um usuário** adiciona um, o ícone da lixeira remove um. Para dar uma nova senha a um usuário, digite-a: uma senha deixada vazia (**Sem alteração**) fica como está, então não é preciso digitar os outros usuários de novo.
+- **Endereços abertos nesta pasta** (opcional): até 5 endereços dentro da pasta que abrem sem a senha, um por linha.
+
+Um site pode proteger até 20 pastas. A lista mostra cada pasta com seus usuários: o lápis a edita, o ícone da lixeira deixa de protegê-la. O painel guarda só um hash de cada senha (bcrypt, como o `htpasswd -B` faz), e a API mostra os nomes de usuário, nunca os hashes.
+
+**WordPress.** Para pôr uma senha antes do painel do WordPress, proteja `/wp-admin/`. O diálogo então marca **Deixar /wp-admin/admin-ajax.php aberto (plugins do WordPress o chamam a partir das páginas públicas)**: formulários de contato, carrinhos e muitos outros plugins o chamam a partir do site público e param de funcionar sem ele. A página de login, `wp-login.php`, não fica em `/wp-admin/`: as [jails dos sites](./security#website-jails) bloqueiam os endereços que tentam adivinhar as senhas dela.
+
+- A validação do Let's Encrypt e os webhooks do Git continuam chegando ao site: pastas abaixo de `/.well-known/` e `/.panel/` são recusadas.
+- A senha é pedida antes que o cache de páginas, o PHP, a aplicação ou o upstream respondam: uma página protegida nunca sai do cache sem ela. O bloqueio por país, os endereços bloqueados, o limite de requisições, o firewall web e [Atrás do proxy do Cloudflare](#behind-cloudflare-s-proxy) valem como no resto do site.
+- Um site suspenso responde 503 com ou sem a senha. Com **Redirecionar todas as requisições para outro endereço** ligado, todos os endereços vão para o novo.
+- Senhas erradas contam para a [jail de Proteção por senha](./security#website-jails).
+- O navegador do visitante envia o usuário e a senha da pasta a cada requisição, então o código do site (PHP, a aplicação ou o upstream) pode lê-los, como antes da 0.28: não use uma senha que também é usada em outro lugar.
+- O Nginx e o Apache comparam o nome da pasta sem diferenciar maiúsculas de minúsculas: `/Admin/` pede a senha de `/admin/`.
+- Pastas dentro de pastas: uma pasta dentro de outra pede os próprios usuários. Quando o site passa uma requisição para um arquivo da pasta de fora (os links permanentes do WordPress passam todos os endereços para `/index.php`), a senha da pasta de fora também é pedida.
+- A senha do site inteiro das versões anteriores à 0.28 agora é a pasta `/`, com o mesmo usuário e a mesma senha. Uma senha definida antes da 0.28 é verificada mais devagar no Nginx e no Apache: defina-a de novo, mesmo que seja a mesma, para que fique mais rápida.
+
+No OpenLiteSpeed:
+
+- Digite o nome da pasta com as maiúsculas e minúsculas exatas: outras grafias, como `/Admin/` no lugar de `/admin/`, são recusadas (403).
+- Dentro de uma pasta protegida, as regras de reescrita dos arquivos `.htaccess` não valem, então um endereço que só existe por causa delas responde 404 ali.
+- **Endereços abertos nesta pasta** funcionam em sites PHP e estáticos, para arquivos que existem.
+- Uma pasta criada depois de protegida pede a senha na hora, mas mostra as páginas depois da próxima verificação dos arquivos do site, em até 2 minutos (ou na hora, se você salvar as pastas de novo).
 
 ## Atrás do proxy do Cloudflare {#behind-cloudflare-s-proxy}
 
@@ -403,6 +450,7 @@ A aba mostra o estado e a última verificação, o uptime em 24 horas e em 7 dia
 A cópia recebe:
 
 - um novo site do mesmo tipo (a mesma versão do PHP, estático, ou um proxy reverso para o mesmo endereço com as mesmas opções), com o seu próprio usuário Linux, o mesmo app, as configurações do PHP, as regras de reescrita e as diretivas próprias. Nas suas diretivas, a pasta do site antigo é substituída pela nova;
+- as mesmas [pastas protegidas por senha](#password-protected-folders), com os mesmos usuários e senhas, e as mesmas [regras de redirecionamento](#redirect-rules), menos as de um alias (a cópia não tem nenhum). Um destino que é um endereço completo no domínio do site antigo ou em um de seus aliases passa a levar ao domínio da cópia, com o mesmo caminho e a mesma query string, e o log da tarefa registra cada mudança; os outros destinos ficam como estão;
 - uma cópia da pasta do site, `/var/www/example.com`, pertencente ao novo usuário, sem `logs`, `tmp` e a chave de deploy do Git (`.ssh`). Os links simbólicos são copiados como links; um link para um lugar dentro da pasta do site antigo passa a levar ao mesmo lugar no novo. No `public/.user.ini`, a pasta antiga é substituída pela nova;
 - para cada banco de dados vinculado, MariaDB, MySQL ou PostgreSQL, um novo banco de dados e um novo usuário do mesmo tipo, com uma cópia dos dados, vinculados ao novo site;
 - os programas em segundo plano do site, parados (veja abaixo).
@@ -427,7 +475,8 @@ A cópia do site de um app Docker é um novo site com uma nova instalação do a
 - a mesma versão e as mesmas imagens do original (também quando a loja de aplicativos tem uma mais nova), com os seus próprios contêineres e portas, e os mesmos limites de memória;
 - uma cópia dos dados do app de `/var/lib/panel-apps/<name>`, feita com o original parado: o Nefo o para, copia os dados e o inicia de novo na hora. Os arquivos do usuário do site original passam a pertencer ao usuário do novo site na cópia;
 - as mesmas contas e senhas do original (os dados copiados foram feitos com elas), mostradas em **Loja de aplicativos** → **Instalados**, como para qualquer app;
-- o endereço do app definido como o novo domínio, para os apps que o recebem do painel (`url`, `DOMAIN` e configurações parecidas do app). Se o app guarda o seu próprio endereço nas suas próprias configurações, mude-o lá.
+- o endereço do app definido como o novo domínio, para os apps que o recebem do painel (`url`, `DOMAIN` e configurações parecidas do app). Se o app guarda o seu próprio endereço nas suas próprias configurações, mude-o lá;
+- as mesmas pastas protegidas por senha e regras de redirecionamento, como nos outros sites.
 
 O Nefo confere antes a memória e o disco de que a cópia precisa (mais ou menos o tamanho dos dados do app, mais 512 MB).
 
@@ -443,11 +492,11 @@ Uma cópia de um app de monitoramento, como o Uptime Kuma, verifica os mesmos si
 
 ### WordPress {#wordpress}
 
-Um site WordPress é copiado como uma [cópia de staging](./wordpress#make-a-staging-copy): o banco de dados dele é sempre copiado, o `wp-config.php` é apontado para a cópia e o endereço do site é substituído em todos os lugares, por isso a cópia funciona na hora. Os mecanismos de busca recebem o pedido de não indexá-la; se a cópia for um site próprio, mude isso no WordPress em **Settings → Reading** (Configurações → Leitura). Ao contrário de uma cópia de staging, um clone não pode ser enviado de volta para o site de onde veio.
+Um site WordPress é copiado como uma [cópia de staging](./wordpress#make-a-staging-copy): o banco de dados dele é sempre copiado, o `wp-config.php` é apontado para a cópia e o endereço do site é substituído em todos os lugares, por isso a cópia funciona na hora. Os mecanismos de busca recebem o pedido de não indexá-la; se a cópia for um site próprio, mude isso no WordPress em **Settings → Reading** (Configurações → Leitura). Ao contrário de uma cópia de staging, um clone não pode ser enviado de volta para o site de onde veio. As pastas protegidas por senha e as regras de redirecionamento são copiadas como nos outros sites.
 
 ### O que não é copiado {#not-copied}
 
-Os aliases, o certificado, a proteção por senha, os redirecionamentos e as configurações de firewall, o bloqueio por país, o bloqueio de arquivos, a configuração do proxy do Cloudflare, as tarefas cron, as configurações de deploy pelo Git, o acesso SFTP, o monitoramento e os agendamentos de backup.
+Os aliases, o certificado, o redirecionamento do site inteiro, as configurações de firewall, o bloqueio por país, o bloqueio de arquivos, a configuração do proxy do Cloudflare, as tarefas cron, as configurações de deploy pelo Git, o acesso SFTP, o monitoramento e os agendamentos de backup.
 
 Se um passo falhar, o Nefo remove tudo o que criou para a cópia: o site, o usuário Linux dele, os novos bancos de dados, os programas em segundo plano copiados e, para um app Docker, os novos contêineres e os dados deles. O original continua rodando.
 
@@ -477,7 +526,7 @@ Sem o backup, os arquivos do site (e os bancos de dados dele, se você marcar **
 
 Sim, com o backup feito antes da exclusão (ou com qualquer outro backup do site). Na página **Backups**, restaure o backup `…_before-delete_…` e digite o domínio para confirmar. A restauração cria o site de novo com o domínio, os aliases, a versão do PHP, as regras de reescrita, os arquivos e os bancos de dados. Um banco de dados que foi excluído volta com a senha que tinha, que os arquivos restaurados citam; um banco de dados que você manteve é ligado de novo ao site.
 
-O que não é criado de novo: o certificado (obtenha um novo na aba **SSL / HTTPS**), as tarefas cron, o acesso SFTP, os programas em segundo plano, os redirecionamentos e a proteção por senha. Veja [Restaurar em um novo servidor](./restore-new-server#restoring-a-website-that-doesn-t-exist-here) para o que a restauração cria.
+O que não é criado de novo: o certificado (obtenha um novo na aba **SSL / HTTPS**), as tarefas cron, o acesso SFTP, os programas em segundo plano e o redirecionamento do site inteiro. Backups feitos pelo Nefo 0.28 ou posterior trazem de volta as pastas protegidas por senha e as regras de redirecionamento do site; restaurar um backup em um site que já existe deixa as pastas e regras dele como estão. Veja [Restaurar em um novo servidor](./restore-new-server#restoring-a-website-that-doesn-t-exist-here) para o que a restauração cria.
 
 Os backups feitos pelo Nefo 0.24.1 ou posterior registram o tipo do site, por isso um site de app (Node.js, Python, Java) volta com o runtime, o comando de início, a porta e o limite de memória, e um site de proxy reverso, com o endereço e as opções; instale antes o runtime do app na página **Software**. Os backups feitos por versões mais antigas só registram a versão do PHP, por isso um site assim volta como um site estático: crie-o antes de novo com o mesmo domínio e o mesmo tipo e depois restaure. Para um app Docker, instale o app de novo no mesmo domínio pela **Loja de aplicativos** e depois restaure o backup dele do tipo **App**.
 
@@ -487,7 +536,7 @@ O Nefo remove:
 
 - a pasta do site, `/var/www/example.com`, com todos os arquivos, inclusive um repositório Git e a chave de deploy dele
 - o usuário e o grupo Linux, e o acesso SFTP
-- a configuração do servidor web, o arquivo de senhas e as suas próprias diretivas
+- a configuração do servidor web, os arquivos de senhas e as suas próprias diretivas
 - o pool do PHP-FPM, o serviço do app ou o app Docker com os contêineres, os dados e as imagens não usadas dele
 - o certificado, o cache de página e os logs do servidor web do site
 - os programas em segundo plano do site, as tarefas cron que rodam com o usuário dele, os agendamentos de backup, o monitoramento e as configurações de deploy pelo Git dele

@@ -86,7 +86,7 @@ systemctl daemon-reload
 rm -rf /sys/fs/bpf/nefo
 ```
 
-Các dịch vụ đang chạy vẫn giữ bộ lọc cho đến khi khởi động lại. Unit của website ứng dụng và chương trình nền vẫn còn dòng `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: khi chương trình đó không còn, systemd bỏ qua dòng này, và chúng khởi động mà không có bộ lọc.
+Các dịch vụ đang chạy vẫn giữ bộ lọc cho đến khi khởi động lại. Unit của website ứng dụng, chương trình nền và cron job chạy vài giây một lần vẫn còn dòng `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: khi chương trình đó không còn, systemd bỏ qua dòng này, và chúng khởi động mà không có bộ lọc.
 
 ## 6. Đóng cổng của panel {#_6-close-the-panel-s-port}
 
@@ -143,6 +143,7 @@ Trong lúc bạn dùng, Nefo còn tạo một số tệp bên ngoài các thư m
 |---|---|
 | `/var/backups/panel` | Các bản sao lưu giữ trên máy chủ |
 | `/etc/cron.d/panel` và `/var/log/panel-cron` | Cron job tạo trong panel và log của chúng. Các cron job vẫn chạy cho tới khi bạn xóa tệp này. |
+| `/etc/systemd/system/panel-cron-*.timer` và `.service`, và `/usr/local/lib/panel-cron` | Cron job chạy vài giây một lần. Chúng vẫn chạy cho tới khi bạn gỡ chúng bằng các lệnh bên dưới. |
 | `/var/lib/panel-trash` | Tệp đã xóa trong trình quản lý tệp, giữ trong 30 ngày |
 | `/var/lib/panel-quarantine` | Tệp bị trình quét mã độc cách ly |
 | `/var/lib/panel-geoip` | Cơ sở dữ liệu quốc gia dùng cho việc chặn quốc gia, và danh sách địa chỉ của Cloudflare |
@@ -151,6 +152,15 @@ Trong lúc bạn dùng, Nefo còn tạo một số tệp bên ngoài các thư m
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | Luật SSH cho tài khoản của các website và SFTP |
 | `/etc/fail2ban/jail.d/panel.conf` và `/etc/fail2ban/filter.d/panel.conf` | Luật fail2ban cho SSH và panel, nếu bạn cài fail2ban từ panel |
 | `/etc/ssh/sshd_config.d/00-panel.conf` | Cài đặt SSH bạn đã lưu trong panel |
+
+Để dừng và gỡ các cron job chạy vài giây một lần:
+
+```sh
+systemctl stop 'panel-cron-*.timer' 'panel-cron-*.service' system-panelcron.slice
+rm -f /etc/systemd/system/panel-cron-*.timer /etc/systemd/system/panel-cron-*.service /etc/systemd/system/timers.target.wants/panel-cron-*.timer
+rm -rf /usr/local/lib/panel-cron
+systemctl daemon-reload
+```
 
 ::: warning Cài đặt SSH
 Nếu bạn đã đổi cổng SSH hoặc tắt đăng nhập bằng mật khẩu trong panel, các cài đặt đó nằm trong `/etc/ssh/sshd_config.d/00-panel.conf`. Xóa tệp này sẽ đổi cách bạn đăng nhập SSH khi SSH khởi động lại. Hãy giữ tệp, trừ khi bạn chắc chắn muốn quay về cài đặt mặc định, và hãy thử một phiên SSH mới trước khi đóng phiên hiện tại.

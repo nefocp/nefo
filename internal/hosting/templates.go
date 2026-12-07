@@ -195,6 +195,7 @@ var vhostTmpl = func() *template.Template {
 	template.Must(t.New("custom").Parse(vhostCustom))
 	template.Must(t.New("ratelimit").Parse(vhostRateLimit))
 	template.Must(t.New("githook").Parse(vhostGitHook))
+	template.Must(t.New("redirects").Parse(vhostRedirects))
 	template.Must(t.New("pagecache").Parse(vhostPageCache))
 	template.Must(t.New("geo").Parse(vhostGeo))
 	template.Must(t.New("upstream").Parse(vhostUpstream))
@@ -234,6 +235,34 @@ const vhostGeo = `
     }
 {{- end}}`
 
+// vhostRedirects are the website's redirect rules (Websites → Redirect),
+// before the locations and the password: the request's host and path as
+// sent ($request_uri), in the rules' order. Let's Encrypt and the Git
+// webhook are never redirected.
+const vhostRedirects = `
+{{- if .Redirects}}
+
+    # Redirect rules (Websites → Redirect): the first that matches wins.
+    set $panel_redirect "$host $request_uri";
+    if ($uri ~ "^/(?:\.well-known/acme-challenge/|\.panel/deploy/)") {
+        set $panel_redirect "";
+    }
+    if ($request_uri ~ "^/(?:\.well-known/acme-challenge/|\.panel/deploy/)") {
+        set $panel_redirect "";
+    }
+{{- if .RedirectArgs}}
+    set $panel_redirect_args "";
+    if ($args != "") {
+        set $panel_redirect_args "&$args";
+    }
+{{- end}}
+{{- range .Redirects}}
+    if ($panel_redirect ~ "{{.NginxRe}}") {
+        return {{.Code}} "{{.NginxTarget}}";
+    }
+{{- end}}
+{{- end}}`
+
 const vhostText = `# Managed by {{app}}. Do not edit: the panel rewrites this file.
 # Site: {{.Domain}}
 {{- if .RateLimit}}
@@ -242,6 +271,24 @@ limit_req_zone $binary_remote_addr zone={{.RateZone}}:1m rate={{.RateLimit}}r/s;
 {{- if .CacheZone}}
 # Page cache of this site's PHP pages: purging empties the folder.
 fastcgi_cache_path {{.CacheDir}} levels=1:2 keys_zone={{.CacheZone}}:4m max_size=256m inactive=60m use_temp_path=off;
+{{- end}}
+{{- with .NginxAuthMap}}
+# Password-protected folders (Websites → Block access): the password file
+# and the sign-in's name for the request's path, the longest folder first.
+map $uri $panel_auth_file_{{$.ID}} {
+    volatile;
+    default {{with $.AuthFile}}{{.}}{{else}}""{{end}};
+{{- range .}}
+    "{{.Re}}" {{with .File}}{{.}}{{else}}""{{end}};
+{{- end}}
+}
+map $uri $panel_auth_realm_{{$.ID}} {
+    volatile;
+    default {{if $.AuthFile}}"Restricted"{{else}}off{{end}};
+{{- range .}}
+    "{{.Re}}" {{with .Realm}}"{{.}}"{{else}}off{{end}};
+{{- end}}
+}
 {{- end}}
 server {
     listen 80;
@@ -320,10 +367,18 @@ const vhostBody = `
     modsecurity_rules 'SecRuleEngine DetectionOnly';
 {{- end}}
 {{- end}}
-{{- if .AuthFile}}
+{{- if .NginxAuthMap}}
+    # Password-protected folders: the password file of the request's path
+    # (the maps above), again after an internal redirect.
+    set $panel_auth_file $panel_auth_file_{{.ID}};
+    set $panel_auth_realm $panel_auth_realm_{{.ID}};
+    auth_basic $panel_auth_realm;
+    auth_basic_user_file $panel_auth_file;
+{{- else if .AuthFile}}
     auth_basic "Restricted";
     auth_basic_user_file {{.AuthFile}};
 {{- end}}
+{{- template "redirects" .}}
 {{- template "githook" .}}
 {{- if .Disabled}}
     access_log {{.LogDir}}/{{.Domain}}.access.log;
@@ -491,7 +546,14 @@ type vhostData struct {
 	Upstream    *proxyVhost
 	Disabled    bool
 	RedirectURL string
-	AuthFile    string
+	// Password-protected folders (see webrules.go): AuthFile is the
+	// password file of "/" (the whole site), AuthExcept the exact paths it
+	// leaves open; Protect are the other folders, longest first.
+	AuthFile   string
+	AuthExcept []string
+	Protect    []protectRule
+	// Redirects are the website's redirect rules, in their order.
+	Redirects []redirectRule
 	// RewriteRules are the location rules from rewriteRules; CustomFile is
 	// the administrator's own directives, if any.
 	RewriteRules string
@@ -551,6 +613,9 @@ func (d *vhostData) check() error {
 	}
 	if d.RedirectURL != "" && !redirectRe.MatchString(d.RedirectURL) {
 		return fmt.Errorf("refusing to render redirect %q", d.RedirectURL)
+	}
+	if err := d.checkProtectRules(); err != nil {
+		return err
 	}
 	if err := checkFirewall(d.WAF, d.RateLimit, d.RateZone, d.BlockedIPs); err != nil {
 		return err

@@ -66,7 +66,9 @@ Cron jobs run commands on a schedule. Go to **Cron jobs** in the left menu.
 1. Select **Add cron job**.
 2. Enter a **Name**, up to 100 characters.
 3. Choose who to **Run as**: root, or a website's user (shown with its domain). Run a website's tasks as its own user, and use root only for server tasks.
-4. Set the **Schedule**. Pick a common schedule (**Every 5 minutes**, **Every hour**, **Every day at 03:00**, **Every Sunday at 04:00**, **When the server starts**) or type your own. Under the field, the panel describes the schedule in words.
+4. Set the **Schedule**: a **Cron schedule** or **Every few seconds**.
+   - For a **Cron schedule**, pick a common one (**Every 5 minutes**, **Every hour**, **Every day at 03:00**, **Every Sunday at 04:00**, **When the server starts**) or type your own. Under the field, the panel describes the schedule in words.
+   - For **Every few seconds**, pick **5 seconds**, **10 seconds**, **15 seconds**, **20 seconds** or **30 seconds**. See [Every few seconds](#every-few-seconds).
 5. Enter the **Command**: a shell command on one line, up to 2000 characters, run with `/bin/sh`.
 6. Leave **Enabled** on, and select **Save**.
 
@@ -95,11 +97,27 @@ In each field, use `*` for every value, a list such as `1,15`, a range such as `
 
 ### How cron jobs run
 
-- The panel writes the jobs to `/etc/cron.d/panel`, so the system's cron runs them even when the panel is stopped. Don't edit that file: the panel rewrites it.
+- The panel writes the jobs to `/etc/cron.d/panel`, so the system's cron runs them even when the panel is stopped. Only root can read that file. Don't edit it: the panel rewrites it. Jobs that run every few seconds aren't in it: see below.
 - The command's output and errors are added to the job's log, `/var/log/panel-cron/<id>.log`, which belongs to the job's user.
-- A `%` in the command works as typed: the panel escapes it for cron.
+- A `%` in the command works as typed: the panel escapes it for cron. Cron itself still reads a `\` followed by `\` or `%`, so such a command may behave differently in a minute job than with **Run now** or in a job [every few seconds](#every-few-seconds).
 - A job stops running when its user no longer exists, for example after you delete the website.
 - A job of a website's user may not listen on a port (it can still connect anywhere): see the [bind filter](./security-check#bind-filter). Jobs that run as root are not filtered. A program that must keep listening belongs in [Background programs](#background-programs), with its ports.
+
+### Every few seconds {#every-few-seconds}
+
+Cron runs a job at most once a minute. A job set to **Every few seconds** runs every 5, 10, 15, 20 or 30 seconds instead. In the list, its schedule reads `@every 10s`.
+
+- systemd runs it, with a timer of its own: `panel-cron-<id>.timer` starts `panel-cron-<id>.service`. Like the other jobs, it runs while the panel is stopped and after a reboot.
+- It runs on the same seconds of every minute: every 10 seconds means at :00, :10, :20, :30, :40 and :50. The interval doesn't drift, whatever a run takes.
+- Two runs of a job never overlap. When a run takes longer than the interval, the next one starts as soon as it ends.
+- It runs like the other jobs: as its user, with `/bin/sh`, in the user's home folder, with the same `PATH`, and its output goes to the same log. A website's job gets the bind filter too.
+- The command is kept as typed in `/usr/local/lib/panel-cron/<id>.sh`, which only root and the job's user can read. A `%` needs no escaping.
+- Programs that the command leaves running in the background are stopped when the run ends.
+- **Run now** starts the job's service: if a run is in progress, it waits for that run and shows its output, so two runs still never overlap.
+- A job that is off has no timer. When you delete a website, its jobs, timers included, are deleted too.
+- Between two runs, the job takes nothing. Each run costs systemd some 10 to 25 milliseconds of CPU time to start it (a job every 5 seconds: well under 1% of one core), and writes no line to the system journal.
+
+A program that must run all the time, or more often than every 5 seconds, belongs in [Background programs](#background-programs).
 
 ### Run, check and change a job
 

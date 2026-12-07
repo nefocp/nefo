@@ -236,7 +236,7 @@ Nefo 会在 `/etc/fail2ban/jail.d/panel.conf` 中设置两个 jail：
 |---|---|---|
 | **WordPress 登录**（`nefo-wordpress`） | 发往 `wp-login.php` 和 `xmlrpc.php`、响应为 200 的 POST 请求。密码错误时 WordPress 会再次显示表单（200），密码正确时会重定向（302），后者不计入。一个 `xmlrpc.php` 请求就能尝试数百个密码。 | 10 分钟内 10 次尝试，封禁 60 分钟 |
 | **漏洞扫描器**（`nefo-scan`） | 请求只有攻击者才会找的文件，不论响应是什么：`.env`、`.git/`、`.svn/`、`.hg/`、`.DS_Store`、`.aws/`、`.ssh/`、`.htpasswd`、`wp-config.php` 的副本、`backup.zip` 或 `database.sql` 这类备份文件、`eval-stdin.php` 和 `phpunit/`。还包括请求不存在的 PHP 文件（404）。其他 404（例如缺失的图片）不计入。 | 10 分钟内 8 次，60 分钟 |
-| **密码保护**（`nefo-auth`） | 在开启了 [密码保护](./websites#suspend-redirect-or-password-protect-a-website) 的网站上，或在由 `.htaccess` 文件保护的文件夹上，输错用户名或密码（带用户名的 HTTP 401）。浏览器的第一个请求不带用户名，不计入。 | 10 分钟内 10 次，60 分钟 |
+| **密码保护**（`nefo-auth`） | 在开启了 [密码保护](./websites#password-protected-folders) 的网站上，或在由 `.htaccess` 文件保护的文件夹上，输错用户名或密码（带用户名的 HTTP 401）。浏览器的第一个请求不带用户名，不计入。 | 10 分钟内 10 次，60 分钟 |
 
 开启方法：
 
@@ -464,7 +464,7 @@ Web 应用防火墙（WAF）是 ModSecurity 加 OWASP Core Rule Set，两者都�
 - **速率限制（每位访客每秒请求数，0 = 关闭）**：只计算 PHP 和应用的请求，不计算图片、CSS 或脚本。允许最多五倍于限制的突发请求；超过之后，访客会得到 HTTP 429。10 适合大多数网站，最大值是 1000。只有 Nginx 有这个设置：在 Apache 和 OpenLiteSpeed 上不显示。
 - **封禁的 IP 地址**：每行一个 IPv4 或 IPv6 地址或地址段，例如 `203.0.113.7` 或 `198.51.100.0/24`，每个网站最多 200 个。被封禁的访客会得到 HTTP 403。
 
-点击 **保存**。两者都可以单独工作，不需要 Web 应用防火墙，并且适用于所有类型的网站，包括反向代理网站。同一个标签页上还有 **密码保护**，见 [网站](./websites#suspend-redirect-or-password-protect-a-website)。
+点击 **保存**。两者都可以单独工作，不需要 Web 应用防火墙，并且适用于所有类型的网站，包括反向代理网站。同一个标签页上还有 **密码保护**，见 [网站](./websites#password-protected-folders)。
 
 在 Cloudflare 代理后面，每个请求都来自 Cloudflare 的地址，所以被封禁访客的地址永远匹配不上，速率限制也会把所有访客算在一起。请在同一个标签页上开启 **访客经由 Cloudflare 代理访问**：见 [位于 Cloudflare 代理后面](./websites#behind-cloudflare-s-proxy)。
 

@@ -28,5 +28,8 @@ func cgroup2() bool                           { return false }
 // AttachSelf attaches the filter to the caller's unit: Linux only.
 func AttachSelf(ports []int) error { return errUnsupported }
 
+// AttachParent attaches the filter to the caller's slice: Linux only.
+func AttachParent() error { return errUnsupported }
+
 // ExecMain is "nefo bindfilter exec": Linux only.
 func ExecMain(args []string) error { return errUnsupported }

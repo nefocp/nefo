@@ -86,7 +86,7 @@ systemctl daemon-reload
 rm -rf /sys/fs/bpf/nefo
 ```
 
-正在运行的服务会保留过滤器，直到它们重启。应用网站和后台程序的单元中仍有一行 `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`：程序不存在时，systemd 会跳过这一行，这些服务启动时就不再有过滤器。
+正在运行的服务会保留过滤器，直到它们重启。应用网站、后台程序和每隔几秒运行的定时任务的单元中仍有一行 `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`：程序不存在时，systemd 会跳过这一行，这些服务启动时就不再有过滤器。
 
 ## 6. 关闭面板的端口 {#_6-close-the-panel-s-port}
 
@@ -143,6 +143,7 @@ find /var/lib/nefo -mindepth 1 -maxdepth 1 ! -name certs -exec rm -rf {} +
 |---|---|
 | `/var/backups/panel` | 保存在这台服务器上的备份 |
 | `/etc/cron.d/panel` 和 `/var/log/panel-cron` | 在面板中创建的定时任务及其日志。删除这个文件之前，任务会一直运行。 |
+| `/etc/systemd/system/panel-cron-*.timer` 和 `.service`，以及 `/usr/local/lib/panel-cron` | 每隔几秒运行的定时任务。用下面的命令删除之前，它们会一直运行。 |
 | `/var/lib/panel-trash` | 在文件管理中删除的文件，保留 30 天 |
 | `/var/lib/panel-quarantine` | 被恶意软件扫描器移开的文件 |
 | `/var/lib/panel-geoip` | 国家/地区拦截使用的国家数据库，以及 Cloudflare 的地址列表 |
@@ -151,6 +152,15 @@ find /var/lib/nefo -mindepth 1 -maxdepth 1 ! -name certs -exec rm -rf {} +
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | 网站账户和 SFTP 的 SSH 规则 |
 | `/etc/fail2ban/jail.d/panel.conf` 和 `/etc/fail2ban/filter.d/panel.conf` | SSH 和面板的 fail2ban 规则（如果你从面板安装了 fail2ban） |
 | `/etc/ssh/sshd_config.d/00-panel.conf` | 你在面板中保存的 SSH 设置 |
+
+要停止并删除每隔几秒运行的定时任务：
+
+```sh
+systemctl stop 'panel-cron-*.timer' 'panel-cron-*.service' system-panelcron.slice
+rm -f /etc/systemd/system/panel-cron-*.timer /etc/systemd/system/panel-cron-*.service /etc/systemd/system/timers.target.wants/panel-cron-*.timer
+rm -rf /usr/local/lib/panel-cron
+systemctl daemon-reload
+```
 
 ::: warning SSH 设置
 如果你在面板中更改了 SSH 端口或关闭了密码登录，这些设置保存在 `/etc/ssh/sshd_config.d/00-panel.conf` 中。删除这个文件后，SSH 一旦重启，你通过 SSH 登录的方式就会改变。除非你确定要恢复默认设置，否则请保留这个文件；关闭当前会话之前，先测试一个新的 SSH 会话。

@@ -40,14 +40,14 @@ Kunci hanya baca bisa membaca rute-rute ini, dan hanya ini. Rute lain menjawab `
 | Server | `/api/system/info`, `/api/system/stats`, `/api/system/history`, `/api/system/addresses`, `/api/system/ports`, `/api/system/updates`, `/api/system/swap`, `/api/system/time`, `/api/system/timezones`, `/api/system/network`, `/api/system/cleanup`, `/api/services`, `/api/features`, `/api/software`, `/api/setup` |
 | Panel | `/api/panel`, `/api/panel/update`, `/api/alerts`, `/api/mail-relay`, `/api/settings/cloudflare` |
 | Firewall dan SSH | `/api/security`, `/api/security/ssh/keys`, `/api/security/check` |
-| Situs web | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
+| Situs web | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/protect`, `/api/sites/{id}/redirects`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
 | WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
 | DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
-| Aplikasi dan Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
+| Aplikasi dan Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose`, `/api/docker/networks`, `/api/docker/volumes`, `/api/docker/volumes/sizes`, `/api/docker/registries` |
 | Basis data | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Cadangan | `/api/backups`, `/api/backups/remote-scan` |
 
-Jawaban-jawaban ini menyembunyikan rahasia, seperti halaman panel sendiri: token dan kata sandi peringatan, kata sandi relay email, kredensial penyedia DNS, dan kredensial penyimpanan jarak jauh.
+Jawaban-jawaban ini menyembunyikan rahasia, seperti halaman panel sendiri: token dan kata sandi peringatan, kata sandi relay email, kredensial penyedia DNS, kredensial penyimpanan jarak jauh, kredensial registry Docker privat (kunci hanya-baca hanya melihat alamatnya), dan hash kata sandi folder yang dilindungi (hanya nama pengguna yang ditampilkan).
 
 Yang ditolak untuk kunci hanya baca, antara lain: log tugas (`/api/jobs`), log aktivitas (`/api/audit`), log layanan, situs web, aplikasi, kontainer, daemon, dan tugas cron, log kueri lambat, riwayat masuk SSH, proses yang berjalan, tugas cron dan daemon (perintahnya), file Compose, pengelola file, tampilan **Pemakaian disk**, konfigurasi Nginx, hasil pemindaian malware, kunci dan nilai Redis, kata sandi Redis, administrator WordPress, pengaturan deploy Git, impor, kata sandi basis data dan aplikasi, ekspor basis data, dan unduhan cadangan.
 

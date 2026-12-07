@@ -90,6 +90,7 @@ Từng nhóm làm gì trên máy chủ mới:
 | **DNS** | Các tài khoản nhà cung cấp DNS, kèm thông tin xác thực. Mỗi tài khoản được kiểm tra với nhà cung cấp trước khi lưu, như khi bạn thêm nó ở **Cài đặt** → **Nhà cung cấp DNS**. Tài khoản có cùng thông tin xác thực ở đây có trạng thái **Đã có ở đây** |
 | **Mail** | Mail relay |
 | **Thiết lập khác** | Thời gian giữ lịch sử giám sát và database đã xóa, khi máy chủ cũ không dùng giá trị mặc định. Máy chủ đã tự chọn giá trị riêng thì giữ nguyên, trừ khi bạn đánh dấu mục này |
+| **Docker** | Các mạng Docker tạo ở thẻ **Mạng**, kèm subnet, gateway và thiết lập **Nội bộ**, cùng các registry riêng kèm thông tin đăng nhập. Docker phải được cài, trong lần chuyển này hoặc từ trước. Mạng được tạo với thiết lập mà panel không đặt là **Làm thủ công**, mạng có subnet trùng với một mạng ở đây là **Bị từ chối**. Container, dự án Compose, image và volume không được chuyển: xem [Docker](./docker#moving-to-a-new-server) |
 | **Sao lưu tự động** | Các lịch sao lưu, kèm giờ chạy, số bản giữ lại, file không sao lưu và các đối tượng được bỏ qua |
 
 ### Những điều việc chuyển không bao giờ làm {#what-the-move-never-does}
@@ -136,7 +137,7 @@ Khi website của một bản sao lưu chưa có trên máy chủ này, hộp th
 - với các file của nó, thuộc về user của website mới;
 - với các database và user của chúng. Bản sao lưu tạo từ v0.24.0 trở đi giữ mật khẩu của từng user database, nên cấu hình riêng của website (`wp-config.php` và các tệp tương tự) vẫn chạy được. Với bản sao lưu cũ hơn, user nhận mật khẩu mới: WordPress tự nhận mật khẩu đó trong `wp-config.php`; với phần mềm khác, hãy chép mật khẩu từ **Cơ sở dữ liệu**.
 
-Không có trong bản sao lưu của website nên không được tạo lại: chứng chỉ SSL (hãy cấp chứng chỉ mới ở tab **SSL / HTTPS** của website khi DNS đã trỏ về máy chủ mới), cron job, tài khoản SFTP, chương trình nền, chuyển hướng, bảo vệ bằng mật khẩu và các cài đặt khác của website. Bản sao lưu **Thiết lập panel** có những thứ này: xem [Chuyển cả một máy chủ](#move-a-whole-server).
+Không có trong bản sao lưu của website nên không được tạo lại: chứng chỉ SSL (hãy cấp chứng chỉ mới ở tab **SSL / HTTPS** của website khi DNS đã trỏ về máy chủ mới), cron job, tài khoản SFTP, chương trình nền, chuyển hướng cả website và các cài đặt khác của website (bản sao lưu tạo bằng Nefo 0.28 trở lên có mang theo các thư mục được bảo vệ bằng mật khẩu và luật chuyển hướng). Bản sao lưu **Thiết lập panel** có những thứ này: xem [Chuyển cả một máy chủ](#move-a-whole-server).
 
 Bản sao lưu tạo bằng Nefo 0.24.1 trở lên ghi lại loại của từng website: website ứng dụng (Node.js, Python, Java) được tạo lại kèm môi trường chạy, lệnh khởi động, cổng và giới hạn bộ nhớ; website reverse proxy kèm địa chỉ đích và các tùy chọn. Hãy cài môi trường chạy của ứng dụng ở trang **Phần mềm** trước; nếu thiếu, việc khôi phục sẽ dừng và báo cho bạn. Bản sao lưu tạo bằng các bản cũ hơn chỉ ghi phiên bản PHP, nên website như vậy được tạo lại thành website tĩnh: hãy tạo website trước với cùng tên miền và cùng loại (xem [Website](./websites#create-a-website)), rồi mới khôi phục, khi đó việc khôi phục chỉ thay file và database của nó.
 

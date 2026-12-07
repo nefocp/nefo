@@ -15,6 +15,8 @@ import SiteOverview from './SiteOverview.vue'
 import SiteSettings from './SiteSettings.vue'
 import SitePHPSlow from './SitePHPSlow.vue'
 import SiteAccess from './SiteAccess.vue'
+import SiteProtect from './SiteProtect.vue'
+import SiteRedirects from './SiteRedirects.vue'
 import SiteSFTP from './SiteSFTP.vue'
 import SiteNginx from './SiteNginx.vue'
 import SiteSSL from './SiteSSL.vue'
@@ -103,7 +105,7 @@ const groups = computed(() =>
         // Nginx's page cache; OpenLiteSpeed has LSCache built in (the tab says so).
         s.value.php_version && props.server !== 'apache' ? { id: 'cache', icon: 'zap' } : null,
         { id: 'webconf', logo: props.server, label: t('drawer.tab_webconf', { server: serverName.value }) },
-        { id: 'redirect', icon: 'arrowRight' },
+        { id: 'redirect', icon: 'arrowRight', count: s.value.redirect_count },
         isApp.value ? { id: 'proxy', icon: 'swap' } : null,
         !isProxy.value ? { id: '404', icon: 'fileX' } : null,
       ],
@@ -176,7 +178,7 @@ async function saveNote(note) {
 
 async function setRunning(run) {
   try {
-    saved(await api('PUT', `api/sites/${s.value.id}/access`, { disabled: !run, redirect_url: s.value.redirect_url || '', auth_user: s.value.auth_user || '', auth_password: '' }))
+    saved(await api('PUT', `api/sites/${s.value.id}/access`, { disabled: !run, redirect_url: s.value.redirect_url || '' }))
   } catch (e) {
     toast(errorMessage(e), 'crit', 6000)
   }
@@ -382,8 +384,7 @@ const appLabel = computed(() => (s.value.app ? appName(s.value.app) : ''))
           <!-- Behind Cloudflare the addresses above are Cloudflare's, unless this is on. -->
           <SiteCloudflareIP :site="s" :server="server" :busy="busy" @saved="saved" />
           <section class="card">
-            <h3 class="sub-title">{{ t('drawer.block_password') }}</h3>
-            <SiteAccess :key="'p' + paneKey" :site="s" section="protect" @saved="saved" @close="reset" />
+            <SiteProtect :key="'p' + paneKey" :site="s" :server="server" @saved="saved" />
           </section>
         </template>
 
@@ -395,7 +396,16 @@ const appLabel = computed(() => (s.value.app ? appName(s.value.app) : ''))
           <SiteFileLock :key="paneKey" :site="s" @saved="(x) => emit('saved', x)" />
         </section>
 
-        <section v-else-if="['hotlink', 'redirect', '404', 'expiry'].includes(current)" class="card">
+        <template v-else-if="current === 'redirect'">
+          <section class="card">
+            <SiteAccess :key="paneKey" :site="s" section="redirect" @saved="saved" @close="reset" />
+          </section>
+          <section class="card">
+            <SiteRedirects :key="'r' + paneKey" :site="s" @saved="saved" />
+          </section>
+        </template>
+
+        <section v-else-if="['hotlink', '404', 'expiry'].includes(current)" class="card">
           <SiteAccess :key="paneKey" :site="s" :section="current === 'expiry' ? 'suspend' : current" @saved="saved" @close="reset" />
         </section>
 

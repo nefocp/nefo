@@ -829,7 +829,9 @@ func (m *Manager) startInstance(ctx context.Context, app *appstore.App, inst *st
 		return err
 	}
 	lg.Logf("Downloading the images (this can take a few minutes)")
-	if err := m.run.Stream(ctx, lg, "docker", composeArgs(inst.Name, "pull", "--quiet")...); err != nil {
+	if err := m.withRegistryAuth(ctx, inst.Name, lg, func(global []string) error {
+		return m.run.Stream(ctx, lg, "docker", append(global, composeArgs(inst.Name, "pull", "--quiet")...)...)
+	}); err != nil {
 		return err
 	}
 	if first && len(r.BeforeStart) > 0 {
@@ -837,7 +839,9 @@ func (m *Manager) startInstance(ctx context.Context, app *appstore.App, inst *st
 		if len(deps) > 0 {
 			lg.Logf("Starting %s", strings.Join(deps, ", "))
 			args := append([]string{"up", "-d", "--wait", "--wait-timeout", "300"}, deps...)
-			if err := m.run.Stream(ctx, lg, "docker", composeArgs(inst.Name, args...)...); err != nil {
+			if err := m.withRegistryAuth(ctx, inst.Name, lg, func(global []string) error {
+				return m.run.Stream(ctx, lg, "docker", append(global, composeArgs(inst.Name, args...)...)...)
+			}); err != nil {
 				return m.withLogs(ctx, inst.Name, err)
 			}
 		}
@@ -869,7 +873,9 @@ func (m *Manager) upInstance(ctx context.Context, app *appstore.App, inst *store
 		return err
 	}
 	lg.Logf("Starting %s", app.Name)
-	if err := m.run.Stream(ctx, lg, "docker", composeArgs(inst.Name, "up", "-d", "--remove-orphans", "--wait", "--wait-timeout", "600")...); err != nil {
+	if err := m.withRegistryAuth(ctx, inst.Name, lg, func(global []string) error {
+		return m.run.Stream(ctx, lg, "docker", append(global, composeArgs(inst.Name, "up", "-d", "--remove-orphans", "--wait", "--wait-timeout", "600")...)...)
+	}); err != nil {
 		return m.withLogs(ctx, inst.Name, err)
 	}
 	path := ""
@@ -945,18 +951,18 @@ func (m *Manager) openAppSite(ctx context.Context, siteID int64, app *appstore.A
 			if pw == "" {
 				return nil, errors.New("site password missing")
 			}
-			h, err := bcryptHash(pw)
+			h, err := authHash(pw)
 			if err != nil {
 				return nil, err
 			}
-			site.AuthUser, site.AuthHash = "admin", h
-			if err := m.writeAuth(site); err != nil {
+			// The whole website (the folder "/") asks for it.
+			if err := m.setAppRootPassword(ctx, site, &old, h); err != nil {
 				return nil, err
 			}
+			return site, nil
 		}
 	}
 	if err := m.updateSite(ctx, site, &old); err != nil {
-		m.writeAuth(&old)
 		return nil, err
 	}
 	return site, nil

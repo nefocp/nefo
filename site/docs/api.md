@@ -40,14 +40,14 @@ A read-only key can read these routes, and only these. Every other route answers
 | Server | `/api/system/info`, `/api/system/stats`, `/api/system/history`, `/api/system/addresses`, `/api/system/ports`, `/api/system/updates`, `/api/system/swap`, `/api/system/time`, `/api/system/timezones`, `/api/system/network`, `/api/system/cleanup`, `/api/services`, `/api/features`, `/api/software`, `/api/setup` |
 | Panel | `/api/panel`, `/api/panel/update`, `/api/alerts`, `/api/mail-relay`, `/api/settings/cloudflare` |
 | Firewall and SSH | `/api/security`, `/api/security/ssh/keys`, `/api/security/check` |
-| Websites | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
+| Websites | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/protect`, `/api/sites/{id}/redirects`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
 | WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
 | DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
-| Apps and Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
+| Apps and Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose`, `/api/docker/networks`, `/api/docker/volumes`, `/api/docker/volumes/sizes`, `/api/docker/registries` |
 | Databases | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Backups | `/api/backups`, `/api/backups/remote-scan` |
 
-These answers hide secrets, as the panel's own pages do: the alert tokens and passwords, the mail relay's password, the DNS providers' credentials and the remote storage's credentials.
+These answers hide secrets, as the panel's own pages do: the alert tokens and passwords, the mail relay's password, the DNS providers' credentials, the remote storage's credentials, the private Docker registries' credentials (a read-only key sees only their addresses) and the password hashes of password-protected folders (only the user names are shown).
 
 Refused to a read-only key, among others: the job logs (`/api/jobs`), the activity log (`/api/audit`), the logs of services, websites, apps, containers, daemons and cron jobs, the slow query log, SSH sign-ins, running processes, cron jobs and daemons (their commands), Compose files, the file manager, the **Disk usage** view, the Nginx configuration, malware scan results, Redis keys and values, Redis passwords, WordPress administrators, Git deploy settings, imports, database and app passwords, database exports and backup downloads.
 

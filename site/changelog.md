@@ -8,8 +8,46 @@ description: What changed in each Nefo release, newest first, and what to know b
 Every Nefo release, newest first, with what is new, what changed and what was fixed, and what to know before you update. Each one links to its page on GitHub, which has the programs for amd64 and arm64, the installer, the checksums and their signature. To update, see [Update](./docs/update).
 
 ::: warning Going back after an update
-v0.21.0, v0.22.0, v0.23.0, v0.24.0, v0.25.0, v0.26.0 and v0.27.0 each change the format of the panel's database the first time they start. After that, an older version refuses to start with that data. If you may want to go back, copy `/var/lib/nefo` before you update, as [Update](./docs/update#if-an-update-fails) shows.
+v0.21.0, v0.22.0, v0.23.0, v0.24.0, v0.25.0, v0.26.0, v0.27.0 and v0.28.0 each change the format of the panel's database the first time they start. After that, an older version refuses to start with that data. If you may want to go back, copy `/var/lib/nefo` before you update, as [Update](./docs/update#if-an-update-fails) shows.
 :::
+
+## v0.28.0
+
+7 December 2026 · [Release on GitHub](https://github.com/nefocp/nefo/releases/tag/v0.28.0)
+
+Password-protected folders and redirect rules for each website, Docker networks, volumes and private registries, and cron jobs that run every few seconds. The file that holds the cron jobs is now readable by root only. Read **Before you update** first.
+
+**New**
+
+- **Password-protected folders:** protect up to 20 folders of a website, such as `/wp-admin/`, or `/` for the whole website, each with up to 20 users, on Nginx, Apache and OpenLiteSpeed and on every kind of website, app and reverse proxy websites included. Up to 5 addresses in a folder can stay open: for `/wp-admin/`, the panel offers to leave WordPress' `admin-ajax.php` open. The password is asked before the page cache, PHP, the app or the upstream answer. See [Password-protected folders](./docs/websites#password-protected-folders).
+- **Redirect rules:** up to 100 rules for each website send an address, or an address and everything under it, to a full address or to a path of the website, with a 301, 302, 307 or 308, on all of the website's domains or on one of them, with or without the query string. The web server answers them itself, before PHP, the app or the upstream, and before a folder's password. Rules that would loop, and rules for Let's Encrypt validation or the Git webhook, are refused. See [Redirect rules](./docs/websites#redirect-rules).
+- Folders and rules go along when you clone a website (a rule that sent visitors to the old website's domain then sends them to the copy's), in the website's own backups from this version on, and in the **Panel settings** backup.
+- **Docker networks:** create bridge networks, with your own subnet and gateway if you like, or internal ones whose containers can't reach the internet. Connect a container to a network, with an alias, while it runs, disconnect it, and delete a network that no container uses. The **Containers** tab shows each container's networks. See [Networks](./docs/docker#networks).
+- **Docker volumes:** create and delete volumes, see the containers that use them, measure their sizes when you ask (at the lowest priority), and remove the unused volumes you tick, in a task. The volumes of the panel's Compose projects and apps are never in that list. See [Volumes](./docs/docker#volumes).
+- **Private Docker registries:** save and test the credentials of up to 20 registries, such as `ghcr.io`, GitLab's registry, your own registry or your Docker Hub account. The panel uses them whenever it pulls an image of that registry: **Pull image**, **Run a container**, Compose projects and the **App store**. For each command, it writes them into a temporary folder that only root can read and deletes it afterwards: never into `/root/.docker/config.json`, onto a command line or into a log. See [Private registries](./docs/docker#private-registries).
+- **Move a whole server** also brings the Docker networks you created and the private registries with their credentials. See [Move a whole server](./docs/restore-new-server#move-a-whole-server).
+- **Cron jobs every few seconds:** a job can run every 5, 10, 15, 20 or 30 seconds, from a systemd timer of its own. Two runs never overlap. The job runs as its user and writes to the same log as the other jobs, and a website's job gets the bind filter too. Between two runs, nothing runs for it. See [Every few seconds](./docs/system#every-few-seconds).
+
+**Security**
+
+- `/etc/cron.d/panel` is now readable by root only. Until now, a website's user could read the command of every cron job, with any token or password written in it. At its first start, the panel changes the file's mode without rewriting it.
+- **Security check:** the bind filter check also looks at the cron jobs that run every few seconds. There are still 28 checks. See [Website code and other programs' ports](./docs/security-check#bind-filter).
+
+**Changed**
+
+- The website password of the **Block access** tab is now the folder `/` in **Password protection**, with the same user and password.
+- New passwords of protected folders, and the password that some App store apps get in front of them (such as Stirling-PDF), are hashed with bcrypt at cost 5, as `htpasswd -B` does, instead of 10. On Nginx and Apache, a request to a protected folder took about 2 ms in our tests, instead of about 45 ms.
+- `PUT /api/sites/{id}/access` leaves the website's password alone when the request has no `auth_user`. Until now, a request without it, such as `{}`, removed the password. Send `"auth_user": ""` to remove it, or use `/api/sites/{id}/protect`.
+- Restoring a website's backup made by this version or later brings back its password-protected folders and redirect rules. Restoring into a website that exists leaves its own folders and rules as they are.
+- On phones, the **Cron jobs** page shows a card for each job instead of a table that scrolls sideways.
+
+**Before you update**
+
+- v0.28.0 changes the format of the panel's database (see the warning above).
+- Each website's password becomes its folder `/`, with the same user and password. The update doesn't change the web server's files.
+- A password set before this version keeps its old, slower hash: on Nginx and Apache, each request to its folder costs about 45 ms of CPU. Set it again, even to the same password, to make it faster.
+- Scripts that remove a website's password with `PUT /api/sites/{id}/access` must now send `"auth_user": ""`.
+- At the first start, `/etc/cron.d/panel` becomes readable by root only: a script of yours that reads it as another user can no longer do so.
 
 ## v0.27.0
 

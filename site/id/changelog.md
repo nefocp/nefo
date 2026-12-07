@@ -8,8 +8,46 @@ description: Apa yang berubah di setiap rilis Nefo, yang terbaru lebih dulu, dan
 Setiap rilis Nefo, yang terbaru lebih dulu, dengan apa yang baru, apa yang berubah, dan apa yang diperbaiki, serta apa yang perlu diketahui sebelum Anda memperbarui. Setiap rilis menautkan ke halamannya di GitHub, yang berisi program untuk amd64 dan arm64, penginstal, checksum, dan tanda tangannya. Untuk memperbarui, lihat [Pembaruan](./docs/update).
 
 ::: warning Kembali setelah pembaruan
-v0.21.0, v0.22.0, v0.23.0, v0.24.0, v0.25.0, v0.26.0, dan v0.27.0 masing-masing mengubah format basis data panel saat pertama kali dijalankan. Setelah itu, versi yang lebih lama menolak berjalan dengan data tersebut. Jika Anda mungkin ingin kembali, salin `/var/lib/nefo` sebelum memperbarui, seperti yang ditunjukkan di [Pembaruan](./docs/update#if-an-update-fails).
+v0.21.0, v0.22.0, v0.23.0, v0.24.0, v0.25.0, v0.26.0, v0.27.0, dan v0.28.0 masing-masing mengubah format basis data panel saat pertama kali dijalankan. Setelah itu, versi yang lebih lama menolak berjalan dengan data tersebut. Jika Anda mungkin ingin kembali, salin `/var/lib/nefo` sebelum memperbarui, seperti yang ditunjukkan di [Pembaruan](./docs/update#if-an-update-fails).
 :::
+
+## v0.28.0 {#v0-28-0}
+
+7 Desember 2026 · [Rilis di GitHub](https://github.com/nefocp/nefo/releases/tag/v0.28.0)
+
+Folder yang dilindungi kata sandi dan aturan pengalihan untuk setiap situs web, jaringan, volume, dan registry privat Docker, serta tugas cron yang berjalan setiap beberapa detik. File yang menyimpan tugas cron kini hanya bisa dibaca oleh root. Baca **Sebelum memperbarui** terlebih dahulu.
+
+**Baru**
+
+- **Folder yang dilindungi kata sandi:** lindungi hingga 20 folder sebuah situs web, seperti `/wp-admin/`, atau `/` untuk seluruh situs web, masing-masing dengan hingga 20 pengguna, di Nginx, Apache, dan OpenLiteSpeed dan di semua jenis situs web, termasuk situs web aplikasi dan situs web reverse proxy. Hingga 5 alamat di dalam folder bisa dibiarkan terbuka: untuk `/wp-admin/`, panel menawarkan untuk membiarkan `admin-ajax.php` WordPress terbuka. Kata sandi diminta sebelum cache halaman, PHP, aplikasi, atau upstream menjawab. Lihat [Folder yang dilindungi kata sandi](./docs/websites#password-protected-folders).
+- **Aturan pengalihan:** hingga 100 aturan per situs web mengirim sebuah alamat, atau sebuah alamat beserta semua yang ada di bawahnya, ke alamat lengkap atau ke path situs web, dengan 301, 302, 307, atau 308, di semua domain situs web atau di salah satunya, dengan atau tanpa query string. Server web menjawabnya sendiri, sebelum PHP, aplikasi, atau upstream, dan sebelum kata sandi folder. Aturan yang akan membuat loop, serta aturan untuk validasi Let's Encrypt atau webhook Git, ditolak. Lihat [Aturan pengalihan](./docs/websites#redirect-rules).
+- Folder dan aturan ikut tersalin saat Anda mengkloning situs web (aturan yang mengirim pengunjung ke domain situs web lama akan mengirim mereka ke domain salinannya), ada di cadangan situs web itu sendiri mulai versi ini, dan di cadangan **Pengaturan panel**.
+- **Jaringan Docker:** buat jaringan bridge, dengan subnet dan gateway Anda sendiri jika mau, atau jaringan internal yang kontainernya tidak bisa menjangkau internet. Hubungkan kontainer ke jaringan, dengan alias, saat kontainer berjalan, lepaskan, dan hapus jaringan yang tidak dipakai kontainer mana pun. Tab **Kontainer** menampilkan jaringan setiap kontainer. Lihat [Jaringan](./docs/docker#networks).
+- **Volume Docker:** buat dan hapus volume, lihat kontainer yang memakainya, ukur ukurannya saat Anda minta (dengan prioritas terendah), dan hapus volume tak terpakai yang Anda centang, dalam satu tugas. Volume proyek Compose dan aplikasi milik panel tidak pernah ada di daftar itu. Lihat [Volume](./docs/docker#volumes).
+- **Registry privat Docker:** simpan dan uji kredensial hingga 20 registry, seperti `ghcr.io`, registry GitLab, registry Anda sendiri, atau akun Docker Hub Anda. Panel memakainya setiap kali mengunduh image dari registry itu: **Unduh image**, **Jalankan kontainer**, proyek Compose, dan **Toko aplikasi**. Untuk setiap perintah, panel menuliskannya ke folder sementara yang hanya bisa dibaca root lalu menghapusnya: tidak pernah ke `/root/.docker/config.json`, ke baris perintah, atau ke log. Lihat [Registry privat](./docs/docker#private-registries).
+- **Memindahkan seluruh server** kini juga membawa jaringan Docker yang Anda buat dan registry privat beserta kredensialnya. Lihat [Memindahkan seluruh server](./docs/restore-new-server#move-a-whole-server).
+- **Tugas cron setiap beberapa detik:** sebuah tugas bisa berjalan setiap 5, 10, 15, 20, atau 30 detik, dari timer systemd miliknya sendiri. Dua kali jalan tidak pernah tumpang tindih. Tugas berjalan sebagai penggunanya dan menulis ke log yang sama dengan tugas lain, dan tugas situs web juga mendapat filter port. Di antara dua kali jalan, tidak ada yang berjalan untuknya. Lihat [Setiap beberapa detik](./docs/system#every-few-seconds).
+
+**Keamanan**
+
+- `/etc/cron.d/panel` kini hanya bisa dibaca oleh root. Sampai sekarang, pengguna sebuah situs web bisa membaca perintah semua tugas cron, termasuk token atau kata sandi yang tertulis di dalamnya. Saat pertama kali berjalan, panel mengubah izin file itu tanpa menulis ulang isinya.
+- **Pemeriksaan keamanan:** pemeriksaan filter port kini juga melihat tugas cron yang berjalan setiap beberapa detik. Jumlah pemeriksaan tetap 28. Lihat [Kode situs web dan port program lain](./docs/security-check#bind-filter).
+
+**Diubah**
+
+- Kata sandi situs web di tab **Blokir akses** kini menjadi folder `/` di **Perlindungan kata sandi**, dengan pengguna dan kata sandi yang sama.
+- Kata sandi baru folder yang dilindungi, dan kata sandi yang dipasang panel di depan beberapa aplikasi Toko aplikasi (seperti Stirling-PDF), kini disimpan sebagai hash bcrypt dengan cost 5, seperti `htpasswd -B`, bukan 10. Di Nginx dan Apache, sebuah request ke folder yang dilindungi memakan sekitar 2 ms dalam pengujian kami, bukan sekitar 45 ms.
+- `PUT /api/sites/{id}/access` membiarkan kata sandi situs web apa adanya jika request tidak berisi `auth_user`. Sampai sekarang, request tanpanya, seperti `{}`, menghapus kata sandi. Kirim `"auth_user": ""` untuk menghapusnya, atau gunakan `/api/sites/{id}/protect`.
+- Memulihkan cadangan situs web yang dibuat oleh versi ini atau yang lebih baru mengembalikan folder yang dilindungi kata sandi dan aturan pengalihannya. Memulihkan ke situs web yang sudah ada membiarkan folder dan aturan milik situs itu apa adanya.
+- Di ponsel, halaman **Tugas cron** menampilkan satu kartu untuk setiap tugas, bukan tabel yang harus digulir ke samping.
+
+**Sebelum memperbarui**
+
+- v0.28.0 mengubah format basis data panel (lihat peringatan di atas).
+- Kata sandi setiap situs web menjadi folder `/` miliknya, dengan pengguna dan kata sandi yang sama. Pembaruan ini tidak mengubah file server web.
+- Kata sandi yang diatur sebelum versi ini tetap memakai hash lama yang lebih lambat: di Nginx dan Apache, setiap request ke foldernya memakan sekitar 45 ms CPU. Atur ulang kata sandinya, meski dengan kata sandi yang sama, agar lebih cepat.
+- Skrip yang menghapus kata sandi situs web dengan `PUT /api/sites/{id}/access` kini harus mengirim `"auth_user": ""`.
+- Saat pertama kali berjalan, `/etc/cron.d/panel` menjadi hanya bisa dibaca oleh root: skrip Anda yang membacanya sebagai pengguna lain tidak bisa lagi membacanya.
 
 ## v0.27.0 {#v0-27-0}
 

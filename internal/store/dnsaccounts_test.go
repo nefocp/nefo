@@ -19,11 +19,12 @@ func TestDNSAccountsMigration(t *testing.T) {
 	}
 	i := migrationIndex(t, "IF NOT EXISTS dns_accounts")
 	// The later migrations run again below: the schedules' every_hours and
-	// the daemons' ports are undone here with it, and the site_php table is
-	// created IF NOT EXISTS.
-	if i != len(migrations)-4 || migrationIndex(t, "ADD COLUMN every_hours") != i+1 ||
-		!strings.Contains(migrations[i+2], "IF NOT EXISTS site_php") || migrationIndex(t, "daemons ADD COLUMN ports") != i+3 {
-		t.Fatalf("migration %d is not the last but three: undo the later ones in this test", i+1)
+	// the daemons' ports are undone here with it, and the site_php,
+	// docker_registries and site_rules tables are created IF NOT EXISTS.
+	if i != len(migrations)-6 || migrationIndex(t, "ADD COLUMN every_hours") != i+1 ||
+		!strings.Contains(migrations[i+2], "IF NOT EXISTS site_php") || migrationIndex(t, "daemons ADD COLUMN ports") != i+3 ||
+		!strings.Contains(migrations[i+4], "IF NOT EXISTS docker_registries") || !strings.Contains(migrations[i+5], "IF NOT EXISTS site_rules") {
+		t.Fatalf("migration %d is not the last but five: undo the later ones in this test", i+1)
 	}
 	if _, err := st.db.Exec(`DROP TABLE dns_accounts;` + undoScheduleOptions + undoDaemonPorts + ` PRAGMA user_version = ` + strconv.Itoa(i)); err != nil {
 		t.Fatal(err)

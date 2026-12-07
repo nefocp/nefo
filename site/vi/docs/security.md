@@ -236,7 +236,7 @@ Thẻ **Jail cho website**, bên dưới bảng, thêm ba jail đọc nhật ký
 |---|---|---|
 | **Đăng nhập WordPress** (`nefo-wordpress`) | Request POST tới `wp-login.php` và `xmlrpc.php` được trả lời bằng 200. Khi sai mật khẩu, WordPress hiện lại form (200); khi đúng mật khẩu, nó chuyển hướng (302), và lần đó không bị đếm. Một request tới `xmlrpc.php` có thể thử hàng trăm mật khẩu. | 10 lần trong 10 phút, chặn 60 phút |
 | **Công cụ dò lỗ hổng** (`nefo-scan`) | Request tới những file chỉ kẻ tấn công mới tìm, dù được trả lời thế nào: `.env`, `.git/`, `.svn/`, `.hg/`, `.DS_Store`, `.aws/`, `.ssh/`, `.htpasswd`, bản sao của `wp-config.php`, file nén sao lưu như `backup.zip` hay `database.sql`, `eval-stdin.php` và `phpunit/`. Cả request tới file PHP không tồn tại (404). Các lỗi 404 khác, như thiếu một ảnh, không bị đếm. | 8 lần trong 10 phút, 60 phút |
-| **Bảo vệ bằng mật khẩu** (`nefo-auth`) | Sai tên đăng nhập hoặc mật khẩu trên website có [bảo vệ bằng mật khẩu](./websites#suspend-redirect-or-password-protect-a-website), hoặc trên thư mục được file `.htaccess` bảo vệ (HTTP 401 kèm tên đăng nhập). Request đầu tiên của trình duyệt chưa kèm tên đăng nhập nên không bị đếm. | 10 lần trong 10 phút, 60 phút |
+| **Bảo vệ bằng mật khẩu** (`nefo-auth`) | Sai tên đăng nhập hoặc mật khẩu trên website có [bảo vệ bằng mật khẩu](./websites#password-protected-folders), hoặc trên thư mục được file `.htaccess` bảo vệ (HTTP 401 kèm tên đăng nhập). Request đầu tiên của trình duyệt chưa kèm tên đăng nhập nên không bị đếm. | 10 lần trong 10 phút, 60 phút |
 
 Để bật:
 
@@ -464,7 +464,7 @@ Vào **Website** → (website) → **Chặn truy cập**.
 - **Giới hạn tốc độ (số request mỗi giây mỗi khách, 0 = tắt)**: chỉ tính request PHP và ứng dụng, không tính ảnh, CSS hay script. Cho phép dồn tối đa gấp năm lần giới hạn; vượt quá thì khách nhận HTTP 429. Mức 10 hợp với đa số website, tối đa là 1000. Chỉ Nginx có cài đặt này: với Apache và OpenLiteSpeed, ô này không hiện.
 - **Địa chỉ IP bị chặn**: mỗi dòng một địa chỉ hoặc dải IPv4 hay IPv6, ví dụ `203.0.113.7` hoặc `198.51.100.0/24`, tối đa 200 cho mỗi website. Khách bị chặn nhận HTTP 403.
 
-Chọn **Lưu**. Hai cài đặt này hoạt động độc lập, không cần tường lửa ứng dụng web, và dùng được với mọi loại website, kể cả website reverse proxy. Cùng mục này còn có **Bảo vệ bằng mật khẩu**, xem ở trang [Website](./websites#suspend-redirect-or-password-protect-a-website).
+Chọn **Lưu**. Hai cài đặt này hoạt động độc lập, không cần tường lửa ứng dụng web, và dùng được với mọi loại website, kể cả website reverse proxy. Cùng mục này còn có **Bảo vệ bằng mật khẩu**, xem ở trang [Website](./websites#password-protected-folders).
 
 Khi đứng sau proxy của Cloudflare, mọi request đều đến từ địa chỉ của Cloudflare, nên địa chỉ của khách bị chặn không bao giờ khớp và giới hạn tốc độ tính chung cho mọi khách. Hãy bật **Khách vào qua proxy của Cloudflare** trong cùng tab này: xem [Khi đứng sau proxy của Cloudflare](./websites#behind-cloudflare-s-proxy).
 

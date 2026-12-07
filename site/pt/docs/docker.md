@@ -1,11 +1,11 @@
 ---
 title: Docker
-description: Rode contêineres e projetos Compose, abra um terminal em um contêiner, gerencie imagens e coloque um contêiner em um site atrás de um proxy reverso.
+description: Rode contêineres e projetos Compose, abra um terminal em um contêiner, gerencie imagens, redes e volumes, baixe imagens privadas e coloque um contêiner em um site atrás de um proxy reverso.
 ---
 
 # Docker
 
-O Nefo instala o Docker da sua distribuição e gerencia contêineres, projetos Compose e imagens na página **Docker**, com um terminal em cada contêiner. Ele publica as portas dos contêineres só em 127.0.0.1, para que você as acesse por um site, e recusa projetos Compose que enfraqueceriam o servidor, como contêineres privilegiados ou portas abertas para a internet.
+O Nefo instala o Docker da sua distribuição e gerencia contêineres, projetos Compose, imagens, redes e volumes na página **Docker**, com um terminal em cada contêiner, e baixa imagens privadas com as credenciais que você salvar. Ele publica as portas dos contêineres só em 127.0.0.1, para que você as acesse por um site, e recusa projetos Compose que enfraqueceriam o servidor, como contêineres privilegiados ou portas abertas para a internet.
 
 Esta página trata de cada aba, das verificações de segurança que o painel faz nos projetos Compose, de como os apps Docker da loja de aplicativos se encaixam e de como tornar um contêiner público por um site.
 
@@ -32,7 +32,7 @@ Para tornar um contêiner público, coloque um site na frente dele. Veja [Coloca
 
 ## Contêineres {#containers}
 
-A aba **Contêineres** lista todos os contêineres do servidor, rodando ou não, com a imagem, o estado e as portas. Os contêineres dos projetos Compose e dos apps da loja de aplicativos também aparecem aqui.
+A aba **Contêineres** lista todos os contêineres do servidor, rodando ou não, com a imagem, o estado, as portas e as redes. Os contêineres dos projetos Compose e dos apps da loja de aplicativos também aparecem aqui.
 
 A linha de cada contêiner tem um botão **Iniciar** ou **Parar**, e as outras ações ficam no menu dela:
 
@@ -132,10 +132,115 @@ Quando uma verificação falha, o editor mostra qual serviço e qual configuraç
 
 A aba **Imagens** lista as imagens locais com o tamanho, a data de criação e os contêineres que as usam (**Usada por**).
 
+- **Baixar imagem** baixa uma imagem, como `nginx:alpine` ou `ghcr.io/acme/api:1.4`, ou a versão mais nova dela se a tag tiver mudado, em uma tarefa com log. Em um registro salvo na aba **Registros**, o painel entra com as credenciais dele (veja [Registros privados](#private-registries)).
 - **Remover** exclui uma imagem. Se houver contêineres que a usam, o painel diz quais e pergunta de novo antes de remover a imagem mesmo assim.
 - **Remover não usadas** exclui todas as imagens que nenhum contêiner usa. Elas são baixadas de novo quando forem necessárias.
 
-Não há um botão separado para baixar imagens. As imagens são baixadas quando você roda um contêiner, inicia um projeto Compose ou seleciona **Atualizar imagens**.
+As imagens também são baixadas quando você roda um contêiner, inicia um projeto Compose ou seleciona **Atualizar imagens**.
+
+## Redes {#networks}
+
+Contêineres na mesma rede se encontram pelo nome: em uma rede com dois contêineres chamados `api` e `db`, o `api` se conecta ao `db` no endereço `db`.
+
+A aba **Redes** lista as redes do Docker: as do próprio Docker (`bridge`, `host` e `none`), as dos projetos Compose e dos apps da loja de aplicativos, e as suas. Cada uma mostra o driver, a sub-rede e o gateway, se é **Interna**, o projeto Compose ou app a que pertence, e os contêineres conectados, rodando ou parados, com o endereço e os aliases deles. A coluna **Redes** da aba **Contêineres** mostra as redes de cada contêiner.
+
+### Criar uma rede {#create-a-network}
+
+1. Vá em **Docker** → **Redes** e selecione **Nova rede**.
+2. Informe um **Nome da rede**: de 2 a 64 letras, dígitos, pontos, hifens ou sublinhados. `bridge`, `host`, `none` e nomes que começam com `panel-` ou `panelapp-` ficam reservados para o Docker e para os projetos e apps do painel.
+3. Opcional: informe uma **Sub-rede (opcional)** de `/8` a `/29`, como `172.30.0.0/24`, e um **Gateway (opcional)** dentro dela. Deixe a sub-rede vazia e o Docker escolhe uma livre; deixe o gateway vazio e ele é o primeiro endereço da sub-rede.
+4. Opcional: marque **Interna: os contêineres dela se encontram, mas não acessam a internet**.
+5. Selecione **Criar**.
+
+O painel recusa uma sub-rede que se sobreponha a outra rede do Docker ou a um dos endereços do próprio servidor, e as faixas `0.0.0.0/8`, `127.0.0.0/8`, `169.254.0.0/16` e de `224.0.0.0` para cima.
+
+O painel cria só redes bridge, com endereços IPv4. Redes overlay, macvlan e ipvlan precisam de um swarm ou de módulos do kernel de que um único servidor não precisa.
+
+### Conectar um contêiner {#connect-a-container}
+
+Na linha de uma rede, selecione **Conectar um contêiner**, escolha o **Contêiner** e, se quiser, um **Alias (opcional)**: outro nome pelo qual os demais contêineres da rede o encontram. O contêiner entra na rede na hora, mesmo rodando, e mantém as outras redes dele. O **×** ao lado de um contêiner da rede o desconecta.
+
+Os contêineres de um projeto Compose voltam às redes do `compose.yaml` sempre que o Compose os recria (**Salvar e aplicar**, **Atualizar imagens**): para manter o contêiner de um projeto em uma rede, declare essa rede no `compose.yaml` dele como rede externa.
+
+### Excluir uma rede {#delete-a-network}
+
+**Excluir** remove uma rede que nenhum contêiner usa, rodando ou parado: desconecte-os antes. As redes do próprio Docker não podem ser excluídas, e as dos projetos Compose e apps são removidas junto com o projeto ou app.
+
+## Volumes {#volumes}
+
+Um volume guarda os dados de um contêiner fora dele, então os dados continuam lá quando o contêiner é removido ou recriado.
+
+A aba **Volumes** lista os volumes do Docker com os contêineres que os usam, rodando ou parados, e o projeto Compose ou app a que pertencem. Um volume que o Docker criou para um contêiner sem dar nome aparece como **Anônimo**.
+
+### Criar um volume {#create-a-volume}
+
+Selecione **Novo volume**, informe um **Nome do volume** (de 2 a 64 letras, dígitos, pontos, hifens ou sublinhados) e selecione **Criar**. O volume usa o driver `local` do Docker: os dados ficam em `/var/lib/docker/volumes/<name>/_data` neste servidor.
+
+Um projeto Compose o usa como volume externo:
+
+```yaml
+services:
+  cache:
+    image: redis:7-alpine
+    volumes:
+      - cache-data:/data
+volumes:
+  cache-data:
+    external: true
+```
+
+### Tamanhos {#sizes}
+
+A lista não mostra os tamanhos sozinha, porque medi-los exige ler todos os arquivos de todos os volumes. Selecione **Medir tamanhos** para medi-los uma vez: o painel percorre a pasta de cada volume com a prioridade de CPU e de disco mais baixa, sem seguir links simbólicos, e para depois de um minuto ou de dois milhões de arquivos no total (o tamanho então diz "mais de …"). Só uma medição roda por vez. Volumes de outros drivers não mostram tamanho.
+
+### Excluir um volume {#delete-a-volume}
+
+**Excluir** pede que você digite o nome do volume. O painel recusa enquanto um contêiner usa o volume, mesmo parado: remova o contêiner antes. Os dados de um volume excluído não podem ser recuperados.
+
+### Remover volumes não usados {#remove-unused-volumes}
+
+**Remover não usados** primeiro lista os volumes que nenhum contêiner usa, rodando ou parado, nenhum marcado. Marque os que quiser remover, ou selecione **Selecionar tudo**, e confirme: o painel os remove um a um em uma tarefa com log, e mantém um volume que algum contêiner tenha começado a usar nesse meio-tempo.
+
+Os volumes não usados dos projetos Compose e apps do painel nunca entram nessa lista, só são citados abaixo dela: um projeto parado, ou cujos contêineres foram removidos com **Remover contêineres**, ainda precisa dos dados. Se não precisar mais, exclua esse volume com **Excluir**, ou exclua o projeto com **Excluir também os volumes (os dados neles se perdem)**.
+
+## Registros privados {#private-registries}
+
+Para baixar imagens privadas, por exemplo do `ghcr.io` do GitHub, do registro do GitLab ou do seu próprio registro, salve as credenciais do registro na aba **Registros**:
+
+1. Selecione **Adicionar registro**.
+2. Informe o **Endereço do registro**: o nome do host e, se precisar, a porta, como `ghcr.io`, `registry.gitlab.com` ou `registry.example.com:5000`. Para o Docker Hub, informe `docker.io`.
+3. Informe o **Usuário** e a **Senha ou token**. Se o registro oferecer tokens que só leem imagens, como um token do GitHub com `read:packages`, use um deles.
+4. Selecione **Testar**: o painel entra com eles e diz se o registro recusou a senha, se não foi possível alcançá-lo ou se o certificado dele não é confiável.
+5. Selecione **Salvar**.
+
+O painel guarda até 20 registros, um login por endereço. Ele só entra por HTTPS; HTTP simples só é aceito para `localhost` e `127.0.0.1`. O painel nunca muda as configurações do Docker, como os `insecure-registries` dele.
+
+**Editar** muda o usuário ou a senha; deixe **Senha ou token** vazio para manter a salva. Um endereço novo precisa da senha de novo: uma senha salva só é enviada ao endereço com que foi salva.
+
+### Quando o painel as usa {#when-the-panel-uses-them}
+
+O painel usa as credenciais de um registro quando baixa uma imagem desse registro: **Baixar imagem**, **Rodar um contêiner**, quando um projeto Compose é iniciado, salvo ou atualiza as imagens (**Atualizar imagens**), e quando a [loja de aplicativos](./apps) instala, inicia ou atualiza um app. Uma imagem pertence ao registro do começo do nome dela: `ghcr.io/acme/api:1.4` ao `ghcr.io`, e um nome sem host, como `nginx:alpine`, ao Docker Hub (`docker.io`). O log da tarefa cita os registros cujas credenciais ela usou.
+
+Imagens de outros registros são baixadas como antes, sem credenciais. Se você salvar sua conta do Docker Hub (`docker.io`), o painel baixa as imagens do Docker Hub, inclusive as da loja de aplicativos, com essa conta, dentro do limite de downloads dela em vez do limite anônimo.
+
+### Como são guardadas {#how-they-are-kept}
+
+- No banco de dados do painel, que só o root lê. A lista mostra só os últimos caracteres da senha, e uma chave de API somente leitura vê só os endereços dos registros.
+- Para cada comando que precisa delas, o painel as grava em uma pasta temporária de configuração do Docker em `/run/nefo-docker`, que só o root lê, passa essa pasta ao Docker com `docker --config` e a apaga quando o comando termina. A senha nunca aparece em uma linha de comando nem em um log, e o `/root/.docker/config.json` nunca é gravado. **Testar** funciona do mesmo jeito, com o `docker login` lendo a senha da entrada padrão.
+- Esses comandos não usam nenhum auxiliar de credenciais do Docker (como `docker-credential-pass` ou `docker-credential-secretservice`).
+
+As credenciais que você mesmo salvou com `docker login` em `/root/.docker/config.json` continuam valendo para os registros de que o painel não tem credenciais. Mas um comando que usa as credenciais do painel não lê esse arquivo: salve na aba **Registros** cada registro privado de que um projeto Compose baixa imagens.
+
+## Mudar para um servidor novo {#moving-to-a-new-server}
+
+O backup das [configurações do painel](./backups#panel-settings) traz, no grupo **Docker** de [Mover um servidor inteiro](./restore-new-server#move-a-whole-server):
+
+- as redes que você criou, com a sub-rede, o gateway e a configuração **Interna**. Uma rede criada fora do painel com configurações que o painel não define (outro driver, IPv6, opções do driver) fica como **Manual**, uma cuja sub-rede se sobrepõe a uma rede do servidor novo fica como **Recusado**, e uma com o mesmo nome lá fica como **Já existe aqui**;
+- os registros privados com as credenciais. Um com o mesmo endereço lá fica como **Já existe aqui**.
+
+O Docker precisa estar instalado no servidor novo, ou estar no software do backup, que a mudança instala primeiro.
+
+Contêineres que você rodou, projetos Compose, imagens e volumes não são levados. Os apps da loja de aplicativos voltam com os backups de app deles (veja [Backups de apps](./backups#app-backups)). Para levar um projeto Compose, copie o `compose.yaml` dele de `/var/lib/panel-compose/<name>/` e crie o projeto de novo. Para levar os dados de um volume, pare os contêineres que gravam nele, faça um backup **Pasta** da pasta dele `/var/lib/docker/volumes/<name>/_data`, crie um volume com o mesmo nome no servidor novo e restaure o backup lá.
 
 ## Apps Docker da loja de aplicativos {#docker-apps-from-the-app-store}
 

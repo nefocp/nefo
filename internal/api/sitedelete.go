@@ -208,8 +208,11 @@ func (s *Server) deleteSite(ctx context.Context, site *store.Site, dbs siteDBs, 
 	}
 	// Background programs run as the site's user: stop them first, or userdel refuses.
 	s.removeSiteDaemons(ctx, site, site.Domain)
+	// So do its cron jobs that run every few seconds (their timers).
+	s.cron.StopUser(ctx, site.SysUser)
 	warnings, err := s.hosting.DeleteSite(ctx, id, site.Domain)
 	if err != nil {
+		s.cron.Sync(ctx) // the user may still be there: its timers run again
 		return warnings, err
 	}
 	s.audit(ctx, user, "site_deleted", ip, site.Domain)

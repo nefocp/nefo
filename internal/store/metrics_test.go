@@ -42,12 +42,14 @@ func TestMetricsMigration(t *testing.T) {
 	}
 	i := migrationIndex(t, "ADD COLUMN disk_rd")
 	// The later migrations run again below: the schedules' every_hours and
-	// the daemons' ports are undone here with it, and the dns_accounts and
-	// site_php tables are created IF NOT EXISTS.
-	if i != len(migrations)-5 || !strings.Contains(migrations[i+1], "IF NOT EXISTS dns_accounts") ||
+	// the daemons' ports are undone here with it, and the dns_accounts,
+	// site_php, docker_registries and site_rules tables are created IF NOT
+	// EXISTS.
+	if i != len(migrations)-7 || !strings.Contains(migrations[i+1], "IF NOT EXISTS dns_accounts") ||
 		migrationIndex(t, "ADD COLUMN every_hours") != i+2 || !strings.Contains(migrations[i+3], "IF NOT EXISTS site_php") ||
-		migrationIndex(t, "daemons ADD COLUMN ports") != i+4 {
-		t.Fatalf("migration %d is not the last but four: undo the later ones in this test", i+1)
+		migrationIndex(t, "daemons ADD COLUMN ports") != i+4 || !strings.Contains(migrations[i+5], "IF NOT EXISTS docker_registries") ||
+		!strings.Contains(migrations[i+6], "IF NOT EXISTS site_rules") {
+		t.Fatalf("migration %d is not the last but six: undo the later ones in this test", i+1)
 	}
 	if _, err := st.db.Exec(undoMetricsIO + undoScheduleOptions + undoDaemonPorts); err != nil {
 		t.Fatal(err)

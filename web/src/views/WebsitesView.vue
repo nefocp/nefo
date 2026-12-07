@@ -245,7 +245,7 @@ async function runBulk() {
   let ok = 0
   for (const s of targets) {
     try {
-      replaceSite(await api('PUT', `api/sites/${s.id}/access`, { disabled: !run, redirect_url: s.redirect_url || '', auth_user: s.auth_user || '', auth_password: '' }))
+      replaceSite(await api('PUT', `api/sites/${s.id}/access`, { disabled: !run, redirect_url: s.redirect_url || '' }))
       ok++
     } catch (e) {
       actionError.value = `${s.domain}: ${errorMessage(e)}`
@@ -263,7 +263,7 @@ async function setRunning(s, run) {
   switching.value = s.id
   clearMessages()
   try {
-    replaceSite(await api('PUT', `api/sites/${s.id}/access`, { disabled: !run, redirect_url: s.redirect_url || '', auth_user: s.auth_user || '', auth_password: '' }))
+    replaceSite(await api('PUT', `api/sites/${s.id}/access`, { disabled: !run, redirect_url: s.redirect_url || '' }))
     toast(run ? t('ws.resumed', { domain: s.domain }) : t('ws.suspended', { domain: s.domain }))
   } catch (e) {
     actionError.value = errorMessage(e)

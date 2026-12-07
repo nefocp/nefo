@@ -40,14 +40,14 @@ API-ключ позволяет скрипту пользоваться пане
 | Сервер | `/api/system/info`, `/api/system/stats`, `/api/system/history`, `/api/system/addresses`, `/api/system/ports`, `/api/system/updates`, `/api/system/swap`, `/api/system/time`, `/api/system/timezones`, `/api/system/network`, `/api/system/cleanup`, `/api/services`, `/api/features`, `/api/software`, `/api/setup` |
 | Панель | `/api/panel`, `/api/panel/update`, `/api/alerts`, `/api/mail-relay`, `/api/settings/cloudflare` |
 | Брандмауэр и SSH | `/api/security`, `/api/security/ssh/keys`, `/api/security/check` |
-| Сайты | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
+| Сайты | `/api/web/status`, `/api/sites`, `/api/sites/{id}/delete-info`, `/api/sites/{id}/sftp`, `/api/sites/{id}/firewall`, `/api/sites/{id}/country`, `/api/sites/{id}/filelock`, `/api/sites/{id}/protect`, `/api/sites/{id}/redirects`, `/api/sites/{id}/stats`, `/api/sites/{id}/monitor`, `/api/uptime`, `/api/php/{version}`, `/api/node-versions`, `/api/java-versions` |
 | WordPress | `/api/wordpress`, `/api/wordpress/{id}`, `/api/wordpress/{id}/push` |
 | DNS | `/api/dns/zones`, `/api/dns/zones/{zone}/records` |
-| Приложения и Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose` |
+| Приложения и Docker | `/api/apps`, `/api/apps/logos/{key}`, `/api/apps/installed`, `/api/docker`, `/api/docker/images`, `/api/docker/compose`, `/api/docker/networks`, `/api/docker/volumes`, `/api/docker/volumes/sizes`, `/api/docker/registries` |
 | Базы данных | `/api/db/status`, `/api/db/engine`, `/api/db/upgrade`, `/api/db/switch`, `/api/databases`, `/api/databases/{id}/remote`, `/api/postgres/status`, `/api/postgres/versions`, `/api/postgres/dumps`, `/api/postgres/databases`, `/api/postgres/databases/{id}/remote`, `/api/memcached`, `/api/redis`, `/api/redis/access` |
 | Резервные копии | `/api/backups`, `/api/backups/remote-scan` |
 
-В этих ответах секреты скрыты, как и на страницах самой панели: токены и пароли оповещений, пароль почтового релея, учётные данные DNS-провайдеров и учётные данные удалённого хранилища.
+В этих ответах секреты скрыты, как и на страницах самой панели: токены и пароли оповещений, пароль почтового релея, учётные данные DNS-провайдеров, учётные данные удалённого хранилища, учётные данные частных реестров Docker (ключ только для чтения видит лишь их адреса) и хеши паролей защищённых папок (видны только имена пользователей).
 
 Ключу только для чтения недоступны, среди прочего: журналы задач (`/api/jobs`), журнал действий (`/api/audit`), журналы служб, сайтов, приложений, контейнеров, демонов и заданий cron, журнал медленных запросов, входы по SSH, запущенные процессы, задания cron и демоны (их команды), файлы Compose, файловый менеджер, раздел **Занятое место**, конфигурация Nginx, результаты проверки на вредоносный код, ключи и значения Redis, пароли Redis, администраторы WordPress, настройки развёртывания из Git, импорт, пароли баз данных и приложений, экспорт баз данных и скачивание резервных копий.
 

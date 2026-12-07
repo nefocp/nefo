@@ -66,7 +66,9 @@ Cron job chạy lệnh theo lịch. Vào **Cron job** ở menu bên trái.
 1. Chọn **Thêm cron job**.
 2. Nhập **Tên**, tối đa 100 ký tự.
 3. Chọn **Chạy bằng user**: root, hoặc user của một website (hiện kèm tên miền). Tác vụ của website nên chạy bằng user của chính website đó, chỉ dùng root cho tác vụ của máy chủ.
-4. Đặt **Lịch chạy**. Chọn một lịch thường dùng (**5 phút một lần**, **Mỗi giờ**, **Mỗi ngày lúc 03:00**, **Chủ nhật lúc 04:00**, **Khi máy chủ khởi động**) hoặc tự gõ. Bên dưới ô nhập, panel diễn giải lịch bằng lời.
+4. Đặt **Lịch chạy**: **Lịch cron** hoặc **Vài giây một lần**.
+   - Với **Lịch cron**, chọn một lịch thường dùng (**5 phút một lần**, **Mỗi giờ**, **Mỗi ngày lúc 03:00**, **Chủ nhật lúc 04:00**, **Khi máy chủ khởi động**) hoặc tự gõ. Bên dưới ô nhập, panel diễn giải lịch bằng lời.
+   - Với **Vài giây một lần**, chọn **5 giây**, **10 giây**, **15 giây**, **20 giây** hoặc **30 giây**. Xem [Vài giây một lần](#every-few-seconds).
 5. Nhập **Lệnh**: một lệnh shell trên một dòng, tối đa 2000 ký tự, chạy bằng `/bin/sh`.
 6. Để **Bật** ở trạng thái bật, rồi chọn **Lưu**.
 
@@ -95,11 +97,27 @@ Trong mỗi trường, dùng `*` cho mọi giá trị, một danh sách như `1,
 
 ### Cron job chạy thế nào {#how-cron-jobs-run}
 
-- Panel ghi các cron job vào `/etc/cron.d/panel`, nên cron của hệ thống vẫn chạy chúng kể cả khi panel dừng. Đừng sửa file đó: panel sẽ ghi đè.
+- Panel ghi các cron job vào `/etc/cron.d/panel`, nên cron của hệ thống vẫn chạy chúng kể cả khi panel dừng. Chỉ root đọc được file đó. Đừng sửa file đó: panel sẽ ghi đè. Cron job chạy vài giây một lần không nằm trong file này: xem bên dưới.
 - Kết quả và lỗi của lệnh được ghi nối vào log của cron job, `/var/log/panel-cron/<id>.log`, file này thuộc về user chạy cron job.
-- Dấu `%` trong lệnh hoạt động đúng như bạn gõ: panel tự thoát ký tự cho cron.
+- Dấu `%` trong lệnh hoạt động đúng như bạn gõ: panel tự thoát ký tự cho cron. Riêng cron vẫn tự đọc dấu `\` khi theo sau là `\` hoặc `%`, nên lệnh như vậy có thể chạy khác đi trong cron job theo phút so với **Chạy ngay** hay cron job chạy [vài giây một lần](#every-few-seconds).
 - Cron job sẽ ngừng chạy khi user của nó không còn, ví dụ sau khi bạn xóa website.
 - Cron job của user một website không được lắng nghe trên cổng nào (nhưng vẫn kết nối đi bất cứ đâu được): xem [bộ lọc cổng](./security-check#bind-filter). Cron job chạy bằng root không bị lọc. Chương trình cần lắng nghe liên tục thì nên đặt ở [Chương trình nền](#background-programs), kèm các cổng của nó.
+
+### Vài giây một lần {#every-few-seconds}
+
+Cron chạy một cron job nhiều nhất mỗi phút một lần. Cron job đặt **Vài giây một lần** thì chạy 5, 10, 15, 20 hoặc 30 giây một lần. Trong danh sách, lịch của nó hiện là `@every 10s`.
+
+- systemd chạy nó bằng một timer riêng: `panel-cron-<id>.timer` khởi động `panel-cron-<id>.service`. Giống các cron job khác, nó vẫn chạy khi panel dừng và sau khi máy chủ khởi động lại.
+- Nó chạy vào cùng các giây của mỗi phút: 10 giây một lần nghĩa là vào giây :00, :10, :20, :30, :40 và :50. Khoảng cách không bị lệch dần, dù mỗi lần chạy mất bao lâu.
+- Hai lần chạy của cùng một cron job không bao giờ chồng lên nhau. Nếu một lần chạy lâu hơn khoảng cách, lần sau bắt đầu ngay khi lần đó xong.
+- Nó chạy giống các cron job khác: bằng user của nó, với `/bin/sh`, trong thư mục home của user, cùng `PATH`, và kết quả được ghi vào cùng log. Cron job của website cũng chịu bộ lọc cổng.
+- Lệnh được lưu đúng như bạn gõ trong `/usr/local/lib/panel-cron/<id>.sh`, chỉ root và user của cron job đọc được. Dấu `%` không cần thoát.
+- Chương trình mà lệnh để lại chạy nền sẽ bị dừng khi lần chạy kết thúc.
+- **Chạy ngay** khởi động service của cron job: nếu đang có một lần chạy, nó chờ lần đó xong và hiện kết quả, nên hai lần chạy vẫn không bao giờ chồng lên nhau.
+- Cron job đã tắt thì không có timer. Khi bạn xóa website, các cron job của nó, kể cả timer, cũng bị xóa.
+- Giữa hai lần chạy, cron job không chiếm gì. Mỗi lần chạy tốn của systemd khoảng 10 đến 25 mili giây CPU để khởi động (cron job chạy 5 giây một lần: chưa tới 1% của một nhân CPU), và không ghi dòng nào vào journal của hệ thống.
+
+Chương trình cần chạy liên tục, hoặc thường hơn 5 giây một lần, nên đặt ở [Chương trình nền](#background-programs).
 
 ### Chạy, kiểm tra và sửa cron job {#run-check-and-change-a-job}
 

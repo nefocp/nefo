@@ -8,8 +8,46 @@ description: O que mudou em cada versão do Nefo, da mais nova para a mais antig
 Todas as versões do Nefo, da mais nova para a mais antiga, com o que há de novo, o que mudou e o que foi corrigido, e o que saber antes de atualizar. Cada uma tem um link para a página dela no GitHub, que traz os programas para amd64 e arm64, o instalador, os checksums e a assinatura deles. Para atualizar, veja [Atualização](./docs/update).
 
 ::: warning Voltar depois de uma atualização
-A v0.21.0, a v0.22.0, a v0.23.0, a v0.24.0, a v0.25.0, a v0.26.0 e a v0.27.0 alteram, cada uma, o formato do banco de dados do painel na primeira vez que iniciam. Depois disso, uma versão mais antiga se recusa a iniciar com esses dados. Se você talvez queira voltar, copie `/var/lib/nefo` antes de atualizar, como mostra a página [Atualização](./docs/update#if-an-update-fails).
+A v0.21.0, a v0.22.0, a v0.23.0, a v0.24.0, a v0.25.0, a v0.26.0, a v0.27.0 e a v0.28.0 alteram, cada uma, o formato do banco de dados do painel na primeira vez que iniciam. Depois disso, uma versão mais antiga se recusa a iniciar com esses dados. Se você talvez queira voltar, copie `/var/lib/nefo` antes de atualizar, como mostra a página [Atualização](./docs/update#if-an-update-fails).
 :::
+
+## v0.28.0 {#v0-28-0}
+
+7 de dezembro de 2026 · [Versão no GitHub](https://github.com/nefocp/nefo/releases/tag/v0.28.0)
+
+Pastas protegidas por senha e regras de redirecionamento para cada site, redes, volumes e registros privados do Docker, e tarefas cron que rodam a cada poucos segundos. O arquivo que guarda as tarefas cron agora só pode ser lido pelo root. Leia primeiro **Antes de atualizar**.
+
+**Novidades**
+
+- **Pastas protegidas por senha:** proteja até 20 pastas de um site, como `/wp-admin/`, ou `/` para o site inteiro, cada uma com até 20 usuários, no Nginx, no Apache e no OpenLiteSpeed e em todo tipo de site, inclusive sites de app e de proxy reverso. Até 5 endereços de uma pasta podem ficar abertos: para `/wp-admin/`, o painel propõe deixar aberto o `admin-ajax.php` do WordPress. A senha é pedida antes que o cache de páginas, o PHP, o app ou o upstream respondam. Veja [Pastas protegidas por senha](./docs/websites#password-protected-folders).
+- **Regras de redirecionamento:** até 100 regras por site enviam um endereço, ou um endereço e tudo o que está abaixo dele, para um endereço completo ou para um caminho do site, com um 301, 302, 307 ou 308, em todos os domínios do site ou em um deles, com ou sem a query string. O próprio servidor web responde a elas, antes do PHP, do app ou do upstream, e antes da senha de uma pasta. Regras que criariam um loop, e regras para a validação do Let's Encrypt ou para o webhook do Git, são recusadas. Veja [Regras de redirecionamento](./docs/websites#redirect-rules).
+- As pastas e as regras vão junto quando você clona um site (uma regra que mandava os visitantes para o domínio do site antigo passa a mandá-los para o da cópia), nos backups do próprio site a partir desta versão e no backup **Configurações do painel**.
+- **Redes do Docker:** crie redes bridge, com sua própria sub-rede e gateway se quiser, ou redes internas cujos contêineres não chegam à internet. Conecte um contêiner a uma rede, com um alias, enquanto ele roda, desconecte-o e exclua uma rede que nenhum contêiner usa. A aba **Contêineres** mostra as redes de cada contêiner. Veja [Redes](./docs/docker#networks).
+- **Volumes do Docker:** crie e exclua volumes, veja os contêineres que os usam, meça o tamanho deles quando quiser (com a prioridade mais baixa) e remova, em uma tarefa, os volumes não usados que você marcar. Os volumes dos projetos Compose e dos apps do painel nunca aparecem nessa lista. Veja [Volumes](./docs/docker#volumes).
+- **Registros privados do Docker:** salve e teste as credenciais de até 20 registros, como `ghcr.io`, o registro do GitLab, o seu próprio registro ou a sua conta do Docker Hub. O painel as usa sempre que baixa uma imagem desse registro: **Baixar imagem**, **Rodar um contêiner**, os projetos Compose e a **Loja de aplicativos**. Para cada comando, ele as grava em uma pasta temporária que só o root pode ler e a apaga depois: nunca em `/root/.docker/config.json`, em uma linha de comando ou em um log. Veja [Registros privados](./docs/docker#private-registries).
+- **Mover um servidor inteiro** também leva as redes do Docker que você criou e os registros privados com suas credenciais. Veja [Mover um servidor inteiro](./docs/restore-new-server#move-a-whole-server).
+- **Tarefas cron a cada poucos segundos:** uma tarefa pode rodar a cada 5, 10, 15, 20 ou 30 segundos, com um timer do systemd só dela. Duas execuções nunca se sobrepõem. A tarefa roda como o usuário dela e grava no mesmo log que as outras, e a tarefa de um site também recebe o filtro de portas. Entre duas execuções, nada fica rodando para ela. Veja [A cada poucos segundos](./docs/system#every-few-seconds).
+
+**Segurança**
+
+- `/etc/cron.d/panel` agora só pode ser lido pelo root. Até agora, o usuário de um site podia ler o comando de todas as tarefas cron, com qualquer token ou senha escrito nele. No primeiro início, o painel muda as permissões do arquivo sem reescrevê-lo.
+- **Verificação de segurança:** a verificação do filtro de portas também olha as tarefas cron que rodam a cada poucos segundos. Continuam sendo 28 verificações. Veja [O código dos sites e as portas de outros programas](./docs/security-check#bind-filter).
+
+**Alterações**
+
+- A senha do site da aba **Bloquear acesso** agora é a pasta `/` em **Proteção por senha**, com o mesmo usuário e a mesma senha.
+- As senhas novas das pastas protegidas, e a senha que alguns apps da Loja de aplicativos têm na frente (como o Stirling-PDF), são guardadas com um hash bcrypt de custo 5, como faz o `htpasswd -B`, em vez de 10. No Nginx e no Apache, uma requisição a uma pasta protegida levou cerca de 2 ms nos nossos testes, em vez de cerca de 45 ms.
+- `PUT /api/sites/{id}/access` deixa a senha do site como está quando a requisição não traz `auth_user`. Até agora, uma requisição sem ele, como `{}`, removia a senha. Envie `"auth_user": ""` para removê-la, ou use `/api/sites/{id}/protect`.
+- Restaurar um backup de site feito por esta versão ou por uma mais nova traz de volta as pastas protegidas por senha e as regras de redirecionamento dele. Restaurar em um site que já existe deixa as pastas e as regras dele como estão.
+- No celular, a página **Tarefas cron** mostra um cartão para cada tarefa em vez de uma tabela que rola para o lado.
+
+**Antes de atualizar**
+
+- A v0.28.0 altera o formato do banco de dados do painel (veja o aviso acima).
+- A senha de cada site passa a ser a pasta `/` dele, com o mesmo usuário e a mesma senha. A atualização não muda os arquivos do servidor web.
+- Uma senha definida antes desta versão mantém o hash antigo, mais lento: no Nginx e no Apache, cada requisição à pasta dela custa cerca de 45 ms de CPU. Defina-a de novo, mesmo que seja a mesma, para que fique mais rápida.
+- Scripts que removem a senha de um site com `PUT /api/sites/{id}/access` agora precisam enviar `"auth_user": ""`.
+- No primeiro início, `/etc/cron.d/panel` passa a ser legível só pelo root: um script seu que o leia como outro usuário não consegue mais.
 
 ## v0.27.0 {#v0-27-0}
 

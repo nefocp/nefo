@@ -1,6 +1,8 @@
 // Package cron manages scheduled commands. The panel writes them to
 // /etc/cron.d/panel, so the system's cron runs them even when the panel is
-// stopped. Each job writes its output to its own log file.
+// stopped. Each job writes its output to its own log file. Jobs that run
+// every few seconds ("@every 10s") get a systemd timer instead
+// (seconds.go).
 //
 // A cron job's command is a shell command written by the administrator, who
 // is root on this server: it is run by /bin/sh like a line typed over SSH.
@@ -14,8 +16,10 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,21 +35,30 @@ import (
 
 // Manager manages cron jobs.
 type Manager struct {
-	store  *store.Store
-	run    run.Runner
-	log    *slog.Logger
-	file   string // /etc/cron.d/panel
-	logDir string // /var/log/panel-cron
-	mu     sync.Mutex
-	chown  func(path string, uid, gid int) error
-	users  func(ctx context.Context) (map[string][2]int, error) // allowed users -> uid, gid
+	store     *store.Store
+	run       run.Runner
+	log       *slog.Logger
+	file      string // /etc/cron.d/panel
+	logDir    string // /var/log/panel-cron
+	unitDir   string // /etc/systemd/system: the timers of jobs every few seconds
+	scriptDir string // /usr/local/lib/panel-cron: their commands
+	mu        sync.Mutex
+	chown     func(path string, uid, gid int) error
+	users     func(ctx context.Context) (map[string][2]int, error) // allowed users -> uid, gid
+	systemd   func() bool                                          // timers can be used
+	attached  func(controlGroup string) (bool, error)              // the bind filter is on a control group
 }
 
 // New returns a Manager. users lists the accounts jobs may run as, with
 // their numeric IDs.
 func New(st *store.Store, r run.Runner, log *slog.Logger, users func(ctx context.Context) (map[string][2]int, error)) *Manager {
 	return &Manager{store: st, run: r, log: log, file: "/etc/cron.d/panel", logDir: "/var/log/panel-cron",
-		chown: os.Chown, users: users}
+		unitDir: "/etc/systemd/system", scriptDir: "/usr/local/lib/panel-cron",
+		chown: os.Chown, users: users, attached: bindfilter.Attached,
+		systemd: func() bool {
+			_, err := exec.LookPath("systemctl")
+			return runtime.GOOS == "linux" && err == nil
+		}}
 }
 
 var (
@@ -84,13 +97,19 @@ func validCommand(c string) bool {
 	return c != "" && len(c) <= 2000 && !strings.ContainsAny(c, "\n\r\x00")
 }
 
+// validJobSchedule: a cron schedule, or "@every <n>s" (EverySeconds).
+func validJobSchedule(s string) bool { return ValidSchedule(s) || EverySeconds(s) > 0 }
+
 // Check validates a job before it is saved.
 func (m *Manager) Check(ctx context.Context, c *store.CronJob) error {
 	c.Name, c.Schedule, c.Command = strings.TrimSpace(c.Name), strings.Join(strings.Fields(c.Schedule), " "), strings.TrimSpace(c.Command)
 	if !nameRe.MatchString(c.Name) {
 		return usererr.New("invalid_cron_name")
 	}
-	if !ValidSchedule(c.Schedule) {
+	if !validJobSchedule(c.Schedule) {
+		if isEvery(c.Schedule) {
+			return usererr.New("invalid_cron_every", c.Schedule)
+		}
 		return usererr.New("invalid_cron_schedule", c.Schedule)
 	}
 	if !validCommand(c.Command) {
@@ -117,7 +136,7 @@ func (m *Manager) Save(ctx context.Context, c *store.CronJob) error {
 	return m.Sync(ctx)
 }
 
-// Delete removes a job, its log and its cron line.
+// Delete removes a job, its log and its cron line or timer.
 func (m *Manager) Delete(ctx context.Context, id int64) error {
 	if err := m.store.DeleteCronJob(ctx, id); err != nil {
 		return err
@@ -130,21 +149,82 @@ func (m *Manager) logFile(id int64) string {
 	return filepath.Join(m.logDir, strconv.FormatInt(id, 10)+".log")
 }
 
-// Sync writes /etc/cron.d/panel from the stored jobs. Jobs of users that no
-// longer exist are left out.
+// Sync writes /etc/cron.d/panel and the timers of the jobs that run every
+// few seconds from the stored jobs. Jobs of users that no longer exist are
+// left out.
 func (m *Manager) Sync(ctx context.Context) error {
+	_, err := m.sync(ctx, false)
+	return err
+}
+
+// Refresh brings the cron file and the timers up to date at the panel's
+// start: with the bind filter as the start found it, and without the jobs
+// of users deleted meanwhile. A file that is up to date is not written, so
+// after an update the cron file of the minute jobs stays as it was, byte
+// for byte; a server without cron jobs gets no file.
+func (m *Manager) Refresh(ctx context.Context) {
+	changed, err := m.sync(ctx, true)
+	if err != nil {
+		m.log.Warn("cron jobs", "err", err)
+	} else if changed {
+		m.log.Info("updated the cron jobs' files")
+	}
+}
+
+// touchLog makes a job's log file, which belongs to the job's user, so a
+// site's job can write it.
+func (m *Manager) touchLog(id int64, ids [2]int) {
+	lf := m.logFile(id)
+	if f, err := os.OpenFile(lf, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600); err == nil {
+		f.Close()
+		m.chown(lf, ids[0], ids[1])
+	}
+}
+
+// cronFileMode: only root reads the cron file, since it holds the commands
+// of every job, root's and every website's (cron accepts it: Debian's cron
+// wants mode & 07533 == 0400).
+const cronFileMode = 0o600
+
+// fileMode gives a cron file that is up to date (one of an older version,
+// 0644) the mode and owner it gets when written, without writing it: its
+// bytes, and its time, stay.
+func (m *Manager) fileMode() error {
+	fi, err := os.Stat(m.file)
+	if err != nil {
+		return err
+	}
+	if uid, gid := fsutil.Owner(fi); uid > 0 || gid > 0 {
+		if err := m.chown(m.file, 0, 0); err != nil {
+			return err
+		}
+	}
+	if fi.Mode().Perm() == cronFileMode || runtime.GOOS == "windows" {
+		return nil
+	}
+	if err := os.Chmod(m.file, cronFileMode); err != nil {
+		return err
+	}
+	m.log.Info("the cron file is now readable by root only", "file", m.file)
+	return nil
+}
+
+func (m *Manager) sync(ctx context.Context, start bool) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	jobs, err := m.store.ListCronJobs(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	users, err := m.users(ctx)
 	if err != nil {
-		return err
+		return false, err
+	}
+	if start && len(jobs) == 0 && !fsutil.Exists(m.file) && len(m.installedIDs()) == 0 && !fsutil.Exists(m.filterPath()) {
+		return false, nil // never had any
 	}
 	if err := os.MkdirAll(m.logDir, 0o755); err != nil {
-		return err
+		return false, err
 	}
 	os.Chmod(m.logDir, 0o755)
 	var b strings.Builder
@@ -152,15 +232,12 @@ func (m *Manager) Sync(ctx context.Context) error {
 	b.WriteString("SHELL=/bin/sh\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n")
 	for _, j := range jobs {
 		ids, ok := users[j.RunAs]
+		// Jobs every few seconds ("@every 10s") are not cron's: syncTimers.
 		if !ok || !ValidSchedule(j.Schedule) || !validCommand(j.Command) || validate.SystemUsername(j.RunAs) != nil {
 			continue
 		}
-		// The log file belongs to the job's user, so a site's job can write it.
 		lf := m.logFile(j.ID)
-		if f, err := os.OpenFile(lf, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600); err == nil {
-			f.Close()
-			m.chown(lf, ids[0], ids[1])
-		}
+		m.touchLog(j.ID, ids)
 		fmt.Fprintf(&b, "\n# %d: %s\n", j.ID, strings.ReplaceAll(j.Name, "\n", " "))
 		prefix := ""
 		if !j.Enabled {
@@ -170,7 +247,18 @@ func (m *Manager) Sync(ctx context.Context) error {
 		cmd := strings.ReplaceAll(j.Command, "%", `\%`)
 		fmt.Fprintf(&b, "%s%s %s ( %s ) >> %s 2>&1\n", prefix, j.Schedule, j.RunAs, cmd, lf)
 	}
-	return fsutil.WriteFileAtomic(m.file, []byte(b.String()), 0o644)
+	changed := false
+	var errs []error
+	if old, err := os.ReadFile(m.file); err != nil || string(old) != b.String() {
+		if err := fsutil.WriteFileAtomic(m.file, []byte(b.String()), cronFileMode); err != nil {
+			errs = append(errs, err)
+		}
+		changed = true
+	} else if err := m.fileMode(); err != nil {
+		errs = append(errs, err)
+	}
+	tc, err := m.syncTimers(ctx, jobs, users)
+	return changed || tc, errors.Join(append(errs, err)...)
 }
 
 // RunNow runs a job at once and copies its output to w.
@@ -184,6 +272,10 @@ func (m *Manager) RunNow(ctx context.Context, id int64, w io.Writer) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
+	if EverySeconds(j.Schedule) > 0 && j.Enabled && m.systemd() && fsutil.Exists(m.servicePath(j.ID)) {
+		// Through its service: never at the same time as a run of the timer.
+		return m.runUnit(ctx, j, w)
+	}
 	if j.RunAs == "root" {
 		return m.run.Stream(ctx, w, "/bin/sh", "-c", j.Command)
 	}

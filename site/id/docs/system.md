@@ -66,7 +66,9 @@ Tugas cron menjalankan perintah sesuai jadwal. Buka **Tugas cron** di menu kiri.
 1. Pilih **Tambah tugas cron**.
 2. Masukkan **Nama**, hingga 100 karakter.
 3. Pilih **Jalankan sebagai**: root, atau pengguna situs web (ditampilkan bersama domainnya). Jalankan tugas situs web sebagai pengguna situs itu sendiri, dan gunakan root hanya untuk tugas server.
-4. Atur **Jadwal**. Pilih jadwal umum (**Setiap 5 menit**, **Setiap jam**, **Setiap hari pukul 03:00**, **Setiap Minggu pukul 04:00**, **Saat server dijalankan**) atau ketik jadwal Anda sendiri. Di bawah kolom, panel menjelaskan jadwal itu dengan kata-kata.
+4. Atur **Jadwal**: **Jadwal cron** atau **Setiap beberapa detik**.
+   - Untuk **Jadwal cron**, pilih jadwal umum (**Setiap 5 menit**, **Setiap jam**, **Setiap hari pukul 03:00**, **Setiap Minggu pukul 04:00**, **Saat server dijalankan**) atau ketik jadwal Anda sendiri. Di bawah kolom, panel menjelaskan jadwal itu dengan kata-kata.
+   - Untuk **Setiap beberapa detik**, pilih **5 detik**, **10 detik**, **15 detik**, **20 detik**, atau **30 detik**. Lihat [Setiap beberapa detik](#every-few-seconds).
 5. Masukkan **Perintah**: perintah shell dalam satu baris, hingga 2000 karakter, dijalankan dengan `/bin/sh`.
 6. Biarkan **Aktif** menyala, lalu pilih **Simpan**.
 
@@ -95,11 +97,27 @@ Di setiap kolom, gunakan `*` untuk semua nilai, daftar seperti `1,15`, rentang s
 
 ### Cara tugas cron berjalan {#how-cron-jobs-run}
 
-- Panel menulis tugas-tugas ke `/etc/cron.d/panel`, jadi cron sistem menjalankannya bahkan saat panel berhenti. Jangan edit file itu: panel menulisnya ulang.
+- Panel menulis tugas-tugas ke `/etc/cron.d/panel`, jadi cron sistem menjalankannya bahkan saat panel berhenti. Hanya root yang bisa membaca file itu. Jangan edit file itu: panel menulisnya ulang. Tugas yang berjalan setiap beberapa detik tidak ada di file itu: lihat di bawah.
 - Keluaran dan kesalahan perintah ditambahkan ke log tugas, `/var/log/panel-cron/<id>.log`, yang dimiliki pengguna tugas tersebut.
-- `%` di perintah berfungsi sebagaimana diketik: panel meng-escape-nya untuk cron.
+- `%` di perintah berfungsi sebagaimana diketik: panel meng-escape-nya untuk cron. Cron sendiri tetap membaca `\` yang diikuti `\` atau `%`, jadi perintah seperti itu bisa berjalan berbeda di tugas per menit dibanding dengan **Jalankan sekarang** atau di tugas [setiap beberapa detik](#every-few-seconds).
 - Tugas berhenti berjalan jika penggunanya sudah tidak ada, misalnya setelah Anda menghapus situs web.
 - Tugas milik pengguna situs web tidak boleh mendengarkan di port (tugas itu tetap bisa terhubung ke mana pun): lihat [filter port](./security-check#bind-filter). Tugas yang berjalan sebagai root tidak difilter. Program yang harus terus mendengarkan di port tempatnya di [Program latar belakang](#background-programs), beserta port-nya.
+
+### Setiap beberapa detik {#every-few-seconds}
+
+Cron menjalankan tugas paling sering sekali per menit. Tugas dengan **Setiap beberapa detik** berjalan setiap 5, 10, 15, 20, atau 30 detik. Di daftar, jadwalnya tertulis `@every 10s`.
+
+- systemd menjalankannya dengan timer miliknya sendiri: `panel-cron-<id>.timer` menjalankan `panel-cron-<id>.service`. Seperti tugas lain, tugas ini tetap berjalan saat panel berhenti dan setelah server dinyalakan ulang.
+- Tugas ini berjalan pada detik yang sama di setiap menit: setiap 10 detik berarti pada :00, :10, :20, :30, :40, dan :50. Jedanya tidak bergeser, berapa pun lamanya satu kali jalan.
+- Dua kali jalan dari satu tugas tidak pernah tumpang tindih. Jika satu kali jalan lebih lama dari jedanya, jalan berikutnya dimulai begitu yang itu selesai.
+- Tugas ini berjalan seperti tugas lain: sebagai penggunanya, dengan `/bin/sh`, di folder home pengguna, dengan `PATH` yang sama, dan keluarannya masuk ke log yang sama. Tugas milik situs web juga terkena filter port.
+- Perintahnya disimpan persis seperti yang Anda ketik di `/usr/local/lib/panel-cron/<id>.sh`, yang hanya bisa dibaca root dan pengguna tugas itu. Tanda `%` tidak perlu di-escape.
+- Program yang dibiarkan perintah itu tetap berjalan di latar belakang dihentikan saat jalannya selesai.
+- **Jalankan sekarang** menjalankan service tugas itu: jika sedang ada yang berjalan, panel menunggu sampai selesai dan menampilkan keluarannya, jadi dua kali jalan tetap tidak pernah tumpang tindih.
+- Tugas yang nonaktif tidak punya timer. Saat Anda menghapus situs web, tugas-tugasnya, termasuk timer-nya, ikut terhapus.
+- Di antara dua kali jalan, tugas ini tidak memakai apa pun. Setiap kali jalan, systemd memakai sekitar 10 sampai 25 milidetik waktu CPU untuk memulainya (tugas setiap 5 detik: jauh di bawah 1% dari satu inti CPU), dan tidak ada baris yang ditulis ke journal sistem.
+
+Program yang harus berjalan terus, atau lebih sering dari setiap 5 detik, tempatnya di [Program latar belakang](#background-programs).
 
 ### Menjalankan, memeriksa, dan mengubah tugas {#run-check-and-change-a-job}
 

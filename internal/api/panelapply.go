@@ -93,23 +93,27 @@ func (ap *panelApply) siteSettings(ctx context.Context, set *backup.PanelSiteSet
 	if set.DomainCheckOff {
 		step("domain expiry check", s.monitor.SetSiteDomainIgnored(ctx, site.ID, true))
 	}
-	if set.Disabled || set.RedirectURL != "" || set.AuthUser != "" {
-		acc := hosting.Access{Disabled: set.Disabled, RedirectURL: set.RedirectURL}
-		if set.AuthUser != "" {
-			// The password is kept as its hash: stored first, so that the
-			// manager keeps it ("" password keeps the current one).
-			if bcryptRe.MatchString(set.AuthHash) {
-				if cur, err := s.store.SiteByID(ctx, site.ID); err == nil {
-					cur.AuthHash = set.AuthHash
-					step("password protection", s.store.UpdateSite(ctx, cur))
-				}
-				acc.AuthUser = set.AuthUser
-			} else {
-				lg.Logf("Warning: the password protection of %s is not restored: its password hash has an unknown form", site.Domain)
-			}
-		}
-		_, err := s.hosting.SetAccess(ctx, site.ID, acc)
+	if set.Disabled || set.RedirectURL != "" {
+		_, err := s.hosting.SetAccess(ctx, site.ID, hosting.Access{Disabled: set.Disabled, RedirectURL: set.RedirectURL})
 		step("access", err)
+	}
+	// Password-protected folders (with their users' hashes) and redirect
+	// rules; the whole-site password of an older version's backup is the
+	// folder "/".
+	rules := store.SiteRules{Protect: set.Protect, Redirects: set.Redirects}
+	if len(rules.Protect) == 0 && set.AuthUser != "" {
+		if bcryptRe.MatchString(set.AuthHash) {
+			rules.Protect = []store.ProtectedPath{{Path: "/", Users: []store.AuthUser{{Name: set.AuthUser, Hash: set.AuthHash}}}}
+		} else {
+			lg.Logf("Warning: the password protection of %s is not restored: its password hash has an unknown form", site.Domain)
+		}
+	}
+	if len(rules.Protect) > 0 || len(rules.Redirects) > 0 {
+		notes, err := s.hosting.ImportRules(ctx, site.ID, rules, nil)
+		for _, n := range notes {
+			lg.Logf("Warning: %s: %s", site.Domain, n)
+		}
+		step("password-protected folders and redirect rules", err)
 	}
 	if set.Custom404 || set.Hotlink || set.ExpiresAt != nil {
 		o := hosting.SiteOptions{Custom404: set.Custom404, Hotlink: set.Hotlink, HotlinkAllow: set.HotlinkAllow}

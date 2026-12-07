@@ -336,7 +336,7 @@ func (m *Manager) DeleteSite(ctx context.Context, id int64, confirm string) ([]s
 	}
 	warn(m.removeApp(ctx, site))
 	warn(m.removeSiteApp(ctx, site))
-	warn(removeIfExists(m.authFile(site.Domain)))
+	warn(m.removeAuthFiles(site.Domain))
 	warn(removeIfExists(m.customFile(site.Domain)))
 	warn(m.deleteSiteMalware(ctx, site.ID))
 	if site.SFTP || fileExists(sftpChroot(site.SysUser)) {
@@ -439,6 +439,19 @@ func (m *Manager) writeVhost(ctx context.Context, site *store.Site) error {
 }
 
 func (m *Manager) vhostBytes(ctx context.Context, site *store.Site) ([]byte, error) {
+	return m.vhostBytesWith(ctx, site, nil)
+}
+
+// vhostBytesWith renders a site's virtual host with the given protected
+// folders and redirect rules (nil: the saved ones).
+func (m *Manager) vhostBytesWith(ctx context.Context, site *store.Site, rules *store.SiteRules) ([]byte, error) {
+	if rules == nil {
+		r, err := m.store.SiteRules(ctx, site.ID)
+		if err != nil {
+			return nil, err
+		}
+		rules = r
+	}
 	ws := m.web()
 	d := vhostData{
 		ID:          site.ID,
@@ -458,9 +471,7 @@ func (m *Manager) vhostBytes(ctx context.Context, site *store.Site) ([]byte, err
 		User:        site.SysUser,
 		PHPWorkers:  site.PHPWorkers,
 	}
-	if site.AuthUser != "" {
-		d.AuthFile = m.authFile(site.Domain)
-	}
+	m.rulesVhost(site, rules, &d)
 	if site.WAF != WAFOff && m.WAFInstalled() {
 		d.WAF = site.WAF
 	}

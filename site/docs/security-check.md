@@ -83,7 +83,7 @@ Since 0.27.0, Nefo's bind filter keeps website code off those ports. It is a tin
 - Root is never filtered: PHP-FPM's main process opens the pools' sockets as root, root's cron jobs may start servers, and the panel, its terminal and root's own shell work as before.
 - Clients are not affected: outgoing connections (a database, Redis, an API, e-mail), DNS and ping work as before.
 
-PHP-FPM, cron and at get a drop-in, `/etc/systemd/system/<unit>.d/nefo-bind.conf`, with a line that attaches the filter as the unit starts; app websites and background programs have that line in their own unit. When the panel starts, it attaches the filter to the units that already run, without restarting them. It looks again every hour, for example for `at` installed with apt. The filter costs nothing while no process asks for a port, and no program runs for it.
+PHP-FPM, cron and at get a drop-in, `/etc/systemd/system/<unit>.d/nefo-bind.conf`, with a line that attaches the filter as the unit starts; app websites and background programs have that line in their own unit. When the panel starts, it attaches the filter to the units that already run, without restarting them. It looks again every hour, for example for `at` installed with apt. Cron jobs that run [every few seconds](./system#every-few-seconds) run in a slice of their own, `system-panelcron.slice`, which `panel-cron-filter.service` gives the filter once. If that slice runs without the filter, the check lists it among the units without it, and restarting the panel attaches the filter again. The filter costs nothing while no process asks for a port, and no program runs for it.
 
 **When the filter doesn't work on this server**, the check shows a warning with the reason:
 

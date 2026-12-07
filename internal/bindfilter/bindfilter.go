@@ -41,6 +41,8 @@ package bindfilter
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -164,6 +166,22 @@ func AttachCommand(ports []int) string {
 		c += " " + strconv.Itoa(p)
 	}
 	return c
+}
+
+// SliceAttachCommand is the ExecStart= value of a unit that attaches the
+// filter allowing no port to the slice it runs in (AttachParent), with
+// the same "-+" as AttachCommand.
+func SliceAttachCommand() string { return "-+" + exePath() + " bindfilter attach-slice" }
+
+// sliceOf is the slice of a unit's control group that AttachParent may
+// filter: "/system.slice/system-<name>.slice", nothing above or beside it.
+func sliceOf(controlGroup string) (string, error) {
+	parent := path.Dir(controlGroup)
+	name, ok := strings.CutPrefix(parent, "/system.slice/system-")
+	if !ok || !strings.HasSuffix(name, ".slice") || strings.ContainsAny(name, "/") || name == ".slice" {
+		return "", fmt.Errorf("refusing to filter %s: not a slice of its own below system.slice", parent)
+	}
+	return parent, nil
 }
 
 // ---- the program ----

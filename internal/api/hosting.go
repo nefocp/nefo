@@ -49,7 +49,9 @@ type siteResponse struct {
 	Proxy        *proxyJSON `json:"proxy,omitempty"`
 	Disabled     bool       `json:"disabled"`
 	RedirectURL  string     `json:"redirect_url"`
-	AuthUser     string     `json:"auth_user"`
+	AuthUser     string     `json:"auth_user"`      // the first user of the protected folder "/"
+	ProtectCount int        `json:"protect_count"`  // password-protected folders
+	RedirectCnt  int        `json:"redirect_count"` // redirect rules
 	SFTP         bool       `json:"sftp"`
 	Rewrite      string     `json:"rewrite"`
 	NginxCustom  bool       `json:"nginx_custom"`
@@ -95,7 +97,6 @@ func (s *Server) siteJSON(site *store.Site) siteResponse {
 		AppMemory:    site.AppMemory,
 		Disabled:     site.Disabled,
 		RedirectURL:  site.RedirectURL,
-		AuthUser:     site.AuthUser,
 		SFTP:         site.SFTP,
 		Rewrite:      site.Rewrite,
 		NginxCustom:  site.NginxCustom != "",
@@ -117,6 +118,10 @@ func (s *Server) siteJSON(site *store.Site) siteResponse {
 	}
 	if site.ProxyPort != 0 {
 		r.AppStatus = s.hosting.AppStatus(context.Background(), site)
+	}
+	if rules, err := s.store.SiteRules(context.Background(), site.ID); err == nil {
+		r.AuthUser = hosting.RootAuthUser(rules)
+		r.ProtectCount, r.RedirectCnt = len(rules.Protect), len(rules.Redirects)
 	}
 	if p, err := s.store.SiteProtect(context.Background(), site.ID); err == nil {
 		if p.GeoOn() {
@@ -497,11 +502,13 @@ func (s *Server) handleSiteAccess(w http.ResponseWriter, r *http.Request, a *aut
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
+	// auth_user and auth_password are the whole-site password of older
+	// versions: the protected folder "/" (left alone without auth_user).
 	var req struct {
-		Disabled     bool   `json:"disabled"`
-		RedirectURL  string `json:"redirect_url"`
-		AuthUser     string `json:"auth_user"`
-		AuthPassword string `json:"auth_password"`
+		Disabled     bool    `json:"disabled"`
+		RedirectURL  string  `json:"redirect_url"`
+		AuthUser     *string `json:"auth_user"`
+		AuthPassword string  `json:"auth_password"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return

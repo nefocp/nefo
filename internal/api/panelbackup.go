@@ -176,6 +176,9 @@ func (s *Server) panelState(ctx context.Context) (*backup.PanelState, error) {
 		st.DBTrashDays = d
 	}
 	st.WebJails, st.CountryBlock, st.Forwards, st.MalwareSchedule = s.panelGuard(ctx)
+	if st.DockerNetworks, st.DockerRegistries, err = s.panelDocker(ctx); err != nil { // paneldocker.go
+		return nil, err
+	}
 	scheds, err := s.store.ListSchedules(ctx)
 	if err != nil {
 		return nil, err
@@ -199,7 +202,7 @@ const (
 func (s *Server) panelSite(ctx context.Context, site *store.Site, redis *store.RedisUser, domainOff bool) backup.PanelSite {
 	ps := backup.PanelSite{Domain: site.Domain, Aliases: site.Aliases, SysUser: site.SysUser, PHPVersion: site.PHPVersion, App: site.App}
 	set := &backup.PanelSiteSettings{Disabled: site.Disabled, RedirectURL: site.RedirectURL,
-		AuthUser: site.AuthUser, AuthHash: site.AuthHash, ForceHTTPS: site.ForceHTTPS, HSTS: site.HSTS,
+		ForceHTTPS: site.ForceHTTPS, HSTS: site.HSTS,
 		HSTSSubdomains: site.HSTSSubdomains, PageCache: site.PageCache, Custom404: site.Custom404, Hotlink: site.Hotlink,
 		HotlinkAllow: strings.Fields(site.HotlinkAllow), Note: site.Note, WAF: site.WAF, RateLimit: site.RateLimit,
 		BlockedIPs: strings.Fields(site.BlockedIPs)}
@@ -217,6 +220,9 @@ func (s *Server) panelSite(ctx context.Context, site *store.Site, redis *store.R
 	}
 	if p, err := s.store.SiteProtect(ctx, site.ID); err == nil && p != nil {
 		set.GeoMode, set.GeoCountries, set.CFRealIP = p.GeoMode, p.GeoCountries, p.CFRealIP
+	}
+	if r, err := s.store.SiteRules(ctx, site.ID); err == nil {
+		set.Protect, set.Redirects = r.Protect, r.Redirects
 	}
 	ps.Settings = set
 	if site.SSL {
@@ -404,6 +410,7 @@ func (s *Server) panelEnv(ctx context.Context, b *store.Backup, found bool) (*ba
 		env.DBTrashDays = d
 	}
 	env.WebJails, env.CountryBlock, env.Forwards, env.MalwareSchedule = s.panelGuard(ctx)
+	env.DockerNetworks, env.DockerRegistries = s.panelDockerEnv(ctx) // paneldocker.go
 	if names, err := s.backup.ConfiguredRemotes(ctx); err == nil {
 		for _, n := range names {
 			env.Remotes[n] = true
@@ -735,6 +742,8 @@ func (ap *panelApply) do(ctx context.Context, it backup.PanelItem) error {
 		a := st.DNSAccounts[idx]
 		_, err := s.hosting.AddDNSAccount(ctx, a.Provider, a.Label, a.Credentials)
 		return err
+	case "docker_network", "docker_registry":
+		return ap.docker(ctx, kind, idx) // paneldocker.go
 	case "history_retention":
 		return s.monitor.SetRetention(ctx, st.MetricsRetention)
 	case "db_trash_days":

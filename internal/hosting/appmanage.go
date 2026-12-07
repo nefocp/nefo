@@ -243,8 +243,10 @@ func (m *Manager) AppInstanceAction(ctx context.Context, name, action string) er
 		}
 	}
 	if action == "start" {
-		_, err := m.run.Output(ctx, "docker", composeArgs(name, "up", "-d", "--no-recreate")...)
-		return err
+		return m.withRegistryAuth(ctx, name, nil, func(global []string) error {
+			_, err := m.run.Output(ctx, "docker", append(global, composeArgs(name, "up", "-d", "--no-recreate")...)...)
+			return err
+		})
 	}
 	_, err := m.run.Output(ctx, "docker", composeArgs(name, action)...)
 	return err
@@ -411,7 +413,10 @@ func (m *Manager) refreshDockerApp(ctx context.Context, site *store.Site, lg Log
 		if env, err = m.appEnv(app, inst, site, secrets, false); err == nil {
 			// The catalog may be newer than the instance: keep its version.
 			if err = m.writeCompose(ctx, m.pinnedApp(app, inst), env); err == nil {
-				_, err = m.run.Output(ctx, "docker", composeArgs(inst.Name, "up", "-d", "--remove-orphans")...)
+				err = m.withRegistryAuth(ctx, inst.Name, nil, func(global []string) error {
+					_, err := m.run.Output(ctx, "docker", append(global, composeArgs(inst.Name, "up", "-d", "--remove-orphans")...)...)
+					return err
+				})
 			}
 		}
 	}
@@ -547,7 +552,9 @@ func (m *Manager) UpdateApp(ctx context.Context, name string, lg Logger) error {
 		return err
 	}
 	lg.Logf("Downloading the new images before stopping anything")
-	if err := m.run.Stream(ctx, lg, "docker", composeArgs(inst.Name, "pull", "--quiet")...); err != nil {
+	if err := m.withRegistryAuth(ctx, inst.Name, lg, func(global []string) error {
+		return m.run.Stream(ctx, lg, "docker", append(global, composeArgs(inst.Name, "pull", "--quiet")...)...)
+	}); err != nil {
 		writeFile(file, prev, 0o600)
 		return err
 	}
@@ -558,7 +565,10 @@ func (m *Manager) UpdateApp(ctx context.Context, name string, lg Logger) error {
 		bg := context.WithoutCancel(ctx)
 		if cerr := m.checkInstance(bg, inst.Name); cerr != nil {
 			lg.Logf("Warning: the previous compose.json does not pass the checks either: %v", cerr)
-		} else if _, rerr := m.run.Output(bg, "docker", composeArgs(inst.Name, "up", "-d", "--remove-orphans")...); rerr != nil {
+		} else if rerr := m.withRegistryAuth(bg, inst.Name, nil, func(global []string) error {
+			_, err := m.run.Output(bg, "docker", append(global, composeArgs(inst.Name, "up", "-d", "--remove-orphans")...)...)
+			return err
+		}); rerr != nil {
 			lg.Logf("Warning: %v", rerr)
 		}
 		return fmt.Errorf("%w\nThe previous version runs again; if the app changed its data, restore the backup made before the update", err)
@@ -726,19 +736,11 @@ func (m *Manager) setAppSitePassword(ctx context.Context, siteID int64, pw strin
 		return err
 	}
 	old := *site
-	h, err := bcryptHash(pw)
+	h, err := authHash(pw)
 	if err != nil {
 		return err
 	}
-	site.AuthUser, site.AuthHash = "admin", h
-	if err := m.writeAuth(site); err != nil {
-		return err
-	}
-	if err := m.updateSite(ctx, site, &old); err != nil {
-		m.writeAuth(&old)
-		return err
-	}
-	return nil
+	return m.setAppRootPassword(ctx, site, &old, h)
 }
 
 // AppNameForSite returns the instance of a website's Docker app, or "".

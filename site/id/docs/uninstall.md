@@ -86,7 +86,7 @@ systemctl daemon-reload
 rm -rf /sys/fs/bpf/nefo
 ```
 
-Layanan yang sedang berjalan tetap memakai filter sampai dimulai ulang. Unit situs web aplikasi dan program latar belakang masih punya baris `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: tanpa programnya, systemd melewati baris itu, dan unit-unit itu dijalankan tanpa filter.
+Layanan yang sedang berjalan tetap memakai filter sampai dimulai ulang. Unit situs web aplikasi, program latar belakang, dan tugas cron yang berjalan setiap beberapa detik masih punya baris `ExecStartPre=-+/usr/local/bin/nefo bindfilter attach`: tanpa programnya, systemd melewati baris itu, dan unit-unit itu dijalankan tanpa filter.
 
 ## 6. Tutup port panel {#_6-close-the-panel-s-port}
 
@@ -143,6 +143,7 @@ Selama Anda memakainya, Nefo juga membuat file di luar foldernya sendiri. Hapus 
 |---|---|
 | `/var/backups/panel` | Cadangan yang disimpan di server ini |
 | `/etc/cron.d/panel` dan `/var/log/panel-cron` | Tugas cron yang dibuat di panel, beserta log-nya. Tugas-tugas itu tetap berjalan sampai Anda menghapus file tersebut. |
+| `/etc/systemd/system/panel-cron-*.timer` dan `.service`, serta `/usr/local/lib/panel-cron` | Tugas cron yang berjalan setiap beberapa detik. Tugas-tugas itu tetap berjalan sampai Anda menghapusnya dengan perintah di bawah. |
 | `/var/lib/panel-trash` | File yang dihapus di pengelola file, disimpan selama 30 hari |
 | `/var/lib/panel-quarantine` | File yang disisihkan oleh pemindai malware |
 | `/var/lib/panel-geoip` | Basis data negara untuk pemblokiran negara, dan daftar alamat Cloudflare |
@@ -151,6 +152,15 @@ Selama Anda memakainya, Nefo juga membuat file di luar foldernya sendiri. Hapus 
 | `/etc/ssh/sshd_config.d/99-panel-sftp.conf` | Aturan SSH untuk akun situs web dan SFTP |
 | `/etc/fail2ban/jail.d/panel.conf` dan `/etc/fail2ban/filter.d/panel.conf` | Aturan fail2ban untuk SSH dan panel, jika Anda menginstal fail2ban dari panel |
 | `/etc/ssh/sshd_config.d/00-panel.conf` | Pengaturan SSH yang Anda simpan di panel |
+
+Untuk menghentikan dan menghapus tugas cron yang berjalan setiap beberapa detik:
+
+```sh
+systemctl stop 'panel-cron-*.timer' 'panel-cron-*.service' system-panelcron.slice
+rm -f /etc/systemd/system/panel-cron-*.timer /etc/systemd/system/panel-cron-*.service /etc/systemd/system/timers.target.wants/panel-cron-*.timer
+rm -rf /usr/local/lib/panel-cron
+systemctl daemon-reload
+```
 
 ::: warning Pengaturan SSH
 Jika Anda mengubah port SSH atau menonaktifkan masuk dengan kata sandi di panel, pengaturan itu ada di `/etc/ssh/sshd_config.d/00-panel.conf`. Menghapus file ini mengubah cara Anda masuk lewat SSH setelah SSH dimulai ulang. Pertahankan file ini kecuali Anda yakin ingin kembali ke pengaturan bawaan, dan uji sesi SSH baru sebelum Anda menutup sesi yang sekarang.

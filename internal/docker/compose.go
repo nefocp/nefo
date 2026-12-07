@@ -329,11 +329,13 @@ func (m *Manager) CheckText(ctx context.Context, name, text string) error {
 	if err != nil {
 		return err
 	}
-	return m.checkFile(ctx, name, f.Name())
+	_, err = m.checkFile(ctx, name, f.Name())
+	return err
 }
 
 // checkFile asks Compose for a file's final configuration and checks it.
-func (m *Manager) checkFile(ctx context.Context, name, file string) error {
+// It returns the images the services use.
+func (m *Manager) checkFile(ctx context.Context, name, file string) ([]string, error) {
 	out, err := m.stdout(ctx, m.composeArgs(name, file, "config", "--format", "json")...)
 	if err != nil {
 		msg := err.Error()
@@ -342,9 +344,32 @@ func (m *Manager) checkFile(ctx context.Context, name, file string) error {
 			msg = run.Tail(re.Output, 6)
 		}
 		// Name the file as the user knows it, not the draft's temporary name.
-		return usererr.New("compose_invalid", strings.ReplaceAll(msg, file, composeFile))
+		return nil, usererr.New("compose_invalid", strings.ReplaceAll(msg, file, composeFile))
 	}
-	return CheckConfig([]byte(out))
+	if err := CheckConfig([]byte(out)); err != nil {
+		return nil, err
+	}
+	return ConfigImages([]byte(out)), nil
+}
+
+// ConfigImages lists the images of a project's services, from its final
+// configuration ("docker compose config --format json"); the App store's
+// instances use it too.
+func ConfigImages(data []byte) []string {
+	var c struct {
+		Services map[string]struct {
+			Image string `json:"image"`
+		} `json:"services"`
+	}
+	json.Unmarshal(data, &c)
+	var images []string
+	for _, svc := range c.Services {
+		if svc.Image != "" && !slices.Contains(images, svc.Image) {
+			images = append(images, svc.Image)
+		}
+	}
+	slices.Sort(images)
+	return images
 }
 
 // SaveProject writes a project's compose.yaml, creating its folder.
@@ -420,11 +445,16 @@ func (m *Manager) Up(ctx context.Context, name string, lg Logger) error {
 	}
 	file := m.projectFile(name)
 	lg.Logf("Checking %s", composeFile)
-	if err := m.checkFile(ctx, name, file); err != nil {
+	images, err := m.checkFile(ctx, name, file)
+	if err != nil {
 		return err
 	}
 	lg.Logf("Starting the containers")
-	return m.run.Stream(ctx, lg, "docker", m.composeArgs(name, file, "up", "--detach", "--remove-orphans")...)
+	// Missing images are pulled, with the saved credentials of their
+	// registries.
+	return m.withAuth(ctx, images, lg, func(global []string) error {
+		return m.run.Stream(ctx, lg, "docker", append(global, m.composeArgs(name, file, "up", "--detach", "--remove-orphans")...)...)
+	})
 }
 
 // ProjectAction runs start, stop, restart, down (stop and remove the
@@ -443,11 +473,15 @@ func (m *Manager) ProjectAction(ctx context.Context, name, action string, lg Log
 	case "update":
 		// Check before pulling: images of a refused project are not needed.
 		lg.Logf("Checking %s", composeFile)
-		if err := m.checkFile(ctx, name, file); err != nil {
+		images, err := m.checkFile(ctx, name, file)
+		if err != nil {
 			return err
 		}
 		lg.Logf("Pulling images")
-		if err := compose("pull"); err != nil {
+		err = m.withAuth(ctx, images, lg, func(global []string) error {
+			return m.run.Stream(ctx, lg, "docker", append(global, m.composeArgs(name, file, "pull")...)...)
+		})
+		if err != nil {
 			return err
 		}
 		return m.Up(ctx, name, lg)

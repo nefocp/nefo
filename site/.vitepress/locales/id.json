@@ -121,7 +121,7 @@
     "metaDesc": "Situs web, SSL, basis data, {apps} aplikasi sekali klik, pencadangan, dan pemeriksaan keamanan untuk satu server Linux. Sumber terbuka (AGPLv3), sekitar {ram} RAM, tidak ada data yang dikirim ke luar.",
     "ogAlt": "Nefo, panel kontrol gratis dan sumber terbuka untuk server Linux, dengan dasbornya",
     "releaseBar": {
-      "text": "Nefo {version} sudah rilis: DNS di sembilan penyedia, seluruh server dipindahkan dalam satu tugas, masuk ke WordPress dari panel, dan jail fail2ban untuk situs web.",
+      "text": "Nefo {version} sudah rilis: folder yang dilindungi kata sandi dan aturan pengalihan, jaringan, volume, dan registry privat Docker, serta tugas cron setiap beberapa detik.",
       "short": "Nefo {version} sudah rilis.",
       "link": "Catatan rilis"
     },

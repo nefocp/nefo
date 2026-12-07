@@ -113,9 +113,14 @@ func (s *Server) securityFacts(ctx context.Context) *seccheck.Facts {
 			var sites []seccheck.Site
 			if list, err := s.store.ListSites(ctx); err == nil {
 				for _, st := range list {
+					// A password on the whole website (the folder "/").
+					password := false
+					if rules, err := s.store.SiteRules(ctx, st.ID); err == nil {
+						password = hosting.RootAuthUser(rules) != ""
+					}
 					sites = append(sites, seccheck.Site{ID: st.ID, Domain: st.Domain, Dir: s.hosting.Root(st.Domain), SSL: st.SSL,
 						ForceHTTPS: st.ForceHTTPS, CertExpiry: st.CertNotAfter, CustomCert: st.SSLSource == "custom", Disabled: st.Disabled,
-						Password: st.AuthUser != "", Redirect: st.RedirectURL != "", Proxy: st.ProxyPort != 0, PHP: st.PHPVersion != ""})
+						Password: password, Redirect: st.RedirectURL != "", Proxy: st.ProxyPort != 0, PHP: st.PHPVersion != ""})
 				}
 			}
 			wp := s.wpLastChecks(ctx)

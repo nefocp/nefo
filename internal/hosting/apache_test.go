@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -31,12 +32,24 @@ func apacheCases() map[string]vhostData {
 		if d.AuthFile != "" {
 			d.AuthFile = "/etc/apache2/panel/auth/example.com.htpasswd"
 		}
+		d.Protect = movedProtect(d.Protect, "/etc/apache2/panel")
 		if d.CustomFile != "" {
 			d.CustomFile = "/etc/apache2/panel/custom/example.com.conf"
 		}
 		cases[n] = d
 	}
 	return cases
+}
+
+// movedProtect returns protected folders with their password files in
+// another snippet folder than Nginx's.
+func movedProtect(prot []protectRule, dir string) []protectRule {
+	out := slices.Clone(prot)
+	for i := range out {
+		out[i].File = strings.Replace(out[i].File, "/etc/nginx/panel", dir, 1)
+		out[i].Fallback = strings.Replace(out[i].Fallback, "/etc/nginx/panel", dir, 1)
+	}
+	return out
 }
 
 // presetOf returns the preset ID a case was built with (its Nginx rules).

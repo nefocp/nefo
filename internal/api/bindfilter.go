@@ -152,6 +152,13 @@ func (s *Server) bindFilterFacts(ctx context.Context) func(*seccheck.Facts) {
 		}
 		sort.Strings(names)
 		bf.Unfiltered = bindfilter.Unfiltered(ctx, run.System{}, names)
+		// And the slice of website users' cron jobs every few seconds
+		// (internal/cron): listed like a unit without the filter.
+		var more []string
+		if bf.CronJobs, more = s.cron.SliceUnfiltered(ctx); len(more) > 0 {
+			bf.Unfiltered = append(bf.Unfiltered, more...)
+			sort.Strings(bf.Unfiltered)
+		}
 		bf.Pending, _ = s.daemonsManager().Pending(ctx)
 	}
 	return func(f *seccheck.Facts) { f.BindFilter = bf }

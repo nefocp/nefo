@@ -15,8 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/crypto/bcrypt"
-
 	"github.com/nefocp/nefo/internal/appstore"
 	"github.com/nefocp/nefo/internal/run"
 	"github.com/nefocp/nefo/internal/store"
@@ -280,9 +278,4 @@ func waitHTTPPath(ctx context.Context, port int, path string, limit time.Duratio
 // waitHTTP waits until something answers HTTP on 127.0.0.1:port.
 func waitHTTP(ctx context.Context, port int, limit time.Duration) error {
 	return waitHTTPPath(ctx, port, "/", limit)
-}
-
-func bcryptHash(pw string) (string, error) {
-	h, err := bcrypt.GenerateFromPassword([]byte(pw), 10)
-	return string(h), err
 }

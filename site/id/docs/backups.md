@@ -137,15 +137,15 @@ Cadangan situs web mengembalikan file dan basis datanya. Apa yang disiapkan pane
 Isinya:
 
 - perangkat lunak yang terinstal: server web, versi PHP, MariaDB atau MySQL, PostgreSQL, Redis, versi Node.js, Docker, fail2ban;
-- daftar situs web, basis data, dan aplikasi, dan untuk setiap situs web, pengaturan yang tidak dibawa cadangannya sendiri: batas PHP, proteksi kata sandi, pengalihan, HTTPS dan HSTS, cache halaman, perlindungan dan alamat yang diblokir, sertifikat beserta kunci privatnya, kunci SFTP, deploy Git beserta rahasia webhook-nya, pemantauan uptime, akses Redis, log lambat PHP dan batas waktunya, serta apakah pemeriksaan masa berlaku domain melewatinya;
-- tugas cron, program latar belakang, aturan firewall, penerusan port, dan apakah firewall aktif, jail situs web, pemblokiran negara, dan jadwal pemindaian semua situs web, saluran peringatan dan laporan harian, penyimpanan jarak jauh beserta kuncinya, jadwal pencadangan, akun penyedia DNS beserta kredensialnya, relay email, serta berapa lama riwayat pemantauan dan basis data yang dihapus disimpan.
+- daftar situs web, basis data, dan aplikasi, dan untuk setiap situs web, pengaturan yang tidak dibawa cadangannya sendiri: batas PHP, pengalihan seluruh situs web, folder yang dilindungi kata sandi dan aturan pengalihan (sejak 0.28 cadangan situs web itu sendiri juga membawanya), HTTPS dan HSTS, cache halaman, perlindungan dan alamat yang diblokir, sertifikat beserta kunci privatnya, kunci SFTP, deploy Git beserta rahasia webhook-nya, pemantauan uptime, akses Redis, log lambat PHP dan batas waktunya, serta apakah pemeriksaan masa berlaku domain melewatinya;
+- tugas cron, program latar belakang, aturan firewall, penerusan port, dan apakah firewall aktif, jail situs web, pemblokiran negara, dan jadwal pemindaian semua situs web, saluran peringatan dan laporan harian, penyimpanan jarak jauh beserta kuncinya, jadwal pencadangan, akun penyedia DNS beserta kredensialnya, relay email, jaringan Docker yang Anda buat dan registry Docker privat beserta kredensialnya, serta berapa lama riwayat pemantauan dan basis data yang dihapus disimpan.
 
 Cadangan ini tidak pernah berisi akun administrator panel (kata sandi dan kunci dua faktornya), sesi, kunci API, atau `/etc/nefo/config.json` yang berisi port panel, path masuk, TLS, dan kunci yang menandatangani sesi: server baru tetap memakai miliknya sendiri. Kata sandi SFTP dan kunci deploy Git juga tidak ada di dalamnya.
 
 Cadangkan seperti jenis lainnya: **Cadangkan sekarang** → **Pengaturan panel**, atau lewat jadwal. Jadwal harian untuk pengaturan panel, yang diunggah ke penyimpanan di samping jadwal **Semua situs web**, membuat semua yang dibutuhkan server baru selalu tersedia di penyimpanan. Arsipnya kecil, sebagian besar berisi sertifikat: beberapa kilobyte per situs web, dan selesai dibuat dalam satu atau dua detik.
 
 ::: warning
-Pengaturan panel berisi rahasia: kunci privat sertifikat, kunci penyimpanan, token saluran peringatan, kredensial penyedia DNS. Seperti cadangan lain, di server ini hanya root yang bisa membacanya. Enkripsi salinan jarak jauhnya (lihat [Mengenkripsi salinan](#encrypt-the-copies)).
+Pengaturan panel berisi rahasia: kunci privat sertifikat, kunci penyimpanan, token saluran peringatan, kredensial penyedia DNS, kata sandi registry Docker privat. Seperti cadangan lain, di server ini hanya root yang bisa membacanya. Enkripsi salinan jarak jauhnya (lihat [Mengenkripsi salinan](#encrypt-the-copies)).
 :::
 
 **Pulihkan di server ini** pada cadangan pengaturan panel tidak menimpa apa pun: panel menampilkan daftar apa yang akan disiapkan cadangan itu di sini, dan hanya menerapkan yang Anda centang. Lihat [Memindahkan seluruh server](./restore-new-server#move-a-whole-server).

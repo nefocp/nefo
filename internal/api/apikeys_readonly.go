@@ -79,6 +79,8 @@ var readOnlyScope = map[string]readScope{
 	"GET /api/sites/{id}/delete-info":   readMonitor,
 	"GET /api/sites/{id}/sftp":          readMonitor, // has_password, public keys
 	"GET /api/sites/{id}/firewall":      readMonitor,
+	"GET /api/sites/{id}/protect":       readMonitor, // paths and user names, never the hashes
+	"GET /api/sites/{id}/redirects":     readMonitor,
 	"GET /api/sites/{id}/country":       readMonitor,
 	"GET /api/sites/{id}/filelock":      readMonitor,
 	"GET /api/sites/{id}/stats":         readMonitor, // pages without query strings, referrer hosts
@@ -110,6 +112,15 @@ var readOnlyScope = map[string]readScope{
 	"GET /api/wordpress/signin":          readSession, // the page a WP Admin sign-in is posted from
 	"GET /api/wordpress/{id}/extensions": readMonitor,
 	"GET /api/wordpress/{id}/integrity":  readContent, // names of the site's changed files
+
+	// Docker networks and volumes (docker_net.go): names, addresses,
+	// containers. Measuring the volumes walks their folders at the lowest
+	// priority, a minute at most. Private registries
+	// (docker_registry.go): read-only keys get the hosts only.
+	"GET /api/docker/networks":      readMonitor,
+	"GET /api/docker/volumes":       readMonitor,
+	"GET /api/docker/volumes/sizes": readMonitor,
+	"GET /api/docker/registries":    readMonitor,
 
 	// Apps.
 	"GET /api/apps":                              readMonitor,

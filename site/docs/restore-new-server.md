@@ -90,6 +90,7 @@ What each group does on the new server:
 | **DNS** | The DNS provider accounts, with their credentials. Each one is checked with its provider before it is saved, as when you add it in **Settings** → **DNS providers**. An account with the same credentials here is **Already here** |
 | **Mail** | The mail relay |
 | **Other settings** | How long the monitoring history and deleted databases are kept, when the old server didn't keep the default. A server that made its own choice keeps it unless you tick the item |
+| **Docker** | The Docker networks made on the **Networks** tab, with their subnet, gateway and **Internal** setting, and the private registries with their credentials. Docker must be installed, by this move or before. A network made with settings the panel doesn't set is **By hand**, one whose subnet overlaps a network here is **Refused**. Containers, Compose projects, images and volumes aren't moved: see [Docker](./docker#moving-to-a-new-server) |
 | **Automatic backups** | The schedules, with their hours, number of backups to keep, files to leave out and skipped targets |
 
 ### What the move never does
@@ -136,7 +137,7 @@ When the website of a backup doesn't exist on this server, the restore dialog sa
 - with its files, owned by the new website's user;
 - with its databases and their users. Backups made by v0.24.0 and later keep each database user's password, so the website's own configuration (`wp-config.php` and the like) keeps working. With an older backup, the user gets a new password: WordPress gets it in `wp-config.php` automatically; for other software, copy it from **Databases**.
 
-Not in a website's backup, so not created again: the SSL certificate (get a new one on the website's **SSL / HTTPS** tab once its DNS points to the new server), cron jobs, SFTP accounts, background programs, redirects, password protection and the website's other settings. A backup of the **Panel settings** has them: see [Move a whole server](#move-a-whole-server).
+Not in a website's backup, so not created again: the SSL certificate (get a new one on the website's **SSL / HTTPS** tab once its DNS points to the new server), cron jobs, SFTP accounts, background programs, the redirect of the whole website and the website's other settings (backups made by Nefo 0.28 or later bring back its password-protected folders and redirect rules). A backup of the **Panel settings** has them: see [Move a whole server](#move-a-whole-server).
 
 Backups made by Nefo 0.24.1 or later record each website's type: an app website (Node.js, Python, Java) is created again with its runtime, start command, port and memory limit, and a reverse proxy website with its address and options. Install the app's runtime on the **Software** page first; the restore stops and says so if it's missing. Backups made by older versions record only the PHP version, and such a website is created again as a static website: create it first with the same domain and type (see [Websites](./websites#create-a-website)), then restore, and the restore only replaces its files and databases.
 

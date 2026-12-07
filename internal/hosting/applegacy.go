@@ -74,8 +74,10 @@ func (m *Manager) runLegacy(ctx context.Context, site *store.Site, l legacyApp) 
 		args = append(args, "-e", e)
 	}
 	args = append(args, l.image)
-	_, err := m.run.Output(ctx, "docker", args...)
-	return err
+	return m.withImageAuth(ctx, []string{l.image}, nil, func(global []string) error {
+		_, err := m.run.Output(ctx, "docker", append(global, args...)...)
+		return err
+	})
 }
 
 // convertLegacy moves a legacy install to a Compose instance of the

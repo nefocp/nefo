@@ -8,8 +8,46 @@ description: Lo que cambió en cada versión de Nefo, de la más reciente a la m
 Todas las versiones de Nefo, de la más reciente a la más antigua, con lo nuevo, lo que cambió y lo que se corrigió, y lo que conviene saber antes de actualizar. Cada una enlaza a su página en GitHub, que tiene los programas para amd64 y arm64, el instalador, las sumas de verificación y su firma. Para actualizar, consulta [Actualizar](./docs/update).
 
 ::: warning Volver atrás después de una actualización
-La v0.21.0, la v0.22.0, la v0.23.0, la v0.24.0, la v0.25.0, la v0.26.0 y la v0.27.0 cambian cada una el formato de la base de datos del panel la primera vez que se inician. Después, una versión anterior se niega a iniciarse con esos datos. Si es posible que quieras volver atrás, copia `/var/lib/nefo` antes de actualizar, como muestra [Actualizar](./docs/update#if-an-update-fails).
+La v0.21.0, la v0.22.0, la v0.23.0, la v0.24.0, la v0.25.0, la v0.26.0, la v0.27.0 y la v0.28.0 cambian cada una el formato de la base de datos del panel la primera vez que se inician. Después, una versión anterior se niega a iniciarse con esos datos. Si es posible que quieras volver atrás, copia `/var/lib/nefo` antes de actualizar, como muestra [Actualizar](./docs/update#if-an-update-fails).
 :::
+
+## v0.28.0 {#v0-28-0}
+
+7 de diciembre de 2026 · [Versión en GitHub](https://github.com/nefocp/nefo/releases/tag/v0.28.0)
+
+Carpetas protegidas con contraseña y reglas de redirección para cada sitio web, redes, volúmenes y registros privados de Docker, y tareas cron que se ejecutan cada pocos segundos. El archivo que guarda las tareas cron ahora solo lo puede leer root. Lee primero **Antes de actualizar**.
+
+**Novedades**
+
+- **Carpetas protegidas con contraseña:** protege hasta 20 carpetas de un sitio web, como `/wp-admin/`, o `/` para el sitio entero, cada una con hasta 20 usuarios, en Nginx, Apache y OpenLiteSpeed y en todos los tipos de sitio web, incluidos los de aplicación y los de proxy inverso. Hasta 5 direcciones de una carpeta pueden quedar abiertas: para `/wp-admin/`, el panel propone dejar abierto el `admin-ajax.php` de WordPress. La contraseña se pide antes de que respondan la caché de páginas, PHP, la aplicación o el upstream. Consulta [Carpetas protegidas con contraseña](./docs/websites#password-protected-folders).
+- **Reglas de redirección:** hasta 100 reglas por sitio web envían una dirección, o una dirección y todo lo que hay debajo, a una dirección completa o a una ruta del sitio, con un 301, 302, 307 o 308, en todos los dominios del sitio o en uno de ellos, con o sin la cadena de consulta. El servidor web las responde él mismo, antes que PHP, la aplicación o el upstream, y antes de la contraseña de una carpeta. Se rechazan las reglas que crearían un bucle y las reglas para la validación de Let's Encrypt o el webhook de Git. Consulta [Reglas de redirección](./docs/websites#redirect-rules).
+- Las carpetas y las reglas se copian cuando clonas un sitio web (una regla que enviaba a los visitantes al dominio del sitio antiguo los envía entonces al de la copia), van en las copias de seguridad del propio sitio a partir de esta versión y en la copia de seguridad **Ajustes del panel**.
+- **Redes de Docker:** crea redes bridge, con tu propia subred y puerta de enlace si quieres, o redes internas cuyos contenedores no pueden salir a internet. Conecta un contenedor a una red, con un alias, mientras se ejecuta, desconéctalo y elimina las redes que ningún contenedor usa. La pestaña **Contenedores** muestra las redes de cada contenedor. Consulta [Redes](./docs/docker#networks).
+- **Volúmenes de Docker:** crea y elimina volúmenes, mira qué contenedores los usan, mide su tamaño cuando lo pidas (con la prioridad más baja) y quita los volúmenes sin usar que marques, en una tarea. Los volúmenes de los proyectos Compose y de las aplicaciones del panel nunca aparecen en esa lista. Consulta [Volúmenes](./docs/docker#volumes).
+- **Registros privados de Docker:** guarda y prueba las credenciales de hasta 20 registros, como `ghcr.io`, el registro de GitLab, tu propio registro o tu cuenta de Docker Hub. El panel las usa cada vez que descarga una imagen de ese registro: **Descargar imagen**, **Ejecutar un contenedor**, los proyectos Compose y la **Tienda de aplicaciones**. Para cada comando, las escribe en una carpeta temporal que solo root puede leer y la borra después: nunca en `/root/.docker/config.json`, en una línea de comandos ni en un registro. Consulta [Registros privados](./docs/docker#private-registries).
+- **Trasladar un servidor entero** también lleva las redes de Docker que creaste y los registros privados con sus credenciales. Consulta [Trasladar un servidor entero](./docs/restore-new-server#move-a-whole-server).
+- **Tareas cron cada pocos segundos:** una tarea puede ejecutarse cada 5, 10, 15, 20 o 30 segundos, con un temporizador de systemd propio. Dos ejecuciones nunca se solapan. La tarea se ejecuta como su usuario y escribe en el mismo registro que las demás, y la tarea de un sitio web también tiene el filtro de puertos. Entre dos ejecuciones, no hay nada en marcha para ella. Consulta [Cada pocos segundos](./docs/system#every-few-seconds).
+
+**Seguridad**
+
+- `/etc/cron.d/panel` ahora solo lo puede leer root. Hasta ahora, el usuario de un sitio web podía leer el comando de todas las tareas cron, con cualquier token o contraseña escrito en él. En su primer inicio, el panel cambia los permisos del archivo sin reescribirlo.
+- **Revisión de seguridad:** la comprobación del filtro de puertos también revisa las tareas cron que se ejecutan cada pocos segundos. Siguen siendo 28 comprobaciones. Consulta [El código de los sitios web y los puertos de otros programas](./docs/security-check#bind-filter).
+
+**Cambios**
+
+- La contraseña del sitio web de la pestaña **Bloquear acceso** es ahora la carpeta `/` de **Protección con contraseña**, con el mismo usuario y la misma contraseña.
+- Las contraseñas nuevas de las carpetas protegidas, y la contraseña que algunas aplicaciones de la Tienda de aplicaciones tienen delante (como Stirling-PDF), se guardan con un hash bcrypt de coste 5, como hace `htpasswd -B`, en lugar de 10. En Nginx y Apache, una petición a una carpeta protegida tardó unos 2 ms en nuestras pruebas, en lugar de unos 45 ms.
+- `PUT /api/sites/{id}/access` deja la contraseña del sitio web como está cuando la petición no lleva `auth_user`. Hasta ahora, una petición sin él, como `{}`, quitaba la contraseña. Envía `"auth_user": ""` para quitarla, o usa `/api/sites/{id}/protect`.
+- Al restaurar una copia de seguridad de un sitio web hecha con esta versión o una posterior, vuelven sus carpetas protegidas con contraseña y sus reglas de redirección. Al restaurar en un sitio web que ya existe, sus propias carpetas y reglas se quedan como están.
+- En el móvil, la página **Tareas cron** muestra una tarjeta por tarea en lugar de una tabla que se desplaza de lado.
+
+**Antes de actualizar**
+
+- La v0.28.0 cambia el formato de la base de datos del panel (consulta el aviso de arriba).
+- La contraseña de cada sitio web pasa a ser su carpeta `/`, con el mismo usuario y la misma contraseña. La actualización no cambia los archivos del servidor web.
+- Una contraseña puesta antes de esta versión conserva su hash antiguo, más lento: en Nginx y Apache, cada petición a su carpeta cuesta unos 45 ms de CPU. Vuelve a ponerla, aunque sea la misma, para que sea más rápida.
+- Los scripts que quitan la contraseña de un sitio web con `PUT /api/sites/{id}/access` ahora deben enviar `"auth_user": ""`.
+- En el primer inicio, `/etc/cron.d/panel` pasa a poder leerlo solo root: un script tuyo que lo lea como otro usuario ya no podrá hacerlo.
 
 ## v0.27.0 {#v0-27-0}
 

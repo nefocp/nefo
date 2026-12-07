@@ -5,9 +5,13 @@ import { api } from '../api.js'
 import { errorMessage } from '../errors.js'
 import { formatDateTime } from '../format.js'
 import RowActions from './RowActions.vue'
+import Modal from './Modal.vue'
+import Icon from './Icon.vue'
 
-// DockerImages lists the local images. "Remove unused" runs as a job,
-// handed to the page with the "job" event; "changed" follows a removal.
+// DockerImages lists the local images. "Pull image" and "Remove unused"
+// run as jobs, handed to the page with the "job" event; "changed" follows
+// a removal. A pull from a registry saved on the Registries tab uses its
+// credentials (the server picks them by the image's host).
 const props = defineProps({
   version: { type: Number, default: 0 },
   busy: { type: Boolean, default: false },
@@ -59,9 +63,27 @@ async function prune() {
   }
 }
 
+const pulling = ref(null) // { image }
+const pullError = ref('')
+
+function pull() {
+  pullError.value = ''
+  pulling.value = { image: '' }
+}
+
+async function startPull() {
+  pullError.value = ''
+  try {
+    emit('job', (await api('POST', 'api/docker/images/pull', { image: pulling.value.image.trim() })).job)
+    pulling.value = null
+  } catch (e) {
+    pullError.value = errorMessage(e)
+  }
+}
+
 watch(() => props.version, load)
 onMounted(load)
-defineExpose({ prune })
+defineExpose({ prune, pull })
 </script>
 
 <template>
@@ -104,5 +126,20 @@ defineExpose({ prune })
         </table>
       </div>
     </section>
+
+    <Modal v-if="pulling" :title="t('docker.image_pull_title')" @close="pulling = null">
+      <form class="stack" @submit.prevent="startPull">
+        <label class="field">
+          <span>{{ t('docker.image') }}</span>
+          <input v-model="pulling.image" class="input mono" placeholder="ghcr.io/owner/app:1.0" required maxlength="255" autocomplete="off" spellcheck="false" />
+          <small class="muted">{{ t('docker.image_pull_hint') }}</small>
+        </label>
+        <p v-if="pullError" class="alert alert-crit pre-wrap" role="alert">{{ pullError }}</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" @click="pulling = null">{{ t('common.cancel') }}</button>
+          <button class="btn btn-primary" :disabled="busy"><Icon name="download" />{{ t('docker.image_pull_btn') }}</button>
+        </div>
+      </form>
+    </Modal>
   </div>
 </template>

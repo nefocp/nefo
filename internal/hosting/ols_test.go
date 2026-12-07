@@ -35,10 +35,14 @@ func olsCases() map[string]olsVhost {
 		if d.AuthFile != "" {
 			d.AuthFile = "/usr/local/lsws/panel/auth/example.com.htpasswd"
 		}
+		d.Protect = movedProtect(d.Protect, "/usr/local/lsws/panel")
 		if d.CustomFile != "" {
 			d.CustomFile = "/usr/local/lsws/panel/custom/example.com.conf"
 		}
-		cases[n] = olsVhost{vhostData: d, ErrorDir: olsErrorDir}
+		v := olsVhost{vhostData: d, ErrorDir: olsErrorDir}
+		v.Files = !d.Disabled && d.RedirectURL == "" && d.ProxyPort == 0 && d.Upstream == nil
+		olsContexts(&v, olsGoldenKind)
+		cases[n] = v
 	}
 	wp := sanitizeHtaccess([]byte(wordpressHtaccess))
 	sub := olsHtContext{URI: "/blog/", Location: "/var/www/example.com/public/blog/",
@@ -52,6 +56,19 @@ func olsCases() map[string]olsVhost {
 	php.PHPWorkers = 12
 	cases["php-workers"] = php
 	return cases
+}
+
+// olsGoldenKind is what the golden cases' public folder holds: the
+// folders and files of goldenFolders and goldenRootExcept, but not
+// /members/vip.zone and /feed.xml.
+func olsGoldenKind(p string) string {
+	switch p {
+	case "/wp-admin", "/members", "/blog":
+		return "dir"
+	case "/wp-admin/admin-ajax.php", "/wp-login.php", "/report.pdf":
+		return "file"
+	}
+	return ""
 }
 
 const wordpressHtaccess = `# BEGIN LSCACHE

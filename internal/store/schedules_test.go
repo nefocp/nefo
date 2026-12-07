@@ -42,12 +42,13 @@ func TestScheduleFieldsAndMigration(t *testing.T) {
 	}
 
 	// A panel from before migration 32. The later migrations run again
-	// below: the daemons' ports are undone here with it, and the site_php
-	// table is created IF NOT EXISTS.
+	// below: the daemons' ports are undone here with it, and the site_php,
+	// docker_registries and site_rules tables are created IF NOT EXISTS.
 	i := migrationIndex(t, "ADD COLUMN every_hours")
-	if i != len(migrations)-3 || !strings.Contains(migrations[i+1], "IF NOT EXISTS site_php") ||
-		migrationIndex(t, "daemons ADD COLUMN ports") != i+2 {
-		t.Fatalf("migration %d is not the last but two: undo the later ones in this test", i+1)
+	if i != len(migrations)-5 || !strings.Contains(migrations[i+1], "IF NOT EXISTS site_php") ||
+		migrationIndex(t, "daemons ADD COLUMN ports") != i+2 || !strings.Contains(migrations[i+3], "IF NOT EXISTS docker_registries") ||
+		!strings.Contains(migrations[i+4], "IF NOT EXISTS site_rules") {
+		t.Fatalf("migration %d is not the last but four: undo the later ones in this test", i+1)
 	}
 	if _, err := st.db.Exec(`DELETE FROM backup_schedules;` + undoScheduleOptions + undoDaemonPorts + `
 		INSERT INTO backup_schedules (kind, target, frequency, hour, weekday, keep, remote, created_at)

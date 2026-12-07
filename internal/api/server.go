@@ -111,6 +111,8 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger) *Server {
 	s.pg.SetTrash(s.dbTrash)
 	s.security.SetWebPorts(s.hosting.FirewallPorts)
 	s.docker = docker.New(run.System{})
+	s.docker.SetRegistries(s.dockerRegistries)           // private registries' credentials (docker_registry.go)
+	s.hosting.SetRegistryAuth(s.docker.WithRegistryAuth) // and the App store's pulls use them too
 	s.mail = mailrelay.New(run.System{}, st)
 	s.hosting.SetReservedPorts(cfg.Port(), gitdeploy.LegacyHookPort)
 	s.monitor = monitor.New(st, s.sys, log, s.watchedServices)
@@ -191,6 +193,11 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("DELETE /api/apps/installed/{name}", s.requireAuth(s.handleUninstallApp))
 	mux.Handle("PUT /api/sites/{id}/settings", s.requireAuth(s.handleSiteSettings))
 	mux.Handle("PUT /api/sites/{id}/access", s.requireAuth(s.handleSiteAccess))
+	// Password-protected folders and redirect rules (webrules.go).
+	mux.Handle("GET /api/sites/{id}/protect", s.requireAuth(s.handleGetProtect))
+	mux.Handle("PUT /api/sites/{id}/protect", s.requireAuth(s.handleSetProtect))
+	mux.Handle("GET /api/sites/{id}/redirects", s.requireAuth(s.handleGetRedirects))
+	mux.Handle("PUT /api/sites/{id}/redirects", s.requireAuth(s.handleSetRedirects))
 	mux.Handle("PUT /api/sites/{id}/options", s.requireAuth(s.handleSiteOptions))
 	mux.Handle("PUT /api/sites/{id}/note", s.requireAuth(s.handleSiteNote))
 	mux.Handle("POST /api/sites/{id}/clone", s.requireAuth(s.handleSiteClone))
@@ -474,6 +481,22 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("DELETE /api/docker/compose/{name}", s.requireAuth(s.handleDeleteCompose))
 	mux.Handle("POST /api/docker/compose/{name}/{action}", s.requireAuth(s.handleComposeAction))
 	mux.Handle("GET /api/docker/compose/{name}/logs", s.requireAuth(s.handleComposeLogs))
+	// Networks, volumes, pulls and private registries (docker_net.go, docker_registry.go).
+	mux.Handle("GET /api/docker/networks", s.requireAuth(s.handleListNetworks))
+	mux.Handle("POST /api/docker/networks", s.requireAuth(s.handleCreateNetwork))
+	mux.Handle("DELETE /api/docker/networks/{name}", s.requireAuth(s.handleDeleteNetwork))
+	mux.Handle("POST /api/docker/networks/{name}/{action}", s.requireAuth(s.handleNetworkConnect))
+	mux.Handle("GET /api/docker/volumes", s.requireAuth(s.handleListVolumes))
+	mux.Handle("GET /api/docker/volumes/sizes", s.requireAuth(s.handleVolumeSizes))
+	mux.Handle("POST /api/docker/volumes", s.requireAuth(s.handleCreateVolume))
+	mux.Handle("POST /api/docker/volumes/prune", s.requireAuth(s.handlePruneVolumes))
+	mux.Handle("DELETE /api/docker/volumes/{name}", s.requireAuth(s.handleDeleteVolume))
+	mux.Handle("POST /api/docker/images/pull", s.requireAuth(s.handlePullImage))
+	mux.Handle("GET /api/docker/registries", s.requireAuth(s.handleListRegistries))
+	mux.Handle("POST /api/docker/registries", s.requireAuth(s.handleAddRegistry))
+	mux.Handle("POST /api/docker/registries/test", s.requireAuth(s.handleTestRegistry))
+	mux.Handle("PUT /api/docker/registries/{id}", s.requireAuth(s.handleUpdateRegistry))
+	mux.Handle("DELETE /api/docker/registries/{id}", s.requireAuth(s.handleDeleteRegistry))
 
 	mux.Handle("GET /api/terminal", s.sessionOnly(s.handleTerminal))
 
@@ -527,6 +550,9 @@ func (s *Server) RefreshConfig(ctx context.Context) {
 	// Website code may not listen on other programs' ports (bindfilter.go):
 	// first, so the units the panel writes from now on have the filter.
 	s.refreshBindFilter(ctx, true)
+	// The cron file, and the timers of the jobs that run every few
+	// seconds, with the filter as just found (internal/cron).
+	s.cron.Refresh(ctx)
 	n, err := s.hosting.Refresh(ctx)
 	if err != nil {
 		s.log.Error("refresh web server configuration", "err", err)
@@ -543,6 +569,9 @@ func (s *Server) RefreshConfig(ctx context.Context) {
 	s.guardRefresh(ctx)
 	// Redis's users file follows the websites and the Redis version (redis.go).
 	s.syncRedisUsers(ctx)
+	// Registry credentials a panel that stopped during a pull left in
+	// /run/nefo-docker (docker/registry.go).
+	docker.CleanAuthConfigs(s.started)
 	// WordPress sign-in plugins written by an older version (wordpress_tools.go).
 	s.refreshWPLoginPlugins(ctx)
 	// Ubuntu servers still on the frozen ppa:ondrej/php move to

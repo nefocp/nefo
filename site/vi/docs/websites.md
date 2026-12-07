@@ -282,11 +282,58 @@ Trên OpenLiteSpeed, tab cho biết web server này có sẵn bộ nhớ đệm 
 
 **Tạm ngưng.** Tắt công tắc ở cột **Hoạt động** trong danh sách, hoặc công tắc **Website đang chạy** ở tab **Tổng quan**. Khách truy cập khi đó nhận HTTP 503 với dòng "This website is temporarily unavailable." File và cài đặt vẫn giữ nguyên, chứng chỉ vẫn tự gia hạn. Muốn tạm ngưng nhiều website, hãy chọn chúng, chọn **Tạm ngưng** trong ô **Thao tác hàng loạt** rồi bấm **Áp dụng**; **Chạy lại** bật chúng lên lại.
 
-**Chuyển hướng.** Ở tab **Chuyển hướng**, chọn **Chuyển hướng mọi truy cập sang địa chỉ khác** và nhập **Địa chỉ**, ví dụ `https://example.org`. Đây là chuyển hướng vĩnh viễn (301) và giữ nguyên đường dẫn: `/page` sẽ chuyển tới địa chỉ mới kèm `/page`. Chuyển hướng chỉ hoạt động khi website đang chạy.
+**Chuyển hướng.** Ở tab **Chuyển hướng**, chọn **Chuyển hướng mọi truy cập sang địa chỉ khác** và nhập **Địa chỉ**, ví dụ `https://example.org`. Đây là chuyển hướng vĩnh viễn (301) và giữ nguyên đường dẫn: `/page` sẽ chuyển tới địa chỉ mới kèm `/page`. Chuyển hướng chỉ hoạt động khi website đang chạy. Khi đang bật, nó được ưu tiên hơn các [luật chuyển hướng](#redirect-rules) bên dưới.
 
-**Mật khẩu.** Ở tab **Chặn truy cập**, trong phần **Bảo vệ bằng mật khẩu**, chọn **Bảo vệ bằng mật khẩu** rồi nhập **Tên đăng nhập** và **Mật khẩu** dài 8 đến 72 ký tự. Trình duyệt sẽ hỏi hai thông tin này trước khi hiện website. Về sau, để trống mật khẩu là giữ mật khẩu hiện tại. Việc xác thực của Let's Encrypt và webhook Git vẫn tới được website.
+**Mật khẩu.** Ở tab **Chặn truy cập**, phần **Bảo vệ bằng mật khẩu** liệt kê các thư mục hỏi tên đăng nhập và mật khẩu trước khi mở, trong đó `/` là cả website: xem [Thư mục được bảo vệ bằng mật khẩu](#password-protected-folders).
 
 Cũng trong tab này, bạn chặn được địa chỉ IP và, trên Nginx, giới hạn số request của mỗi khách: xem [Bảo mật](./security#rate-limit-and-blocked-addresses). Muốn chặn cả một quốc gia, xem [Chặn quốc gia](./website-protection#block-or-allow-countries). Với website đứng sau proxy của Cloudflare, xem mục tiếp theo.
+
+### Luật chuyển hướng {#redirect-rules}
+
+Bên dưới phần chuyển hướng cả website, tab **Chuyển hướng** có **Luật chuyển hướng**: chúng chuyển một số địa chỉ của website sang nơi khác, ví dụ một trang cũ sang địa chỉ mới, một mục đã dời sang website khác, hay một tên miền phụ về tên miền chính. Bấm **Thêm luật**:
+
+- **Địa chỉ trên website này**: một đường dẫn bắt đầu bằng `/`, ví dụ `/old-page`. Đường dẫn được dùng chữ, số, `. _ ~ - /` và `%XX` (cách trình duyệt gửi các ký tự khác: `/café` là `/caf%C3%A9`), và phân biệt chữ hoa, chữ thường. Chọn **Chỉ đúng địa chỉ này**, hoặc **Địa chỉ này và mọi thứ bên dưới**: khi đó `/blog` gồm `/blog`, `/blog/` và `/blog/post`, nhưng không gồm `/blogroll`.
+- **Tên miền**, khi website có tên miền phụ: **Mọi tên miền của website này**, hoặc chỉ một trong số đó, ví dụ để chuyển mọi thứ trên `old-alias.com` sang `https://example.com`.
+- **Chuyển tới**: một địa chỉ đầy đủ, ví dụ `https://example.org/page`, hoặc một đường dẫn trên website này, ví dụ `/new-page`, giữ nguyên tên miền khách đang dùng. Với **Địa chỉ này và mọi thứ bên dưới**, chọn **Nối phần còn lại của địa chỉ vào đích (/blog/bai-viet sang …/bai-viet)** để giữ phần phía sau: `/blog/2024/post` chuyển tới `https://news.example.org` sẽ thành `https://news.example.org/2024/post`. Khi chuyển tới `/`, các dấu gạch chéo thừa ở đầu phần còn lại bị bỏ: `/go//x` thành `/x`, vẫn trên website này.
+- **Kiểu chuyển hướng**: **301 · chuyển hẳn** (mặc định), **302 · chuyển tạm**, và **307 · chuyển tạm, giữ phương thức** cùng **308 · chuyển hẳn, giữ phương thức**, giữ một `POST` của biểu mẫu vẫn là `POST`.
+- **Giữ chuỗi truy vấn (?page=2)**, bật sẵn, thêm chuỗi truy vấn của khách vào đích, sau chuỗi truy vấn của chính đích bằng dấu `&` nếu đích có.
+
+Luật khớp đầu tiên được dùng: dùng hai mũi tên để đưa một luật lên hoặc xuống. Biểu tượng mũi tên ra ngoài mở địa chỉ của luật trong tab mới để thử. Mỗi website có tối đa 100 luật.
+
+- Luật chạy trên mọi loại website, kể cả website reverse proxy và website ứng dụng. Chính web server trả lời chúng, trước PHP, ứng dụng hay upstream, và trước mật khẩu của [thư mục được bảo vệ](#password-protected-folders).
+- Trên Nginx và Apache, luật được xét trước danh sách địa chỉ bị chặn của website: một địa chỉ bị chặn mở đúng địa chỉ của một luật sẽ nhận chuyển hướng, không bao giờ nhận được trang nào của website. Trên OpenLiteSpeed, địa chỉ đó nhận 403. Khách từ quốc gia bị chặn nhận 403 trên Nginx và OpenLiteSpeed, còn trên Apache thì nhận chuyển hướng.
+- Việc xác thực của Let's Encrypt (`/.well-known/acme-challenge/`) và [webhook Git](./git-deploy) không bao giờ bị chuyển hướng: luật cho chúng bị từ chối, và luật cho `/` cùng mọi thứ bên dưới chừa chúng ra.
+- Luật nào sẽ đưa khách quay lại chính địa chỉ của nó trên website này, lặp mãi, thì bị từ chối.
+- Luật không chạy khi website đang tạm ngưng hoặc khi **Chuyển hướng mọi truy cập sang địa chỉ khác** đang bật.
+- Chi phí: không có gì khi website chưa có luật nào. Khi có luật, web server so mỗi request với từng luật một: với 100 luật, mỗi request chỉ chậm thêm chưa tới 0,1 ms trong các lần đo, trên cả ba web server. Lưu danh sách sẽ nạp lại web server, mất khoảng một giây, như các cài đặt website khác.
+
+### Thư mục được bảo vệ bằng mật khẩu {#password-protected-folders}
+
+Ở tab **Chặn truy cập**, phần **Bảo vệ bằng mật khẩu** liệt kê các thư mục hỏi tên đăng nhập và mật khẩu trước khi mở. Bấm **Bảo vệ một thư mục**:
+
+- **Thư mục**: một đường dẫn như `/admin/`, hoặc `/` cho cả website. Đường dẫn được dùng chữ, số và `. _ ~ - /`, không có `..`, `//` hay thư mục ẩn như `/.well-known`; `/admin` và `/admin/` là cùng một thư mục, và thư mục chưa cần tồn tại. Mọi thứ bên trong đều hỏi mật khẩu: `/admin`, `/admin/`, `/admin/sub/file.txt`, các file PHP như `/admin/index.php`, và các request tới ứng dụng hay upstream của website ứng dụng và reverse proxy.
+- **Người dùng**: tối đa 20, mỗi người có **Tên đăng nhập** và **Mật khẩu** dài 8 đến 72 ký tự. **Thêm người dùng** để thêm một người, biểu tượng thùng rác để xóa. Muốn đặt mật khẩu mới cho một người, hãy gõ mật khẩu mới: mật khẩu để trống (**Giữ nguyên**) không đổi, nên không phải gõ lại những người còn lại.
+- **Địa chỉ để ngỏ trong thư mục này** (không bắt buộc): tối đa 5 địa chỉ bên trong thư mục, mở được mà không cần mật khẩu, mỗi dòng một địa chỉ.
+
+Mỗi website bảo vệ được tối đa 20 thư mục. Danh sách hiện từng thư mục cùng người dùng của nó: biểu tượng bút để sửa, thùng rác để thôi bảo vệ. Panel chỉ giữ mã băm của mỗi mật khẩu (bcrypt, như `htpasswd -B` tạo ra), và API chỉ hiện tên người dùng, không bao giờ hiện mã băm.
+
+**WordPress.** Muốn thêm một lớp mật khẩu trước trang quản trị WordPress, hãy bảo vệ `/wp-admin/`. Khi đó hộp thoại chọn sẵn **Để ngỏ /wp-admin/admin-ajax.php (plugin WordPress gọi nó từ các trang công khai)**: biểu mẫu liên hệ, giỏ hàng và nhiều plugin khác gọi nó từ trang công khai, và sẽ ngừng chạy nếu thiếu. Trang đăng nhập `wp-login.php` không nằm trong `/wp-admin/`: các [jail cho website](./security#website-jails) chặn những địa chỉ dò mật khẩu ở đó.
+
+- Việc xác thực của Let's Encrypt và webhook Git vẫn tới được website: thư mục nằm dưới `/.well-known/` và `/.panel/` bị từ chối.
+- Mật khẩu được hỏi trước khi bộ nhớ đệm trang, PHP, ứng dụng hay upstream trả lời: trang được bảo vệ không bao giờ được lấy từ bộ nhớ đệm khi chưa có mật khẩu. Chặn quốc gia, địa chỉ bị chặn, giới hạn request, tường lửa web và [Khi đứng sau proxy của Cloudflare](#behind-cloudflare-s-proxy) vẫn áp dụng như với phần còn lại của website.
+- Website đang tạm ngưng trả về 503 dù có mật khẩu hay không. Khi **Chuyển hướng mọi truy cập sang địa chỉ khác** đang bật, mọi địa chỉ đều chuyển sang địa chỉ mới.
+- Mật khẩu sai được tính cho [jail Bảo vệ bằng mật khẩu](./security#website-jails).
+- Trình duyệt của khách gửi tên đăng nhập và mật khẩu của thư mục kèm mỗi request, nên code của website (PHP, ứng dụng hay upstream) đọc được chúng, như trước 0.28: đừng dùng một mật khẩu đang dùng ở nơi khác.
+- Nginx và Apache so tên thư mục không phân biệt chữ hoa, chữ thường: `/Admin/` cũng hỏi mật khẩu của `/admin/`.
+- Thư mục lồng nhau: thư mục nằm trong một thư mục khác hỏi người dùng của riêng nó. Khi website chuyển một request cho một file của thư mục bên ngoài (permalink của WordPress chuyển mọi địa chỉ cho `/index.php`), mật khẩu của thư mục bên ngoài cũng được hỏi.
+- Mật khẩu cả website của các phiên bản trước 0.28 giờ là thư mục `/`, với cùng tên đăng nhập và mật khẩu. Mật khẩu đặt trước 0.28 được Nginx và Apache kiểm tra chậm hơn: đặt lại, kể cả đúng mật khẩu cũ, để kiểm tra nhanh hơn.
+
+Trên OpenLiteSpeed:
+
+- Hãy gõ tên thư mục đúng chữ hoa, chữ thường: cách viết khác, như `/Admin/` thay cho `/admin/`, bị từ chối (403).
+- Bên trong thư mục được bảo vệ, luật rewrite của các file `.htaccess` không áp dụng, nên địa chỉ chỉ tồn tại nhờ luật rewrite sẽ trả về 404 ở đó.
+- **Địa chỉ để ngỏ trong thư mục này** chạy trên website PHP và website tĩnh, với các file có thật.
+- Thư mục được tạo sau khi đã bảo vệ sẽ hỏi mật khẩu ngay, nhưng chỉ hiện trang sau lần kiểm tra file tiếp theo của website, trong vòng 2 phút (hoặc ngay lập tức nếu bạn lưu lại danh sách thư mục).
 
 ## Khi đứng sau proxy của Cloudflare {#behind-cloudflare-s-proxy}
 
@@ -403,6 +450,7 @@ Tab hiện trạng thái và lần kiểm tra gần nhất, thời gian hoạt �
 Bản sao có:
 
 - một website mới cùng loại (cùng phiên bản PHP, tĩnh, hoặc reverse proxy tới cùng địa chỉ với cùng tùy chọn) với user Linux riêng, cùng ứng dụng, cài đặt PHP, quy tắc rewrite và chỉ thị riêng. Trong chỉ thị riêng của bạn, thư mục của website cũ được thay bằng thư mục mới;
+- cùng các [thư mục được bảo vệ bằng mật khẩu](#password-protected-folders), với cùng người dùng và mật khẩu, và cùng các [luật chuyển hướng](#redirect-rules), trừ các luật dành cho tên miền phụ (bản sao không có tên miền phụ). Đích là một địa chỉ đầy đủ trên tên miền của website cũ hoặc một tên miền phụ của nó giờ dẫn tới tên miền của bản sao, với cùng đường dẫn và chuỗi truy vấn, và log của tác vụ ghi lại từng thay đổi; các đích khác giữ nguyên;
 - bản sao thư mục website `/var/www/example.com`, thuộc user mới, không kèm `logs`, `tmp` và khóa triển khai Git (`.ssh`). Liên kết tượng trưng (symlink) được chép nguyên là liên kết; liên kết trỏ tới một chỗ bên trong thư mục của website cũ giờ trỏ tới đúng chỗ đó trong thư mục mới. Trong `public/.user.ini` thư mục cũ được thay bằng thư mục mới;
 - với mỗi cơ sở dữ liệu đang gắn, MariaDB, MySQL hay PostgreSQL, một cơ sở dữ liệu và user mới cùng loại chứa bản sao dữ liệu, gắn với website mới;
 - các chương trình nền của website, ở trạng thái dừng (xem bên dưới).
@@ -427,7 +475,8 @@ Bản sao của website ứng dụng Docker là một website mới với một 
 - cùng phiên bản và image với bản gốc (kể cả khi Kho ứng dụng đã có bản mới hơn), với container và cổng riêng, cùng giới hạn bộ nhớ;
 - bản sao dữ liệu của ứng dụng từ `/var/lib/panel-apps/<name>`, chép trong lúc bản gốc dừng: Nefo dừng nó, chép dữ liệu rồi chạy lại ngay. Trong bản sao, file thuộc user của website gốc được chuyển sang user của website mới;
 - cùng tài khoản và mật khẩu như bản gốc (dữ liệu được chép đã tạo bằng chúng), hiện ở **Kho ứng dụng** → **Đã cài** như mọi ứng dụng khác;
-- địa chỉ của ứng dụng được đổi sang tên miền mới, với những ứng dụng lấy địa chỉ từ panel (`url`, `DOMAIN` và các cài đặt tương tự của ứng dụng). Nếu ứng dụng giữ địa chỉ trong cài đặt riêng của nó, hãy đổi ở đó.
+- địa chỉ của ứng dụng được đổi sang tên miền mới, với những ứng dụng lấy địa chỉ từ panel (`url`, `DOMAIN` và các cài đặt tương tự của ứng dụng). Nếu ứng dụng giữ địa chỉ trong cài đặt riêng của nó, hãy đổi ở đó;
+- cùng các thư mục được bảo vệ bằng mật khẩu và luật chuyển hướng, như với các website khác.
 
 Trước tiên Nefo kiểm tra bộ nhớ và dung lượng đĩa mà bản sao cần (khoảng bằng dung lượng dữ liệu của ứng dụng, cộng thêm 512 MB).
 
@@ -443,11 +492,11 @@ Bản sao của một ứng dụng giám sát như Uptime Kuma kiểm tra cùng 
 
 ### WordPress {#wordpress}
 
-Website WordPress được chép như một [bản staging](./wordpress#make-a-staging-copy): cơ sở dữ liệu luôn được chép, `wp-config.php` trỏ tới bản sao và địa chỉ website được thay ở mọi nơi, nên bản sao chạy được ngay. Công cụ tìm kiếm được yêu cầu không lập chỉ mục bản sao; nếu bản sao là một website riêng, hãy đổi lại trong WordPress ở **Cài đặt → Đọc** (Settings → Reading). Khác với bản staging, bản nhân bản không đẩy ngược lên website gốc được.
+Website WordPress được chép như một [bản staging](./wordpress#make-a-staging-copy): cơ sở dữ liệu luôn được chép, `wp-config.php` trỏ tới bản sao và địa chỉ website được thay ở mọi nơi, nên bản sao chạy được ngay. Công cụ tìm kiếm được yêu cầu không lập chỉ mục bản sao; nếu bản sao là một website riêng, hãy đổi lại trong WordPress ở **Cài đặt → Đọc** (Settings → Reading). Khác với bản staging, bản nhân bản không đẩy ngược lên website gốc được. Các thư mục được bảo vệ bằng mật khẩu và luật chuyển hướng được chép như với các website khác.
 
 ### Không sao chép {#not-copied}
 
-Tên miền phụ, chứng chỉ, bảo vệ bằng mật khẩu, chuyển hướng và cài đặt tường lửa, chặn quốc gia, khóa file, cài đặt proxy Cloudflare, cron job, cài đặt triển khai Git, truy cập SFTP, theo dõi website và lịch sao lưu.
+Tên miền phụ, chứng chỉ, chuyển hướng cả website, cài đặt tường lửa, chặn quốc gia, khóa file, cài đặt proxy Cloudflare, cron job, cài đặt triển khai Git, truy cập SFTP, theo dõi website và lịch sao lưu.
 
 Nếu một bước bị lỗi, Nefo xóa mọi thứ đã tạo cho bản sao: website, user Linux của nó, các cơ sở dữ liệu mới, các chương trình nền đã chép và, với ứng dụng Docker, các container mới cùng dữ liệu của chúng. Bản gốc vẫn chạy bình thường.
 
@@ -477,7 +526,7 @@ Không có bản sao lưu, file của website (và các cơ sở dữ liệu, n�
 
 Được, bằng bản sao lưu tạo trước khi xóa (hoặc bất kỳ bản sao lưu nào khác của website). Ở trang **Sao lưu**, khôi phục bản `…_before-delete_…` và gõ tên miền để xác nhận. Việc khôi phục tạo lại website với tên miền, tên miền phụ, phiên bản PHP, quy tắc rewrite, file và cơ sở dữ liệu của nó. Cơ sở dữ liệu đã bị xóa được tạo lại với mật khẩu cũ, đúng mật khẩu mà các file được khôi phục ghi; cơ sở dữ liệu bạn đã giữ lại được gắn lại với website.
 
-Không được tạo lại: chứng chỉ (hãy lấy chứng chỉ mới ở tab **SSL / HTTPS**), cron job, truy cập SFTP, chương trình nền, chuyển hướng và bảo vệ bằng mật khẩu. Xem [Khôi phục trên máy chủ mới](./restore-new-server#restoring-a-website-that-doesn-t-exist-here) về những gì việc khôi phục tạo ra.
+Không được tạo lại: chứng chỉ (hãy lấy chứng chỉ mới ở tab **SSL / HTTPS**), cron job, truy cập SFTP, chương trình nền và chuyển hướng cả website. Bản sao lưu tạo bằng Nefo 0.28 trở lên mang lại các thư mục được bảo vệ bằng mật khẩu và luật chuyển hướng của website; khôi phục vào một website đang có thì giữ nguyên thư mục và luật của nó. Xem [Khôi phục trên máy chủ mới](./restore-new-server#restoring-a-website-that-doesn-t-exist-here) về những gì việc khôi phục tạo ra.
 
 Bản sao lưu tạo bằng Nefo 0.24.1 trở lên ghi lại loại của website, nên website ứng dụng (Node.js, Python, Java) được khôi phục kèm môi trường chạy, lệnh khởi động, cổng và giới hạn bộ nhớ, còn website reverse proxy kèm địa chỉ đích và các tùy chọn; hãy cài môi trường chạy của ứng dụng ở trang **Phần mềm** trước. Bản sao lưu tạo bằng các bản cũ hơn chỉ ghi phiên bản PHP, nên website như vậy được khôi phục thành website tĩnh: hãy tạo lại website với cùng tên miền và cùng loại trước, rồi mới khôi phục. Với ứng dụng Docker, hãy cài lại ứng dụng trên cùng tên miền từ **Kho ứng dụng**, rồi khôi phục bản sao lưu loại **Ứng dụng** của nó.
 
@@ -487,7 +536,7 @@ Nefo xóa:
 
 - thư mục website `/var/www/example.com` cùng toàn bộ file trong đó, kể cả kho Git và khóa triển khai
 - user và group Linux, cùng quyền truy cập SFTP
-- cấu hình web server, file mật khẩu và chỉ thị riêng của bạn
+- cấu hình web server, các file mật khẩu và chỉ thị riêng của bạn
 - pool PHP-FPM, service của ứng dụng, hoặc ứng dụng Docker cùng container, dữ liệu và image không còn dùng
 - chứng chỉ, bộ nhớ đệm trang và log web server của website
 - các chương trình nền của website, cron job chạy bằng user của nó, lịch sao lưu, theo dõi website và cài đặt triển khai Git

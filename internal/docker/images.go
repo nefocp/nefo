@@ -162,3 +162,14 @@ func (m *Manager) RemoveImage(ctx context.Context, ref string, force bool) error
 func (m *Manager) PruneImages(ctx context.Context, w io.Writer) error {
 	return m.run.Stream(ctx, w, "docker", "image", "prune", "--all", "--force")
 }
+
+// Pull downloads an image, or its newer version, with the saved
+// credentials of its registry. Output goes to w.
+func (m *Manager) Pull(ctx context.Context, image string, w io.Writer) error {
+	if err := ValidImage(image); err != nil {
+		return err
+	}
+	return m.withAuth(ctx, []string{image}, w, func(global []string) error {
+		return m.run.Stream(ctx, w, "docker", append(global, "pull", image)...)
+	})
+}

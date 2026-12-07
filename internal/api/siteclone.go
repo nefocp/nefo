@@ -117,6 +117,7 @@ func (s *Server) handleSiteClone(w http.ResponseWriter, r *http.Request, a *auth
 			var to *store.Site
 			if to, err = s.hosting.CloneDockerApp(ctx, site, domain, j); err == nil {
 				s.audit(ctx, user, "site_created", ip, to.Domain)
+				s.cloneRules(ctx, site, to, j)
 			}
 		case wordpress:
 			j.Logf("%s is a WordPress site: it is copied like a staging copy, with its database", site.Domain)
@@ -129,7 +130,14 @@ func (s *Server) handleSiteClone(w http.ResponseWriter, r *http.Request, a *auth
 				j.Logf("Search engines are asked not to index the copy. If it is a website of its own, change that in WordPress under Settings → Reading.")
 			}
 		default:
-			_, err = siteclone.Clone(ctx, site, domain, dbs, s.siteCloneHost(user, ip), j)
+			var res *siteclone.Result
+			if res, err = siteclone.Clone(ctx, site, domain, dbs, s.siteCloneHost(user, ip), j); err == nil {
+				// OpenLiteSpeed: the copy's protected folders exist only
+				// now that its files are there.
+				if rerr := s.hosting.RefreshRules(ctx, res.Site.ID); rerr != nil {
+					j.Logf("Warning: %v", rerr)
+				}
+			}
 		}
 		if err != nil {
 			s.audit(ctx, user, "site_clone_failed", ip, detail)
@@ -286,10 +294,11 @@ func (s *Server) pgCopyDB(ctx context.Context, from, to string) error {
 	return nil
 }
 
-// cloneSettings gives a copied website the app, PHP settings and rewrite
-// preset of the website it copies, and the given own directives. What the
-// web server or PHP-FPM refuses is only a warning in the log: the copy
-// works without it, and the settings can be changed in its drawer.
+// cloneSettings gives a copied website the app, PHP settings, rewrite
+// preset, password-protected folders and redirect rules of the website it
+// copies, and the given own directives. What the web server or PHP-FPM
+// refuses is only a warning in the log: the copy works without it, and
+// the settings can be changed in its drawer.
 func (s *Server) cloneSettings(ctx context.Context, from, to *store.Site, directives string, lg siteclone.Logger) error {
 	site, err := s.store.SiteByID(ctx, to.ID)
 	if err != nil {
@@ -326,5 +335,36 @@ func (s *Server) cloneSettings(ctx context.Context, from, to *store.Site, direct
 			lg.Logf("Warning: could not copy the rewrite rules and directives: %v", err)
 		}
 	}
+	s.cloneRules(ctx, from, to, lg)
 	return nil
+}
+
+// cloneRules gives a copied website the password-protected folders (with
+// the same users and passwords) and the redirect rules of the website it
+// copies: a rule for the website's domain applies to the copy's, one for an
+// alias (which the copy has not) is left out, and a target on one of the
+// website's names goes to the copy's domain (each change is logged). What
+// fails is a warning.
+func (s *Server) cloneRules(ctx context.Context, from, to *store.Site, lg siteclone.Logger) {
+	if rules, err := s.store.SiteRules(ctx, from.ID); err == nil && (len(rules.Protect) > 0 || len(rules.Redirects) > 0) {
+		lg.Logf("Copying the password-protected folders and redirect rules")
+		var changed []string
+		rules.Redirects, changed = hosting.CloneRedirectTargets(rules.Redirects, from, to.Domain)
+		for _, n := range changed {
+			lg.Logf("%s", n)
+		}
+		host := func(h string) string {
+			if h == from.Domain {
+				return to.Domain
+			}
+			return ""
+		}
+		notes, err := s.hosting.ImportRules(ctx, to.ID, *rules, host)
+		for _, n := range notes {
+			lg.Logf("Warning: %s", n)
+		}
+		if err != nil {
+			lg.Logf("Warning: could not copy the password-protected folders and redirect rules: %v", err)
+		}
+	}
 }

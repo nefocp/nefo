@@ -406,3 +406,26 @@ func AttachSelf(ports []int) error {
 	}
 	return AttachNow(cg, ports)
 }
+
+// AttachParent is "nefo bindfilter attach-slice", the ExecStart of a
+// oneshot unit that stays active in a slice of its own: it attaches the
+// filter that allows no port to that slice's control group, so every unit
+// started in the slice afterwards has it from its first instruction,
+// without a step of its own (cron jobs every few seconds: a run must not
+// start the panel's binary each time). The slice keeps it as long as the
+// slice is active, which the unit makes sure of. Only a slice below
+// system.slice is accepted.
+func AttachParent() error {
+	cg, err := ownCgroup()
+	if err != nil {
+		return err
+	}
+	parent, err := sliceOf(cg)
+	if err != nil {
+		return err
+	}
+	if err := Ensure(nil); err != nil {
+		return err
+	}
+	return AttachNow(parent, nil)
+}

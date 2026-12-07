@@ -49,7 +49,7 @@ async function read() {
 onMounted(read)
 
 // The groups in the order the restore applies them.
-const groupOrder = ['software', 'sites', 'certificates', 'site_settings', 'sftp', 'git', 'monitors', 'redis', 'cron', 'daemons', 'firewall', 'security', 'alerts', 'storages', 'dns', 'mail', 'panel', 'schedules']
+const groupOrder = ['software', 'sites', 'certificates', 'site_settings', 'sftp', 'git', 'monitors', 'redis', 'cron', 'daemons', 'firewall', 'security', 'alerts', 'storages', 'dns', 'mail', 'panel', 'docker', 'schedules']
 const groups = computed(() => {
   const items = plan.value?.items || []
   return groupOrder
@@ -92,6 +92,8 @@ function title(it) {
     }
     case 'cron': return it.title || t('backups.move_item_cron')
     case 'daemon': return it.title || t('backups.move_item_daemon')
+    case 'docker_network': return t('backups.move_item_network', { name: it.title })
+    case 'docker_registry': return t('backups.move_item_registry', { host: it.title })
   }
   return it.title
 }
