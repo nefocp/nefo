@@ -94,7 +94,7 @@ async function record() {
     'api/system/ports', 'api/system/ssh-logins', 'api/daemons', 'api/security', 'api/security/ssh/keys', 'api/security/check',
     'api/security/fail2ban/web', 'api/security/country', 'api/security/forwards', 'api/malware/schedule', 'api/panel',
     'api/panel/update', 'api/features', 'api/software', 'api/setup', 'api/alerts', 'api/docker', 'api/docker/images',
-    'api/docker/compose', 'api/jobs', 'api/jobs/summary', 'api/system/addresses', 'api/system/updates', 'api/system/swap',
+    'api/docker/compose', 'api/docker/networks', 'api/docker/volumes', 'api/docker/volumes/sizes', 'api/docker/registries', 'api/jobs', 'api/jobs/summary', 'api/system/addresses', 'api/system/updates', 'api/system/swap',
     'api/system/time', 'api/system/timezones', 'api/system/network', 'api/system/cleanup', 'api/system/disk-usage',
     'api/memcached', 'api/postgres/status', 'api/postgres/databases', 'api/postgres/dumps', 'api/postgres/versions',
     'api/db/switch?to=mysql', 'api/db/switch?to=mariadb',
@@ -108,7 +108,7 @@ async function record() {
   const sites = list(out.get['api/sites']?.body?.sites)
   for (const s of sites) {
     const b = `api/sites/${s.id}`
-    for (const x of ['delete-info', 'sftp', 'nginx', 'firewall', 'scan', 'country', 'filelock', 'dns-provider', 'domain-expiry', 'monitor', 'php-slowlog', 'git']) await get(`${b}/${x}`)
+    for (const x of ['delete-info', 'sftp', 'nginx', 'firewall', 'scan', 'country', 'filelock', 'dns-provider', 'domain-expiry', 'monitor', 'php-slowlog', 'git', 'protect', 'redirects']) await get(`${b}/${x}`)
     for (const d of [1, 7, 14, 30]) await get(`${b}/stats?days=${d}`)
     for (const k of ['access', 'error', 'php', 'slow']) await get(`${b}/logs?type=${k}&lines=${k === 'slow' ? 1000 : 300}`)
     if (s.app_command || s.proxy_port || s.docker || s.app) await get(`${b}/app/logs`)

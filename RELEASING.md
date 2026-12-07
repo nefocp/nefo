@@ -44,6 +44,8 @@ Re-record the fixtures at each release, so the demo shows that release's pages:
 
    It writes the raw recording outside the repository (`../demo-raw.json`; it holds the test panel's secrets: delete it afterwards), then `web/src/demo/data/` (fixtures, App store logos, file previews, the route table read from `internal/api`). It stops with an error when `check.mjs` finds a private or server address, `sandbox`, a PEM block, a password hash or a long random token in the fixtures. `--from-raw FILE` cleans an earlier raw recording again.
 
+   The Docker page's networks keep addresses of Docker's own pool (172.16.0.0/12), numbered again as on a fresh Docker host; `check.mjs` allows them in those fields only.
+
    Two environment variables keep machine-specific values out of the repository: `DEMO_HOST_ADDRESSES` (comma-separated public addresses of the machine that ran the test panel, replaced by the sample server's address) and `DEMO_FORBIDDEN` (comma-separated strings the fixtures must never contain, such as a real panel's address and port). Set them in your shell when recording; never write their values into this file or the scripts.
 4. Build and look at it:
 

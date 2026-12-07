@@ -203,11 +203,26 @@ for id in $MAIN $BLOG $SHOP $STATUS; do
   api PUT "sites/$id/monitor" '{"enabled":true,"interval":5,"path":"/","keyword":"","strict_4xx":false}'; ok "monitor site $id" 200
 done
 
+echo "== password-protected folders and redirect rules"
+mkdir -p $W/admin && printf '<?php\n// The office pages (password-protected).\necho "Office";\n' > $W/admin/index.php && chown -R "$MAINU:$MAINU" $W/admin
+api PUT "sites/$MAIN/protect" '{"paths":[{"path":"/admin","except":[],"users":[{"name":"ann","password":"Sample-password-2026"},{"name":"bob","password":"Sample-password-2027"}]}]}'; ok "example.com: /admin/ for ann and bob" 200
+api PUT "sites/$BLOG/protect" '{"paths":[{"path":"/wp-admin","except":["/wp-admin/admin-ajax.php"],"users":[{"name":"editor","password":"Sample-password-2026"}]}]}'; ok "blog: /wp-admin/ protected, admin-ajax.php open" 200
+api PUT "sites/$MAIN/redirects" '{"rules":[
+ {"from":"/old-page","to":"/about.html","code":301},
+ {"from":"/news","prefix":true,"rest":true,"to":"https://blog.example.com","code":301},
+ {"from":"/sale","to":"https://shop.example.com/?ref=sale","code":302,"keep_query":false},
+ {"from":"/","prefix":true,"rest":true,"host":"www.example.com","to":"https://example.com","code":301}
+]}'; ok "example.com: four redirect rules" 200
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -H 'Host: example.com' http://127.0.0.1/news/2026/launch | grep -q '^301 https://blog.example.com/2026/launch' && echo "PASS  /news/… redirects with the rest of the path" || { echo "FAIL  /news/… redirect"; FAILED=1; }
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: example.com' http://127.0.0.1/admin/ | grep -q '^401' && echo "PASS  /admin/ asks for a password" || { echo "FAIL  /admin/ not protected"; FAILED=1; }
+
 echo "== cron"
 api POST cron '{"name":"WordPress cron","schedule":"*/15 * * * *","command":"curl -s https://blog.example.com/wp-cron.php > /dev/null","run_as":"root","enabled":true}'; ok "cron 1" 200
 api POST cron '{"name":"Clean temporary files","schedule":"30 3 * * *","command":"find /tmp -type f -mtime +7 -delete","run_as":"root","enabled":true}'; ok "cron 2" 200; CRON2=$(j 'd["id"]')
 api POST cron '{"name":"Monthly sales report","schedule":"0 6 1 * *","command":"php /var/www/shop.example.com/report.php","run_as":"root","enabled":false}'; ok "cron 3" 200
 api POST "cron/$CRON2/run" '{}'; job "cron run"
+# every 10 seconds (a systemd timer): one line in its log each run
+api POST cron '{"name":"Queue heartbeat","schedule":"@every 10s","command":"date +\"%F %T queue: 0 jobs waiting\"","run_as":"root","enabled":true}'; ok "cron every 10 seconds" 200
 
 echo "== security: firewall, fail2ban, website jails, a port forward, country blocking, malware schedule, SSH key"
 mkdir -p /var/lib/panel-geoip && chmod 755 /var/lib/panel-geoip
@@ -324,6 +339,15 @@ api POST docker/compose "$(python3 -c 'import json,sys; print(json.dumps({"name"
 api GET docker/compose/queue; ok "compose project saved and started" 200
 docker pull -q traefik/whoami:v1.10 >/dev/null 2>&1 && docker create --name whoami-old traefik/whoami:v1.10 >/dev/null 2>&1 && echo "PASS  a stopped container"
 
+echo "== Docker networks, a volume, a private registry (saved only: nothing contacts it)"
+api POST docker/networks '{"name":"backend","subnet":"172.30.0.0/24","gateway":"172.30.0.1","internal":false}'; ok "network backend" 201
+api POST docker/networks/backend/connect '{"container":"panel-queue-redis-1","alias":"cache"}'; ok "the queue's redis on backend, alias cache" 200
+api POST docker/networks '{"name":"jobs-internal","subnet":"172.30.1.0/24","gateway":"","internal":true}'; ok "internal network jobs-internal" 201
+api POST docker/networks/jobs-internal/connect '{"container":"panel-queue-worker-1","alias":"worker"}'; ok "the queue's worker on jobs-internal" 200
+api POST docker/volumes '{"name":"cache-data"}'; ok "volume cache-data" 201
+# A made-up account: saving does not sign in (only the Test button would).
+api POST docker/registries '{"host":"ghcr.io","username":"example-bot","secret":"ghp_SampleTokenNotReal000000000000a7f3"}'; ok "registry ghcr.io saved" 201
+
 echo "== a week of monitoring history, uptime checks and visits (made-up values)"
 python3 - "$T/nefo.db" "$MAIN $BLOG $SHOP $STATUS" <<'PY'
 import math, random, sqlite3, sys, time
@@ -408,6 +432,11 @@ R -n 0 SET rate:198.51.100.23 7 EX 60
 R -n 1 SET 'blog_example_com:wp:options:alloptions' 'a:120:{...}'
 R -n 1 SET 'blog_example_com:wp:posts:42' 'O:7:"WP_Post":...'
 echo "PASS  redis keys"
+echo "== the host name of the sample server"
+hostname web-01 && echo web-01 > /etc/hostname
+restart_panel
+# After the restart: the panel keeps its jobs in memory only, and the demo
+# shows the logs of the jobs it recorded for its own jobs of the same kinds.
 echo "== a few more jobs: the demo shows their logs for the same kinds of jobs"
 api POST backups '{"kind":"site","target":"docs.example.com","remote":false}'; job "backup docs"
 api POST cron/2/run '{}'; job "cron run"
@@ -419,8 +448,5 @@ api POST sites/1/scan '{}'; job "malware scan"
 api POST system/disk-usage '{}'; job "disk usage"
 api POST security/check '{}'; ok "security check" 200
 
-echo "== the host name of the sample server"
-hostname web-01 && echo web-01 > /etc/hostname
-restart_panel
 echo "== memory now"; free -m | head -2
 [ "$FAILED" = 0 ] && echo "ALL PASSED" || echo "SOME FAILED"

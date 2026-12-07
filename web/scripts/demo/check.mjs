@@ -14,6 +14,11 @@ import { fileURLToPath } from 'node:url'
 export function allowedIPv4(a) {
   return /^(192\.0\.2|198\.51\.100|203\.0\.113)\.\d+$/.test(a) || /^127\./.test(a) || a === '0.0.0.0' || /^255\.255\.\d+\.\d+$/.test(a)
 }
+// Docker's own address pool, which the Docker page's networks show
+// (sanitize.mjs numbers them as a fresh Docker host does): allowed in those
+// fields of api/docker/networks only.
+export const DOCKER_POOL = /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/
+const DOCKER_NET_FIELD = /^\$\.get\.api\/docker\/networks\.body\.networks\[\d+\]\.(subnets\[\d+\]|gateways\[\d+\]|containers\[\d+\]\.ip)$/
 export function allowedIPv6(a) {
   const x = a.toLowerCase()
   return /^2001:db8(:|$)/.test(x) || x === '::1' || x === '::'
@@ -57,17 +62,22 @@ export const IPV4 = /(?<![\w./:-])(\d{1,3}(?:\.\d{1,3}){3})(?![\w.])/g
 export const IPV6 = /(?<![\w:.])([0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){2,7})(?![\w:])/g
 const TOKEN = /[A-Za-z0-9+_=-]{20,}/g
 const FORBIDDEN = (process.env.DEMO_FORBIDDEN || '').split(',').map((x) => x.trim()).filter(Boolean)
+// The numbers among them (a port, ":1234" or "1234") must not appear in a
+// longer number either: sanitize.mjs moves such numbers by one.
+export const FORBIDDEN_DIGITS = FORBIDDEN.map((f) => f.replace(/^:/, '')).filter((f) => /^\d{3,}$/.test(f))
 
 // problems lists what is wrong in one string (the value of key).
-export function problemsIn(s, key = '') {
+export function problemsIn(s, key = '', where = '') {
   const out = []
   if (/version|^tag$/i.test(key) && /^v?\d+(\.\d+)+([-+.~\w]*)$/.test(s)) return out
-  for (const m of s.matchAll(IPV4)) if (net.isIPv4(m[1]) && !allowedIPv4(m[1])) out.push(`address ${m[1]}`)
+  const docker = DOCKER_NET_FIELD.test(where) && /^[\d./]+$/.test(s)
+  for (const m of s.matchAll(IPV4)) if (net.isIPv4(m[1]) && !allowedIPv4(m[1]) && !(docker && DOCKER_POOL.test(m[1]))) out.push(`address ${m[1]}`)
   for (const m of s.matchAll(IPV6)) if (net.isIPv6(m[1]) && !allowedIPv6(m[1])) out.push(`address ${m[1]}`)
   if (/sandbox/i.test(s)) out.push('"sandbox"')
   // Strings that must never appear, given at run time so they stay out of
   // the repository: DEMO_FORBIDDEN="host:port,…".
   for (const f of FORBIDDEN) if (s.includes(f)) out.push(`a forbidden string (${f.slice(0, 4)}…)`)
+  for (const f of FORBIDDEN_DIGITS) if (s.includes(f)) out.push(`a forbidden number (${f.slice(0, 2)}…)`)
   if (/-----BEGIN [A-Z ]*-----/.test(s)) out.push('a PEM block')
   if (/\$(2[aby]|argon2(id|i|d)|[156y]|7)\$/.test(s)) out.push('a password hash')
   for (const m of s.matchAll(TOKEN)) if (randomToken(m[0])) out.push(`a random token ${m[0].slice(0, 12)}…`)
@@ -80,7 +90,9 @@ export function checkFixtures(file) {
   const found = []
   function walk(v, where, key = '') {
     if (typeof v === 'string') {
-      for (const p of problemsIn(v, key)) found.push(`${where}: ${p}`)
+      for (const p of problemsIn(v, key, where)) found.push(`${where}: ${p}`)
+    } else if (typeof v === 'number') {
+      for (const f of FORBIDDEN_DIGITS) if (String(v).includes(f)) found.push(`${where}: a forbidden number (${f.slice(0, 2)}…)`)
     } else if (Array.isArray(v)) {
       v.forEach((x, i) => walk(x, `${where}[${i}]`, key))
     } else if (v && typeof v === 'object') {

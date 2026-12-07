@@ -151,7 +151,9 @@ export function present(get, recordedAt) {
   const days = Math.floor(uptime / 86400)
   for (const c of body('api/docker')?.containers || []) {
     if (typeof c.image === 'string') c.image = c.image.replace(/@sha256:\w+$/, '')
-    if (/^Up \d+ (seconds?|minutes?|hours?)$/.test(c.status || '')) c.status = `Up ${days} days`
+    // "Up 5 minutes", "Up About a minute", "Up Less than a second (healthy)"
+    const up = /^Up (?:\d+|About an?|Less than a) (?:seconds?|minutes?|hours?)( \(\w+\))?$/.exec(c.status || '')
+    if (up) c.status = `Up ${days} days${up[1] || ''}`
   }
 
   // System updates: a check made this morning, a few pending

@@ -10,12 +10,55 @@
 //   - the test server's kernel becomes a plain Ubuntu one.
 // Timestamps stay as recorded: the demo moves them to "now" when it loads.
 import net from 'node:net'
-import { IPV4, IPV6, allowedIPv4, allowedIPv6, randomToken } from './check.mjs'
+import { IPV4, IPV6, allowedIPv4, allowedIPv6, randomToken, DOCKER_POOL, FORBIDDEN_DIGITS } from './check.mjs'
 import { present } from './present.mjs'
 
 const SERVER4 = '203.0.113.10'
 const ADMIN4 = '198.51.100.200'
 const SECRET_KEY = /^(password|pass|passwd|secret|token|api_?key|private_?key|secret_?key|access_?key|admin_?token|auth_?hash|totp_?secret|salt|webhook_secret|root_password|db_password|session|cookie|ticket)$/i
+
+// Docker's networks (Docker → Networks) keep private addresses of Docker's
+// own pool, 172.16.0.0/12, which every Docker host uses: a page of
+// documentation addresses would not look like Docker. They are numbered
+// again the way a fresh Docker host numbers them (the default bridge
+// 172.17.0.0/16, the next networks 172.18.0.0/16, 172.19.0.0/16… by age),
+// so nothing of the test machine's numbering remains; a subnet that is not
+// a /16 (one the administrator chose, as the seed's 172.30.0.0/24) stays.
+// Any other address in these fields gets the usual replacement. check.mjs
+// allows Docker's pool in these fields of this answer only.
+function dockerAddresses(rawBody, body) {
+  const nets = rawBody?.networks
+  if (!Array.isArray(nets) || !Array.isArray(body?.networks) || nets.length !== body.networks.length) return
+  const pool = (s) => typeof s === 'string' && DOCKER_POOL.test(s.split('/')[0])
+  const second = (s) => Number(s.split('.')[1])
+  // the /16 networks, the default bridge first, then by age
+  const auto = nets
+    .filter((n) => (n.subnets || []).some((s) => pool(s) && s.endsWith('/16')))
+    .sort((a, b) => (b.name === 'bridge') - (a.name === 'bridge') || String(a.created || '').localeCompare(String(b.created || '')) || a.name.localeCompare(b.name))
+  const kept = new Set(nets.flatMap((n) => (n.subnets || []).filter((s) => pool(s) && !s.endsWith('/16')).map(second)))
+  const map = new Map() // second byte of a recorded /16 -> the new one
+  let next = 17
+  for (const n of auto) {
+    for (const s of n.subnets.filter((x) => pool(x) && x.endsWith('/16'))) {
+      if (map.has(second(s))) continue
+      while (kept.has(next)) next++
+      map.set(second(s), next++)
+    }
+  }
+  const addr = (a) => {
+    if (!pool(a)) return null
+    const [ip, bits] = a.split('/')
+    const p = ip.split('.')
+    if (map.has(Number(p[1]))) p[1] = String(map.get(Number(p[1])))
+    else if (!kept.has(Number(p[1]))) return null
+    return p.join('.') + (bits ? '/' + bits : '')
+  }
+  nets.forEach((n, i) => {
+    const out = body.networks[i]
+    for (const f of ['subnets', 'gateways']) (n[f] || []).forEach((a, j) => { const x = addr(a); if (x) out[f][j] = x })
+    ;(n.containers || []).forEach((c, j) => { const x = addr(c.ip || ''); if (x && out.containers?.[j]) out.containers[j].ip = x })
+  })
+}
 
 export function sanitize(raw) {
   const map4 = new Map()
@@ -117,6 +160,7 @@ export function sanitize(raw) {
     // them with an empty trash.
     if (/^api\/files\/trash\?path=/.test(path) && !/^api\/files\/trash\?path=%2Fvar%2Fwww(%2F[^%]+)?$/.test(path)) continue
     const body = value(rec.body)
+    if (path === 'api/docker/networks') dockerAddresses(rec.body, body)
     // Access logs: the last 120 lines show the page as well as 300.
     if (/^api\/sites\/\d+\/logs\?type=access/.test(path) && typeof body?.log === 'string') body.log = body.log.split('\n').slice(-121).join('\n')
     get[str(path)] = { status: rec.status, body }
@@ -137,9 +181,36 @@ export function sanitize(raw) {
     if (j?.kind && j.status === 'succeeded' && Array.isArray(j.log) && j.log.length && j.log.length <= 60) joblogs[j.kind] = { target: j.target, log: j.log }
   }
 
-  return {
+  return avoidForbidden({
     meta: { recorded_at: raw.meta.recorded_at, panel_version: info.panel_version || '' },
     get: present(get, raw.meta.recorded_at),
     joblogs,
+  })
+}
+
+// avoidForbidden moves by one every number, and every run of digits in a
+// text, that holds one of DEMO_FORBIDDEN's numbers (a real panel's port, say):
+// a byte count, a measure or a time one off says nothing, and the fixtures
+// never hold that number, even by chance.
+export function avoidForbidden(data) {
+  if (!FORBIDDEN_DIGITS.length) return data
+  const bad = (s) => FORBIDDEN_DIGITS.some((f) => s.includes(f))
+  const num = (v) => {
+    while (bad(String(v))) v += 1
+    return v
   }
+  const digits = (run) => {
+    let n = BigInt(run)
+    let s = run
+    while (bad(s)) s = (++n).toString().padStart(run.length, '0')
+    return s
+  }
+  const walk = (v) => {
+    if (typeof v === 'number') return num(v)
+    if (typeof v === 'string') return bad(v) ? v.replace(/\d+/g, (run) => (bad(run) ? digits(run) : run)) : v
+    if (Array.isArray(v)) return v.map(walk)
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [walk(k), walk(x)]))
+    return v
+  }
+  return walk(data)
 }
